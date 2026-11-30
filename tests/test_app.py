@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -8,8 +9,9 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from bbb_presentation_downloader.app import create_app_server
-from tests.support import MEETING, recording_server
+from bbb_presentation_downloader.app import _export_stem, create_app_server
+from bbb_presentation_downloader.recording import safe_relative
+from tests.support import FILES, MEETING, recording_server
 
 
 class AppTests(unittest.TestCase):
@@ -52,12 +54,81 @@ class AppTests(unittest.TestCase):
             time.sleep(0.05)
         self.fail("Job did not finish")
 
-    def download_fixture(self):
-        with recording_server() as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
+    def download_fixture(self, files=None):
+        with recording_server(files) as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
             self.post("/api/download", {"url": origin + "/presentation/" + MEETING})
             status = self.wait_job()
         self.assertEqual(status["state"], "done", status)
         return status["id"]
+
+    def dated_fixture(self, title="Example"):
+        from xml.sax.saxutils import escape
+        files = dict(FILES)
+        files["metadata.xml"] = (
+            '<recording><meta><meetingName>' + escape(title) + '</meetingName></meta>'
+            '<start_time>1668511841427</start_time><end_time>1668519873033</end_time>'
+            '<playback><duration>6797617</duration></playback></recording>'
+        ).encode()
+        return files
+
+    def test_library_exposes_conference_start_and_playback_duration_from_existing_metadata(self):
+        self.download_fixture(self.dated_fixture())
+        item = self.get("/api/library")["recordings"][0]
+        self.assertEqual(item["started_at"], "2022-11-15T11:30:41.427+00:00")
+        self.assertEqual(item["duration_ms"], 6797617)
+        self.assertNotEqual(item["started_at"], item["created_at"])
+        self.assertNotEqual(item["duration_ms"], 1668519873033 - 1668511841427)
+
+    def test_missing_or_invalid_timing_does_not_hide_recordings_or_invent_values(self):
+        identifier = self.download_fixture()
+        metadata = self.library / ("Recording-" + identifier) / "recording/metadata.xml"
+        for start, duration, expected_start, expected_duration in (
+            ("", "", None, None), ("invalid", "NaN", None, None),
+            ("-1", "-1", None, None), ("1e12", "1e5", None, None),
+            ("9" * 4000, "9" * 4000, None, None),
+            ("253402300800000", "invalid", None, None),
+            ("0", "0", "1970-01-01T00:00:00.000+00:00", 0),
+            ("1668511841427", "", "2022-11-15T11:30:41.427+00:00", None),
+            ("", "1000", None, 1000),
+        ):
+            with self.subTest(start=start[:30], duration=duration[:30]):
+                metadata.write_text('<recording><start_time>' + start + '</start_time>'
+                                    '<end_time>1668519873033</end_time><playback><duration>'
+                                    + duration + '</duration></playback></recording>')
+                items = self.get("/api/library")["recordings"]
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0]["started_at"], expected_start)
+                self.assertEqual(items[0]["duration_ms"], expected_duration)
+
+    def test_zip_names_include_safe_room_and_local_conference_time_without_overwriting(self):
+        identifier = self.download_fixture(self.dated_fixture("Sala / A: Matemáticas"))
+        stamp = datetime.fromtimestamp(1668511841.427, timezone.utc).astimezone().strftime("%Y-%m-%d_%H-%M-%S%z")
+        for suffix in ("", " (2)"):
+            self.post("/api/export", {"id": identifier})
+            status = self.wait_job()
+            self.assertEqual(status["state"], "done", status)
+            target = Path(status["path"])
+            self.assertEqual(target.parent, self.library)
+            self.assertEqual(target.name, "Sala _ A_ Matemáticas - " + stamp + suffix + ".zip")
+            self.assertTrue(target.is_file())
+
+    def test_zip_without_conference_date_keeps_room_name_and_marks_date_unavailable(self):
+        files = dict(FILES)
+        files["metadata.xml"] = b'<recording><meta><meetingName>CON</meetingName></meta></recording>'
+        identifier = self.download_fixture(files)
+        self.post("/api/export", {"id": identifier})
+        status = self.wait_job()
+        self.assertEqual(status["state"], "done", status)
+        self.assertEqual(Path(status["path"]).name, "CON - date-unavailable.zip")
+
+    def test_zip_names_handle_reserved_names_encoded_paths_and_long_unicode_titles(self):
+        for title in ("CON.txt", "LPT1.room", "../%2e%2e/%2F", "Ａ／Ｂ", "Sala\u202e.exe\x00", "📚" * 256, "... "):
+            with self.subTest(title=title[:30]):
+                name = _export_stem({"title": title, "started_at": None}) + ".zip"
+                self.assertEqual(safe_relative(name), name)
+                self.assertEqual(Path(name).name, name)
+                self.assertLess(len(name.encode("utf-8")), 255)
+                self.assertNotIn("\u202e", name)
 
     def test_serves_interface_and_creates_storage_automatically(self):
         with urlopen(self.url + "/") as response:

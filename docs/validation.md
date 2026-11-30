@@ -193,3 +193,31 @@ after page initialization corrected the harness, and the repeated flow passed.
 The layout capture tool's empty-input click heuristic reported no action, but
 the interaction check confirmed that the required field receives focus and
 native validation instead. These checks do not extend playback compatibility.
+
+## Conference timing and recording ZIP names
+
+The final suite passed **58 Python tests**, including the frontend wrapper;
+the direct JavaScript run passed **14 contract tests**. An independent read-only
+review found no blocking or recommended changes, reran 12 targeted Python tests,
+and separately confirmed New York winter/summer, Montevideo and Kathmandu
+export offsets. Actual Windows and macOS execution remains unverified.
+
+Library tests distinguish the conference's epoch-millisecond `start_time` from
+the backup creation date and use `playback/duration` rather than elapsed
+`end_time - start_time`. Missing, malformed, negative, excessively large and
+independent missing fields are covered; zero is preserved as a valid value.
+Frontend tests cover date/time and duration labels in English, Spanish and
+Portuguese, language changes, invalid values, and unchanged recording titles.
+
+Export tests check room/date/time/UTC-offset names, numbered duplicate exports,
+missing dates, reserved Windows names, encoded paths, Unicode controls, and
+long Unicode names. The archive format and explicitly named CLI outputs are
+unchanged.
+
+Chrome checks exercised three recordings sharing one title at 1440px, 390px and
+320px in all three languages without horizontal overflow. Time zone emulation
+confirmed that the same conference appears at 08:30:41 in America/Montevideo
+and 11:30:41 in UTC. The GUI created a ZIP containing the room name and local
+conference timestamp with its offset. Screenshots were inspected, with no
+JavaScript exceptions or CSP errors. These checks used synthetic recordings;
+existing authorized recordings were read only for metadata field inspection.

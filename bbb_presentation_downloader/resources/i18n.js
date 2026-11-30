@@ -3,6 +3,7 @@
 (() => {
   const messages = {
     en: {
+      startedAt: 'Started: {value}', duration: 'Duration: {value}', dateUnavailable: 'Date unavailable', durationUnavailable: 'Duration unavailable',
       skipToContent: 'Skip to content', libraryLabel: 'Library',
       home: 'BBB Presentation Downloader home', exitApp: 'Exit app',
       eyebrow: 'YOUR RECORDINGS, KEPT CLOSE', heroTitle: 'Save a lesson.', heroSubtitle: 'Keep the whole experience.',
@@ -31,6 +32,7 @@
       folderAccess: 'The folder or recording is not available. Check folder permissions and try again.',
     },
     es: {
+      startedAt: 'Inicio: {value}', duration: 'Duración: {value}', dateUnavailable: 'Fecha no disponible', durationUnavailable: 'Duración no disponible',
       skipToContent: 'Ir al contenido', libraryLabel: 'Biblioteca',
       home: 'Inicio de BBB Presentation Downloader', exitApp: 'Salir de la aplicación',
       eyebrow: 'TUS GRABACIONES, SIEMPRE CERCA', heroTitle: 'Guardá una clase.', heroSubtitle: 'Conservá toda la experiencia.',
@@ -59,6 +61,7 @@
       folderAccess: 'La carpeta o grabación no está disponible. Revisá los permisos de la carpeta e intentá de nuevo.',
     },
     pt: {
+      startedAt: 'Início: {value}', duration: 'Duração: {value}', dateUnavailable: 'Data indisponível', durationUnavailable: 'Duração indisponível',
       skipToContent: 'Ir para o conteúdo', libraryLabel: 'Biblioteca',
       home: 'Início do BBB Presentation Downloader', exitApp: 'Sair do aplicativo',
       eyebrow: 'SUAS GRAVAÇÕES, SEMPRE POR PERTO', heroTitle: 'Salve uma aula.', heroSubtitle: 'Preserve toda a experiência.',

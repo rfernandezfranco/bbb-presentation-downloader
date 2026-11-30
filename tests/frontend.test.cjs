@@ -130,3 +130,32 @@ test('Watch passes the selected language to the official player without translat
     assert.equal(app.tabs[0].opener, null);
   }
 });
+
+test('library shows localized conference date, time, and playback duration without replacing titles', async () => {
+  for (const [language, startLabel, durationLabel] of [['en', 'Started', 'Duration'], ['es', 'Inicio', 'Duración'], ['pt', 'Início', 'Duração']]) {
+    const app = await interfaceContext({languages: [language], recordings: [{id: 'fixture', title: 'Same room', complete: true,
+      started_at: '2022-11-15T11:30:41.427+00:00', duration_ms: 6797617, created_at: '2026-11-30T00:00:00Z'}]});
+    const info = app.element('recordings').children[0].children[1];
+    assert.equal(info.children[0].textContent, 'Same room');
+    const timing = info.children.find(child => child.className === 'recording-timing');
+    assert.ok(timing, 'timing is visible below the original title');
+    assert.ok(timing.children[0].textContent.startsWith(startLabel + ': '));
+    assert.match(timing.children[0].textContent, /2022/);
+    assert.doesNotMatch(timing.children[0].textContent, /2026/);
+    assert.equal(timing.children[1].textContent, durationLabel + ': 1:53:17');
+    await app.changeLanguage(['es']);
+    assert.equal(app.element('recordings').children[0].children[1].children.find(child => child.className === 'recording-timing').children[1].textContent, 'Duración: 1:53:17');
+  }
+});
+
+test('missing or malformed timing stays readable and zero duration remains valid', async () => {
+  for (const item of [{}, {started_at: 'invalid', duration_ms: -1}, {started_at: null, duration_ms: '10'}]) {
+    const app = await interfaceContext({recordings: [{id: 'fixture', title: 'Room', complete: true, ...item}]});
+    const timing = app.element('recordings').children[0].children[1].children.find(child => child.className === 'recording-timing');
+    assert.equal(timing.children[0].textContent, 'Date unavailable');
+    assert.equal(timing.children[1].textContent, 'Duration unavailable');
+  }
+  const app = await interfaceContext({recordings: [{id: 'fixture', title: 'Room', complete: true, duration_ms: 0}]});
+  const timing = app.element('recordings').children[0].children[1].children.find(child => child.className === 'recording-timing');
+  assert.equal(timing.children[1].textContent, 'Duration: 0:00');
+});

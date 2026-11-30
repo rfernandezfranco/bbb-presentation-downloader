@@ -51,6 +51,30 @@ function action(label, callback, primary = false) {
   return button;
 }
 
+function recordingTiming(item) {
+  const timing = document.createElement('div');
+  timing.className = 'recording-timing';
+  const started = document.createElement('span');
+  const date = typeof item.started_at === 'string' ? new Date(item.started_at) : null;
+  started.textContent = date && Number.isFinite(date.getTime())
+    ? t('startedAt', {value: new Intl.DateTimeFormat(i18n.language, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+      second: '2-digit', timeZoneName: 'short',
+    }).format(date)}) : t('dateUnavailable');
+  const duration = document.createElement('span');
+  duration.textContent = t('durationUnavailable');
+  if (Number.isSafeInteger(item.duration_ms) && item.duration_ms >= 0) {
+    const total = Math.floor(item.duration_ms / 1000);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total % 3600 / 60);
+    const seconds = String(total % 60).padStart(2, '0');
+    const value = hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+    duration.textContent = t('duration', {value});
+  }
+  timing.append(started, duration);
+  return timing;
+}
+
 async function refreshLibrary() {
   const {recordings} = await request('/api/library');
   byId('recordings').replaceChildren();
@@ -69,7 +93,7 @@ async function refreshLibrary() {
     const caption = document.createElement('p');
     caption.textContent = t(item.complete ? 'savedCaption' : 'incompleteCaption');
     if (!item.complete) caption.className = 'incomplete';
-    info.append(title, caption);
+    info.append(title, recordingTiming(item), caption);
     const buttons = document.createElement('div');
     buttons.className = 'card-actions';
     const playButton = action(t('watch'), async () => {

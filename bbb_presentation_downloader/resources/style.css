@@ -103,6 +103,8 @@ details li { margin: 8px 0; overflow-wrap: anywhere; }
 .recording-info h3 { font-size: 15px; font-weight: 650; line-height: 1.5; margin: 0 0 5px; overflow-wrap: anywhere; }
 .recording-info p { color: var(--success); font-size: 12px; line-height: 1.65; margin: 0; }
 .recording-info p.incomplete { color: var(--warning); }
+.recording-timing { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); font-size: 12px; line-height: 1.7; margin: 0 0 7px; font-variant-numeric: tabular-nums; }
+.recording-timing span { overflow-wrap: anywhere; }
 .card-actions { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
 .play-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; color: var(--accent); background: var(--surface); border: 1px solid #c2afcf; font-size: 13px; }
 .play-button::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 4 12 8-12 8z'/%3E%3C/svg%3E") center / contain no-repeat; }

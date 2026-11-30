@@ -1,6 +1,7 @@
 """Local browser interface with automatic storage and isolated playback."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -14,6 +15,7 @@ import subprocess
 import sys
 from threading import RLock, Thread
 from urllib.parse import urlsplit
+import unicodedata
 import webbrowser
 
 from .archive import download, load_manifest, pack, verify
@@ -22,6 +24,47 @@ from .paths import default_library, recording_folder
 from .recording import parse_document
 from .server import create_server
 from .transfer import confined
+
+
+def _metadata_milliseconds(root, path):
+    value = (root.findtext(path) or "").strip()
+    if re.fullmatch(r"[0-9]{1,15}", value):
+        number = int(value)
+        if number <= 253402300799999:  # Last millisecond representable in year 9999.
+            return number
+    return None
+
+
+def _recording_details(folder):
+    metadata = confined(folder, "recording/metadata.xml")
+    with metadata.open("rb") as stream:
+        root = parse_document("metadata.xml", stream.read(16 * 1024 * 1024 + 1))
+    title = root.findtext("meta/meetingName")
+    start = _metadata_milliseconds(root, "start_time")
+    started_at = None
+    if start is not None:
+        started_at = (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=start)).isoformat(timespec="milliseconds")
+    return {"title": (title or "Saved recording")[:256], "title_is_default": not bool(title),
+            "started_at": started_at, "duration_ms": _metadata_milliseconds(root, "playback/duration")}
+
+
+def _export_stem(details):
+    title = unicodedata.normalize("NFKC", details["title"])
+    title = "".join("_" if unicodedata.category(char).startswith("C") else char for char in title)
+    title = " ".join(re.sub(r'[<>:"/\\|?*%]', "_", title).split()).strip(" .")
+    title = title.encode("utf-8")[:120].decode("utf-8", errors="ignore").strip(" .") or "Saved recording"
+    stamp = "date-unavailable"
+    if details["started_at"] is not None:
+        start = datetime.fromisoformat(details["started_at"])
+        try:
+            start = start.astimezone()
+        except (OverflowError, ValueError, OSError):
+            pass  # Retain UTC when the local zone cannot represent the boundary date.
+        stamp = start.strftime("%Y-%m-%d_%H-%M-%S%z")
+    stem = title + " - " + stamp
+    if re.match(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", stem, re.IGNORECASE):
+        stem = "_" + stem
+    return stem
 
 
 class AppError(ArchiveError):
@@ -60,14 +103,7 @@ class AppState:
                 continue
             try:
                 manifest = load_manifest(folder)
-                title = "Saved recording"
-                metadata = confined(folder, "recording/metadata.xml")
-                with metadata.open("rb") as stream:
-                    root = parse_document("metadata.xml", stream.read(16 * 1024 * 1024 + 1))
-                provided_title = root.findtext("meta/meetingName")
-                title = provided_title or title
-                result.append({"id": folder.name[len("Recording-"):], "title": title[:256],
-                               "title_is_default": not bool(provided_title),
+                result.append({"id": folder.name[len("Recording-"):], **_recording_details(folder),
                                "complete": manifest.get("status") == "complete",
                                "created_at": manifest.get("created_at", "")})
             except (ArchiveError, OSError):
@@ -111,11 +147,13 @@ class AppState:
                                     message_key="downloadComplete" if complete else "downloadIncomplete",
                                     message="Your recording is ready to play." if complete else "Some resources could not be saved. Paste the same link to try again.")
             else:
-                target = destination.with_suffix(".zip")
+                stem = _export_stem(_recording_details(destination))
+                target = self.library / (stem + ".zip")
                 number = 2
-                while target.exists():
-                    target = destination.with_name(destination.name + " (%d).zip" % number)
+                while target.exists() or target.is_symlink():
+                    target = self.library / (stem + " (%d).zip" % number)
                     number += 1
+                target = confined(self.library, target.name)
                 pack(destination, target)
                 with self.lock:
                     self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.", message_key="zipReady")

@@ -48,10 +48,27 @@ if it has not already updated automatically.
 
 Saved recordings appear in the **Library**, below the save form:
 
+- Each recording shows the conference start date and time in your browser's
+  local time zone, including the zone, and the playable duration (`M:SS` or
+  `H:MM:SS`). These come from the saved recording metadata, so existing copies
+  work without another download. Missing or invalid values are marked unavailable.
 - **Watch** opens the local player in a separate tab. Once a recording has been
   saved completely, playback does not need Internet access.
 - **Create ZIP** prepares a copy to share, including the player and launchers.
 - **Open recordings folder** opens the folder containing your recordings and ZIPs.
+
+Recording ZIP names include the room name and conference start time in the
+computer's local time zone, for example
+`My room - 2022-11-15_08-30-41-0300.zip`. The final `-0300` is the UTC offset at
+the conference start. File names are made safe for common operating systems;
+repeated exports add ` (2)`, ` (3)`, and so on without replacing existing files.
+If the conference date is unavailable, the ZIP uses `date-unavailable` instead
+of the backup creation date. The separate archive CLI keeps the output name you
+explicitly supply.
+
+The start time identifies the conference session; it may precede the moment
+recording was activated. Duration is the published playback duration, excluding
+unrecorded gaps, rather than the total elapsed conference time.
 
 Recordings are saved automatically in **Downloads / BBB Recordings**. The
 application creates its folders and prepares the included player automatically.

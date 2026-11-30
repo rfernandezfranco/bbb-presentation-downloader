@@ -6,6 +6,9 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Added
 
+- Conference start date, local time and zone, and playable duration in the
+  recording library, localized in English, Spanish, and Portuguese, including
+  existing downloaded copies and explicit unavailable values.
 - Automatic browser-language selection for the web interface: English by default,
   with Spanish and Portuguese translations, regional variants, localized status
   messages and errors, accessibility labels, and matching player language.
@@ -24,6 +27,9 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Changed
 
+- Recording ZIPs exported from the GUI now include the room name, local
+  conference date/time, and UTC offset, with safe file names and numbered copies
+  to preserve existing exports.
 - Redesigned the local interface around saving and finding recordings, with a
   compact application header, clearer library actions, responsive layouts,
   keyboard navigation, and distinct download states in all three languages.
