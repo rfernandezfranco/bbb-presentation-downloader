@@ -131,3 +131,17 @@ The Windows `msvcrt` locking branch has not been exercised in this Linux run.
 Python remains a runtime requirement; native executables without Python are not
 part of this distribution. These usability checks do not extend the verified
 BBB version matrix or establish full playback parity.
+
+## Application tab shutdown
+
+Three dependency-free JavaScript contract tests verify that **Exit app** waits
+for shutdown confirmation, keeps polling after a rejected exit, and leaves
+disabled controls with a readable message if tab closure is blocked. The
+Python frontend wrapper and five application API tests also passed.
+
+A headless Chrome check opened the application through a same-origin
+`window.open()`, clicked **Exit app**, and confirmed that the application tab
+closed while its controller tab remained open. Browser policy can prevent
+scripts from closing manually opened tabs; in that case, the stopped application
+asks the user to close the tab manually. See the
+[browser API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Window/close).

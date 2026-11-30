@@ -5,12 +5,14 @@ launcher; the player is already included and no build tools are required.
 
 ## Run and test
 
-The Python runtime has no third-party dependencies:
+The Python runtime has no third-party dependencies. The full development test
+suite also requires Node.js >=22 for dependency-free JavaScript contract tests:
 
 ```bash
 python3 start.py
 python3 -m unittest discover -v
 python3 -m compileall -q bbb_presentation_downloader tools tests start.py
+node --test tests/frontend.test.cjs
 ```
 
 Tests use temporary directories and synthetic HTTP recordings. The distribution

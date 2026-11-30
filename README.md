@@ -44,6 +44,9 @@ Recordings are saved automatically in **Downloads / BBB Recordings**. The
 application creates its folders and prepares the included player automatically.
 Keep the application running while saving or watching. Choose **Exit app** when
 finished; playback tabs also need the application to remain open.
+**Exit app** also asks the browser to close the application tab. If the browser
+blocks script-initiated closure, the stopped interface shows a message asking
+you to close the tab manually.
 
 If a download is interrupted, reopen the app and paste the same link. It reuses
 verified files and resumes partial transfers when the server supports them.

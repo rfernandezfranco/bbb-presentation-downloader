@@ -21,6 +21,8 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Changed
 
+- **Exit app** now closes the application tab after shutdown is confirmed,
+  with a readable fallback when browser policy prevents closing the tab.
 - Download destinations and player directories are now optional. A recording URL
   alone is enough; default downloads reuse their own interrupted work automatically.
 - Cache and download locks are released by the operating system, so interrupted

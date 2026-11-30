@@ -3,6 +3,8 @@
 let token = '';
 let busy = false;
 let lastStatus = '';
+let exiting = false;
+let closed = false;
 const byId = id => document.getElementById(id);
 
 function notice(message) {
@@ -74,7 +76,9 @@ async function refreshLibrary() {
 }
 
 async function refreshStatus() {
+  if (exiting || closed) return;
   const state = await request('/api/status');
+  if (exiting || closed) return;
   const previousBusy = busy;
   busy = state.state === 'running';
   byId('download-button').disabled = busy;
@@ -108,13 +112,22 @@ byId('download-form').addEventListener('submit', async event => {
 });
 byId('open-folder').addEventListener('click', () => request('/api/folder', {}).catch(error => notice(error.message)));
 byId('quit').addEventListener('click', async () => {
+  if (exiting || closed) return;
+  exiting = true;
+  byId('quit').disabled = true;
   try {
     await request('/api/quit', {});
+    closed = true;
     clearInterval(poll);
-    byId('download-button').disabled = true;
-    byId('recording-url').disabled = true;
+    document.querySelectorAll('button,input').forEach(control => { control.disabled = true; });
     notice('The application is closed. You can close this window.');
-  } catch (error) { notice(error.message); }
+    // Browsers can reject closing tabs that were opened manually.
+    try { window.close(); } catch (_) { /* Keep the closed-state message visible. */ }
+  } catch (error) {
+    exiting = false;
+    byId('quit').disabled = busy;
+    notice(error.message);
+  }
 });
 
 let poll;
@@ -124,6 +137,8 @@ let poll;
     token = session.token;
     byId('storage-folder').textContent = session.folder;
     await refreshStatus();
-    poll = setInterval(() => refreshStatus().catch(() => notice('The application has stopped. Open it again to continue.')), 1000);
+    if (!closed) poll = setInterval(() => refreshStatus().catch(() => {
+      if (!exiting && !closed) notice('The application has stopped. Open it again to continue.');
+    }), 1000);
   } catch (error) { notice(error.message); }
 })();
