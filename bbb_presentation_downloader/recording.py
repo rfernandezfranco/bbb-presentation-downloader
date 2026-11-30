@@ -1,0 +1,197 @@
+"""Recording formats observed in bbb-dl and bbb-playback (see docs/upstream.md)."""
+
+from dataclasses import dataclass
+from html.parser import HTMLParser
+import json
+import posixpath
+import re
+from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
+import xml.etree.ElementTree as ET
+from xml.parsers import expat
+
+from .errors import ArchiveError
+
+
+DOCUMENTS = (
+    "metadata.xml", "shapes.svg", "cursor.xml", "panzooms.xml",
+    "captions.json", "deskshare.xml", "slides_new.xml", "notes.html",
+    "polls.json", "external_videos.json", "presentation_text.json",
+    "tldraw.json", "layout.xml", "events.xml",
+)
+MEDIA = ("video/webcams.mp4", "video/webcams.webm", "audio/audio.webm",
+         "deskshare/deskshare.mp4", "deskshare/deskshare.webm")
+MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
+
+
+def _check_xml(body):
+    """Allow the legacy SVG declaration without loading DTDs or entities."""
+    parser = expat.ParserCreate()
+
+    def doctype(name, system, public, internal):
+        if (internal or name != "svg" or public != "-//W3C//DTD SVG 1.1//EN"
+                or system not in ("http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd",
+                                  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11-basic.dtd")):
+            raise ArchiveError("Declaración XML no admitida; no se permiten entidades ni DTD internos.")
+
+    def entity(*args):
+        raise ArchiveError("No se permiten entidades XML.")
+
+    parser.StartDoctypeDeclHandler = doctype
+    parser.EntityDeclHandler = entity
+    parser.ExternalEntityRefHandler = entity
+    parser.Parse(body, True)
+
+
+@dataclass(frozen=True)
+class RecordingSource:
+    base_url: str
+    recording_id: str
+    server_version: object = None
+
+    @classmethod
+    def parse(cls, url):
+        try:
+            parsed = urlsplit(url)
+            valid = (parsed.scheme in ("http", "https") and parsed.hostname
+                     and not parsed.username and not parsed.password)
+            parsed.port  # Validate malformed ports before opening the URL.
+            query = parse_qs(parsed.query)
+            if len(query.get("meetingId", [])) > 1:
+                valid = False
+            match = re.fullmatch(
+                r"(?P<prefix>.*?)/(?:playback/presentation/[0-9.]+/(?P<play>[^/]+)|presentation/(?P<direct>[^/]+))/?",
+                parsed.path,
+            )
+            if not valid or not match:
+                raise ValueError()
+            rid = match.group("play") or match.group("direct")
+            if rid == "playback.html":
+                rid = query.get("meetingId", [""])[0]
+            if not re.fullmatch(r"[a-zA-Z0-9_-]{1,200}", rid) or rid in (".", ".."):
+                raise ValueError()
+            prefix = match.group("prefix")
+            if any(x in unquote(prefix).split("/") for x in (".", "..")) or "\\" in prefix:
+                raise ValueError()
+            base = urlunsplit((parsed.scheme, parsed.netloc,
+                               prefix + "/presentation/" + rid + "/", "", ""))
+            return cls(base, rid)
+        except (ValueError, TypeError):
+            raise ArchiveError("Se requiere un enlace HTTP(S) válido de una grabación BBB; no incluir usuario y contraseña en la URL.") from None
+
+
+def safe_relative(path):
+    """Reject aliases, encoded separators and platform-specific traversal."""
+    if not isinstance(path, str) or not path or path.startswith("/"):
+        raise ArchiveError("Ruta de recurso no válida.")
+    decoded = path
+    for _ in range(4):
+        new = unquote(decoded)
+        if new == decoded:
+            break
+        decoded = new
+    if decoded != path or any(ord(c) < 32 or c in '\\:<>"|?*' for c in path):
+        raise ArchiveError("Ruta de recurso codificada o insegura.")
+    parts = path.split("/")
+    reserved = {"CON", "PRN", "AUX", "NUL"} | {"COM" + str(i) for i in range(1, 10)} | {"LPT" + str(i) for i in range(1, 10)}
+    if any(p in ("", ".", "..") or p.endswith((" ", ".")) or p.split(".")[0].upper() in reserved for p in parts):
+        raise ArchiveError("Ruta de recurso insegura.")
+    return path
+
+
+def parse_document(name, body):
+    if len(body) > MAX_DOCUMENT_BYTES:
+        raise ArchiveError("Documento demasiado grande.")
+    suffix = name.rsplit(".", 1)[-1].lower()
+    try:
+        if suffix in ("svg", "xml"):
+            _check_xml(body)
+            root = ET.fromstring(body)
+            expected = {"shapes.svg": "svg", "metadata.xml": "recording", "slides_new.xml": "popcorn"}.get(name)
+            tag = root.tag.rsplit("}", 1)[-1]
+            if tag.lower() == "html" or (expected and tag != expected):
+                raise ArchiveError("El servidor devolvió un documento diferente al esperado.")
+            return root
+        if suffix == "json":
+            result = json.loads(body)
+            expected = dict if name in ("tldraw.json", "presentation_text.json") else list
+            if name in DOCUMENTS and not isinstance(result, expected):
+                raise ArchiveError("Estructura JSON de grabación no reconocida.")
+            return result
+        text = body.decode("utf-8-sig")
+        if suffix == "vtt" and not text.startswith("WEBVTT"):
+            raise ArchiveError("Pista de subtítulos no válida.")
+        return text
+    except (ET.ParseError, expat.ExpatError, ValueError, UnicodeError, RecursionError):
+        raise ArchiveError("No se pudo interpretar el documento de grabación.") from None
+
+
+def _json_references(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("src", "url", "href", "external_video_url") and isinstance(item, str):
+                yield item
+            else:
+                yield from _json_references(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _json_references(item)
+
+
+class _HTMLReferences(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.references = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if value and (key in ("src", "poster") or (tag == "link" and key == "href")):
+                self.references.append(value)
+            if key == "style" and value:
+                self.references.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', value))
+
+
+def dependencies(name, body):
+    parsed = parse_document(name, body)
+    refs = []
+    if isinstance(parsed, ET.Element):
+        for element in parsed.iter():
+            for key, value in element.attrib.items():
+                if key.rsplit("}", 1)[-1] in ("href", "src"):
+                    refs.append(value)
+                refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', value))
+            if element.tag.rsplit("}", 1)[-1] == "style" and element.text:
+                refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', element.text))
+    elif isinstance(parsed, (dict, list)):
+        refs.extend(_json_references(parsed))
+        if name == "captions.json":
+            for track in parsed:
+                locale = track.get("locale") if isinstance(track, dict) else None
+                if not isinstance(locale, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", locale):
+                    raise ArchiveError("Idioma de subtítulos inválido.")
+                refs.append("caption_" + locale + ".vtt")
+    elif name.endswith((".html", ".css")):
+        if name.endswith(".html"):
+            parser = _HTMLReferences()
+            parser.feed(parsed)
+            refs.extend(parser.references)
+        refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', parsed))
+
+    local, external = set(), []
+    for ref in refs:
+        if not ref or ref.startswith(("#", "data:")):
+            continue
+        url = urlsplit(ref)
+        if url.scheme or url.netloc or url.query:
+            # Keep private URLs out of logs and the public manifest.
+            external.append(name + ": recurso externo")
+            continue
+        if url.path.startswith("/"):
+            raise ArchiveError("La grabación contiene una referencia absoluta no portable.")
+        if unquote(url.path) != url.path or "\\" in url.path:
+            raise ArchiveError("La grabación contiene una ruta codificada o insegura.")
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(name), url.path))
+        local.add(safe_relative(path))
+        # bbb-playback derives these thumbnail paths rather than listing them.
+        if name == "shapes.svg" and "slide-" in path and "deskshare" not in path:
+            local.add(safe_relative(path.replace("slide-", "thumbnails/thumb-")))
+    return local, sorted(set(external))

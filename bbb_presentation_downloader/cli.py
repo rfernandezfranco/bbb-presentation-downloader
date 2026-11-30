@@ -1,0 +1,59 @@
+import argparse
+import json
+import sys
+
+from .archive import download, pack, verify, load_manifest
+from .errors import ArchiveError
+from .server import play
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Respaldo y reproducción local de grabaciones BigBlueButton.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    fetch = commands.add_parser("download", help="Descargar una grabación publicada.")
+    fetch.add_argument("url")
+    fetch.add_argument("--output", required=True)
+    fetch.add_argument("--player-dir", required=True, help="Compilación standalone creada por tools/build_player.py.")
+    fetch.add_argument("--resume", action="store_true")
+    for command in ("verify", "info", "play", "pack"):
+        sub = commands.add_parser(command)
+        sub.add_argument("directory")
+        if command == "play":
+            sub.add_argument("--port", type=int, default=0)
+            sub.add_argument("--no-browser", action="store_true")
+        if command == "pack":
+            sub.add_argument("--output", required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "download":
+            result = download(args.url, args.output, args.player_dir, resume=args.resume,
+                              progress=lambda name: print("Descargando " + name, file=sys.stderr))
+            print(json.dumps({key: result[key] for key in ("status", "server_version", "compatibility", "issues")}, ensure_ascii=False, indent=2))
+            return 0 if result["status"] == "complete" else 2
+        if args.command == "verify":
+            errors = verify(args.directory)
+            for error in errors:
+                print(error, file=sys.stderr)
+            if not errors:
+                print("Integridad correcta. La integridad no acredita compatibilidad funcional.")
+            return 1 if errors else 0
+        if args.command == "info":
+            manifest = load_manifest(args.directory)
+            print(json.dumps({key: value for key, value in manifest.items() if key != "files"}, ensure_ascii=False, indent=2))
+        elif args.command == "play":
+            if not 0 <= args.port <= 65535:
+                raise ArchiveError("El puerto debe estar entre 0 y 65535.")
+            play(args.directory, port=args.port, browser=not args.no_browser)
+        elif args.command == "pack":
+            pack(args.directory, args.output)
+            print("Respaldo empaquetado.")
+        return 0
+    except ArchiveError as error:
+        print("Error: " + str(error), file=sys.stderr)
+        return 1
+    except OSError:
+        print("Error de acceso a archivos o al servidor local; revisar permisos y disponibilidad.", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Operación interrumpida; se preservaron los archivos descargados.", file=sys.stderr)
+        return 130
