@@ -1,34 +1,34 @@
 # BBB Presentation Downloader
 
-Herramienta en desarrollo para respaldar grabaciones publicadas de BigBlueButton
-y reproducirlas localmente con el reproductor oficial incluido en cada respaldo.
-Basada en el enfoque de descarga de [bbb-dl](https://github.com/C0D3D3V/bbb-dl)
-y en [bbb-playback](https://github.com/bigbluebutton/bbb-playback).
+A tool under development for archiving published BigBlueButton recordings
+and playing them locally with the official player included in each archive.
+Based on the download approach used by [bbb-dl](https://github.com/C0D3D3V/bbb-dl)
+and on [bbb-playback](https://github.com/bigbluebutton/bbb-playback).
 
-**Objetivo de compatibilidad: BBB 2.3 a 4.0 inclusive. Todavía no se acredita
-paridad funcional para todo ese rango.** Consultar la
-[matriz de compatibilidad](docs/compatibility.md) y la
-[arquitectura](docs/architecture.md).
+**Compatibility target: BBB 2.3 through 4.0 inclusive. Full functional parity
+across this range has not yet been verified.** See the
+[compatibility matrix](docs/compatibility.md) and the
+[architecture](docs/architecture.md).
 
-## Estado y requisitos
+## Status and requirements
 
-- CLI con descarga, reanudación HTTP con validadores, inventario SHA-256,
-  verificación, empaquetado ZIP y reproducción por HTTP local.
-- Descubrimiento de diapositivas, miniaturas, referencias anidadas, chat,
-  subtítulos, pizarra SVG/TLdraw y disposición del reproductor.
-- Python 3.8 o posterior, sin paquetes externos para ejecutar la CLI o un respaldo.
-- Para construir el reproductor: Git, Node.js >=22 y npm, según el manifiesto
-  upstream fijado. La construcción y descarga inicial requieren Internet.
-- El destinatario de un respaldo necesita Python y un navegador con soporte para
-  sus codecs. Los ejecutables sin Python y una interfaz gráfica están pendientes.
-- Acceso público a los recursos de la grabación. Todavía no se implementó
-  importación de sesiones autenticadas de Moodle/Greenlight.
+- CLI with downloads, HTTP resumption using validators, a SHA-256 inventory,
+  verification, ZIP packaging, and local HTTP playback.
+- Discovery of slides, thumbnails, nested references, chat, captions,
+  SVG/TLdraw whiteboards, and player layout data.
+- Python 3.8 or later, with no external packages needed to run the CLI or an archive.
+- Building the player requires Git, Node.js >=22, and npm, as specified by the
+  pinned upstream manifest. The build and initial download require Internet access.
+- Archive recipients need Python and a browser that supports the recording's
+  codecs. Executables that do not require Python and a graphical interface are pending.
+- Public access to recording resources is required. Importing authenticated
+  Moodle/Greenlight sessions has not yet been implemented.
 
-## Preparar el reproductor
+## Build the player
 
-Ejecutar desde la raíz del repositorio. Estos comandos clonan fuentes públicas
-y construyen localmente; no publican ni despliegan nada. `.agent-work/` es local
-y efímero; los directorios de trabajo y salida del build deben estar libres.
+Run these commands from the repository root. They clone public source code
+and build locally; they do not publish or deploy anything. `.agent-work/` is
+local and ephemeral; the build work and output directories must not already exist.
 
 ```bash
 mkdir -p .agent-work/upstream
@@ -36,64 +36,64 @@ git clone --branch v5.5.0 --depth 1 https://github.com/bigbluebutton/bbb-playbac
 python3 tools/build_player.py --source .agent-work/upstream/bbb-playback --work-dir .agent-work/player-build --output .agent-work/player
 ```
 
-El script verifica el commit y el lockfile upstream, descarga assets con
-integridad SHA-512 fijada y reemplaza las fuentes remotas de TLdraw por archivos
-locales. Incluye las fuentes modificadas del reproductor y avisos de terceros.
-No modifica el checkout suministrado. Para repetir el build, elegir nuevos
-directorios de trabajo/salida o retirar únicamente los artefactos propios.
+The script verifies the upstream commit and lockfile, downloads assets with
+pinned SHA-512 integrity values, and replaces remote TLdraw fonts with local
+files. It includes the modified player source and third-party notices.
+It does not modify the supplied checkout. To repeat the build, choose new
+work/output directories or remove only your own build artifacts.
 
-## Descargar y reproducir
+## Download and play
 
-El siguiente enlace es ficticio: sustituirlo por el enlace autorizado de una
-grabación. Se admiten enlaces con ID en la ruta o `playback.html?meetingId=...`.
+The following URL is fictional: replace it with an authorized recording URL.
+URLs with the ID in the path or in `playback.html?meetingId=...` are supported.
 
 ```bash
-python3 -m bbb_presentation_downloader download 'https://bbb.example.org/playback/presentation/2.3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1600000000000' --output recordings/clase --player-dir .agent-work/player
-python3 -m bbb_presentation_downloader verify recordings/clase
-python3 -m bbb_presentation_downloader info recordings/clase
-python3 -m bbb_presentation_downloader play recordings/clase
-python3 -m bbb_presentation_downloader pack recordings/clase --output recordings/clase.zip
+python3 -m bbb_presentation_downloader download 'https://bbb.example.org/playback/presentation/2.3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1600000000000' --output recordings/lesson --player-dir .agent-work/player
+python3 -m bbb_presentation_downloader verify recordings/lesson
+python3 -m bbb_presentation_downloader info recordings/lesson
+python3 -m bbb_presentation_downloader play recordings/lesson
+python3 -m bbb_presentation_downloader pack recordings/lesson --output recordings/lesson.zip
 ```
 
-Si se interrumpe la descarga, repetir el mismo comando con `--resume`. Se
-reutilizan archivos verificados; las transferencias parciales solo continúan
-con un ETag fuerte y una respuesta de rango coherente. El programa no adopta
-directorios existentes que no pertenezcan a la misma descarga.
+If a download is interrupted, repeat the same command with `--resume`.
+Verified files are reused; partial transfers continue only with a strong ETag
+and a consistent range response. The program does not adopt existing
+directories that do not belong to the same download.
 
-Para reproducir una copia distribuida, descomprimir el ZIP y ejecutar:
+To play a distributed copy, extract the ZIP and run:
 
 ```bash
 python3 play.py
 ```
 
-`play.py` incluye el código de ejecución necesario y no necesita este repositorio,
-Node.js ni una instalación del descargador. Se abre un servidor en
-`127.0.0.1` y un navegador. Se puede usar `--no-browser` y `--port 8765`.
-Detenerlo con Ctrl+C. No abrir `index.html` directamente mediante `file://`.
+`play.py` includes the required runtime code and does not need this repository,
+Node.js, or an installed copy of the downloader. It starts a server on
+`127.0.0.1` and opens a browser. You can use `--no-browser` and `--port 8765`.
+Stop it with Ctrl+C. Do not open `index.html` directly using `file://`.
 
-## Integridad, autonomía y límites
+## Integrity, offline operation, and limitations
 
-`manifest.json` separa tres conceptos:
+`manifest.json` separates three concepts:
 
-- `status=complete`: se descargaron los recursos necesarios descubiertos y se
-  incluyó el reproductor. No certifica paridad funcional.
-- `compatibility=unverified`: ninguna fecha ni ruta del reproductor acredita la
-  versión del servidor ni la compatibilidad de una grabación.
-- `offline_audit=unverified`: la auditoría real en navegador es independiente de
-  la comprobación de hashes. El servidor local bloquea conexiones externas.
+- `status=complete`: the required discovered resources were downloaded and the
+  player was included. This does not certify functional parity.
+- `compatibility=unverified`: neither a date nor a player URL path establishes
+  the server version or a recording's compatibility.
+- `offline_audit=unverified`: a browser audit is separate from hash verification.
+  The local server blocks external connections.
 
-Los recursos opcionales que responden 404/410 se registran como ausentes.
-Un 401/403, una respuesta inválida, una dependencia faltante o un video externo
-impiden declarar la descarga completa. Los enlaces externos y referencias
-absolutas/codificadas todavía no se localizan automáticamente. El programa
-conserva el material descargado y el informe para diagnóstico.
+Optional resources returning 404/410 are recorded as absent.
+A 401/403 response, an invalid response, a missing dependency, or an external
+video prevents the download from being marked complete. External links and
+absolute/encoded references are not yet localized automatically. The program
+preserves downloaded material and the report for diagnosis.
 
-La verificación comprueba bytes e inventario; no demuestra autenticidad del
-origen. El material puede contener chat, nombres y enlaces privados. El respaldo
-conserva los archivos originales: revisar su contenido antes de distribuirlo.
-El manifiesto y los mensajes de error no incluyen URLs privadas de origen.
+Verification checks bytes and the inventory; it does not establish the
+source's authenticity. Material may contain chat, names, and private links.
+Archives preserve the original files: review their contents before sharing.
+The manifest and error messages do not include private source URLs.
 
-## Desarrollo
+## Development
 
 ```bash
 python3 -m unittest discover -v
@@ -101,12 +101,12 @@ python3 -m compileall -q bbb_presentation_downloader tools
 python3 -m bbb_presentation_downloader --help
 ```
 
-Los tests usan datos sintéticos y HTTP sobre loopback. Las grabaciones reales,
-perfiles de navegador, fuentes descargadas y notas de trabajo permanecen en
-`.agent-work/`, excluido mediante `.git/info/exclude`; no se versionan.
+Tests use synthetic data and HTTP over loopback. Real recordings, browser
+profiles, downloaded source code, and working notes remain in `.agent-work/`,
+excluded through `.git/info/exclude`; they are not tracked in Git.
 
-Ver [procedencia y licencias](docs/upstream.md). El código propio usa MIT;
-el reproductor y sus dependencias mantienen sus licencias originales.
+See [provenance and licenses](docs/upstream.md). The project's own code uses MIT;
+the player and its dependencies retain their original licenses.
 
-Los comandos y resultados de pruebas, incluidas las limitaciones conocidas,
-se detallan en [validación](docs/validation.md).
+Test commands and results, including known limitations, are documented in
+[validation](docs/validation.md).

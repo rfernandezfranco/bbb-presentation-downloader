@@ -1,36 +1,36 @@
-# Arquitectura y contrato del producto
+# Architecture and product contract
 
-## Objetivo
+## Goal
 
-Preservar la experiencia de reproducción de una grabación publicada de BBB en
-un respaldo portable, independiente del servidor original y de Scalelite.
-El alcance obligatorio incluye grabaciones generadas con BBB 2.3, 2.4, 2.5,
-2.6, 2.7, 3.0 y 4.0. Las funciones requeridas son las disponibles en el recurso
-original: audio, cámaras, pantalla compartida, diapositivas, pizarra, cursor,
-zoom, chat, notas, subtítulos, encuestas y controles de reproducción.
+Preserve the playback experience of a published BBB recording in a portable
+archive, independent of the original server and Scalelite.
+The required scope includes recordings generated with BBB 2.3, 2.4, 2.5,
+2.6, 2.7, 3.0, and 4.0. Required features are those available in the original
+recording: audio, cameras, screen sharing, slides, whiteboard, cursor,
+zoom, chat, notes, captions, polls, and playback controls.
 
-La herramienta no reconstruye datos que no estén publicados ni proporciona
-funciones de una reunión en vivo. Un MP4 puede ser una exportación futura;
-el respaldo interactivo conserva los recursos separados.
+The tool does not reconstruct unpublished data or provide live meeting
+features. MP4 export may be added later; the interactive archive preserves
+separate resources.
 
-## Flujo
+## Workflow
 
-1. `recording.py` interpreta la URL, conserva prefijos de instalación y determina
-   el endpoint de publicación. La versión del servidor puede ser desconocida.
-2. `transfer.py` descarga a archivos parciales, valida rangos/ETag y finaliza
-   mediante renombrado. Verifica TLS y no permite redirecciones HTTPS a HTTP.
-3. `recording.py` interpreta documentos limitados en tamaño y descubre las
-   referencias necesarias. Las referencias externas se informan sin sus URLs.
-4. `archive.py` controla dependencias, detecta medios faltantes, incluye una
-   compilación standalone y genera el manifiesto.
-5. `server.py` sirve únicamente el inventario de la grabación sobre loopback,
-   con HEAD, rangos, MIME y una política que impide conexiones remotas.
-6. `cli.py` ofrece descarga, información, verificación, reproducción y ZIP.
+1. `recording.py` parses the URL, preserves installation prefixes, and determines
+   the publication endpoint. The server version may be unknown.
+2. `transfer.py` downloads to partial files, validates ranges/ETags, and finalizes
+   files by renaming them. It verifies TLS and rejects HTTPS-to-HTTP redirects.
+3. `recording.py` parses documents with size limits and discovers required
+   references. External references are reported without their URLs.
+4. `archive.py` checks dependencies, detects missing media, includes a standalone
+   build, and generates the manifest.
+5. `server.py` serves only the recording inventory over loopback, with HEAD,
+   ranges, MIME types, and a policy that prevents remote connections.
+6. `cli.py` provides downloads, information, verification, playback, and ZIP packaging.
 
-## Formato del respaldo (esquema 1)
+## Archive format (schema 1)
 
 ```text
-respaldo/
+archive/
   manifest.json
   LICENSE
   play.py
@@ -43,42 +43,42 @@ respaldo/
     licenses/, sources/
 ```
 
-Los recursos descargados se conservan sin modificación. Se impiden colisiones
-con el reproductor. `sources/` contiene la aplicación modificada y su lockfile;
-`licenses/` conserva avisos de terceros. El runtime permite trasladar el respaldo
-a otro equipo con Python sin instalar el proyecto.
+Downloaded resources are preserved without modification. Collisions with player
+files are prevented. `sources/` contains the modified application and its lockfile;
+`licenses/` preserves third-party notices. The runtime allows the archive to be
+moved to another computer with Python without installing the project.
 
-Durante la descarga se usan `.transfer/` y `.download-state.json`, fuera del
-árbol servido. Estos archivos de trabajo no entran en el ZIP.
+Downloads use `.transfer/` and `.download-state.json` outside the served tree.
+These working files are not included in the ZIP.
 
-El manifiesto registra esquema, ID, fecha de descarga, versión respaldada por
-metadatos cuando exista, reproductor exacto, archivos/tamaños/hashes,
-capacidades, recursos ausentes y problemas. Su integridad no es una firma de
-autenticidad. La verificación funcional y el inventario son estados separados.
+The manifest records the schema, ID, download date, version supported by metadata
+when available, exact player, files/sizes/hashes, capabilities, absent resources,
+and issues. Its integrity does not provide a signature of authenticity.
+Functional verification and the inventory are separate states.
 
-## Decisiones y límites actuales
+## Decisions and current limitations
 
-- Biblioteca estándar de Python para el núcleo; no se exige FFmpeg para
-  descargar o reproducir medios originales.
-- Reproductor oficial fijado por commit y lockfile, no JavaScript descargado de
-  una instancia BBB. La compilación incorpora assets locales de ambas pizarras.
-- Detección por capacidades. Presencia de archivos no demuestra que contengan
-  eventos; las capacidades del manifiesto describen recursos detectados.
-- No se realizan transformaciones para ocultar incompatibilidades. Si una sola
-  compilación no cubre la matriz real, se agregarán perfiles documentados.
-- Autenticación federada, normalización de URLs absolutas y videos externos,
-  descarga por lotes, GUI y ejecutables nativos son trabajo pendiente.
-- La matriz de formatos y navegadores debe verificarse con saltos temporales
-  hacia adelante/atrás, cambios de velocidad y alternancia entre presentación
-  y pantalla compartida, incluyendo anotaciones de distintas generaciones.
+- The core uses the Python standard library; FFmpeg is not required to download
+  or play original media.
+- The official player is pinned by commit and lockfile; JavaScript is not
+  downloaded from a BBB instance. The build includes local assets for both whiteboards.
+- Detection is based on capabilities. A file's presence does not establish that
+  it contains events; manifest capabilities describe detected resources.
+- No transformations are applied to hide incompatibilities. If a single build
+  does not cover the real recording matrix, documented profiles will be added.
+- Federated authentication, normalization of absolute URLs and external videos,
+  batch downloads, a GUI, and native executables are pending.
+- The format and browser matrix must be tested with forward/backward seeks,
+  speed changes, and transitions between presentation and screen sharing,
+  including annotations from different generations.
 
-## Criterios de aceptación para compatibilidad completa
+## Acceptance criteria for full compatibility
 
-- Evidencia con muestras autorizadas y versión conocida para cada rama requerida.
-- Conservación de todas las funciones disponibles en cada muestra original.
-- Reproducción con las solicitudes externas bloqueadas, sin errores de recursos
-  necesarios, y comparación de estado visual/temporal con el original.
-- Traslado del paquete a otra ubicación y ejecución sin el repositorio original.
-- Fallos, medios incompatibles y respaldos parciales identificados claramente.
-- Revisión independiente y validación de empaquetado/licencias antes de distribuir
-  una versión del producto como compatible con todo el rango.
+- Evidence from authorized samples with a known version for every required branch.
+- Preservation of all features available in each original sample.
+- Playback with external requests blocked, no required resource failures,
+  and comparison of visual state and timing against the original.
+- Moving the package to another location and running it without the original repository.
+- Clear identification of failures, incompatible media, and partial archives.
+- Independent review and packaging/license validation before distributing
+  a product version as compatible with the full range.

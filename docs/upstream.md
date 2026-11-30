@@ -1,39 +1,39 @@
-# Procedencia y terceros
+# Provenance and third parties
 
 ## bbb-dl
 
-- Repositorio: https://github.com/C0D3D3V/bbb-dl
-- Referencia inspeccionada: `cdede18cfe7a2cf7f7a6ef5b96b1e934dd25097d`.
-- Fuente principal: `bbb_dl/main.py`, especialmente el descubrimiento de archivos
-  publicados y la descarga de las diapositivas referenciadas desde `shapes.svg`.
-- El código Python propio se implementa de forma independiente a partir del
-  formato observado; bbb-dl no es una dependencia ni se incluye su código.
-- El archivo `LICENSE` upstream declara MIT. Su `setup.py` contiene un campo
-  contradictorio (`GPL-2.0`); no se utiliza ese campo para relicenciar material.
+- Repository: https://github.com/C0D3D3V/bbb-dl
+- Inspected reference: `cdede18cfe7a2cf7f7a6ef5b96b1e934dd25097d`.
+- Main source: `bbb_dl/main.py`, particularly published file discovery
+  and downloading slides referenced by `shapes.svg`.
+- The project's own Python code is implemented independently from the observed
+  format; bbb-dl is not a dependency and its code is not included.
+- The upstream `LICENSE` file declares MIT. Its `setup.py` contains a
+  contradictory field (`GPL-2.0`); that field is not used to relicense material.
 
 ## bbb-playback
 
-- Repositorio: https://github.com/bigbluebutton/bbb-playback
-- Tag de referencia: `v5.5.0`.
-- Commit fijado: `a55b2d29451d3eca53796f9574dab70c69f81465`.
-- `tools/player-lock.json` fija el hash del lockfile y los paquetes adicionales
-  de assets con sus integridades. No confundir versión del reproductor con
-  versión del servidor BBB.
-- Licencia upstream: LGPL-3.0; se preserva en los respaldos construidos.
-- Fuentes de formato: `src/config.js`, `src/utils/builder.js`,
+- Repository: https://github.com/bigbluebutton/bbb-playback
+- Reference tag: `v5.5.0`.
+- Pinned commit: `a55b2d29451d3eca53796f9574dab70c69f81465`.
+- `tools/player-lock.json` pins the lockfile hash and additional asset packages
+  with their integrity values. Do not confuse the player version with the
+  BBB server version.
+- Upstream license: LGPL-3.0; preserved in generated archives.
+- Format sources: `src/config.js`, `src/utils/builder.js`,
   `src/utils/data/storage.js`, `src/components/screenshare/index.js`.
-- El build usa el modo standalone documentado por upstream
-  (`PUBLIC_URL=.` y `REACT_APP_NO_ROUTER=1`).
-- Adaptación local: módulo de entrada para configurar URLs locales de assets
-  de TLdraw v2 y hoja de fuentes locales para TLdraw v1.
-- El build incluye el código modificado, el lockfile, el script de construcción,
-  los assets y los avisos de licencia encontrados en las dependencias.
-- La reconstrucción de las dependencias todavía requiere los paquetes indicados
-  en el lockfile; el código de todas las dependencias no está archivado por completo.
+- The build uses the standalone mode documented by upstream
+  (`PUBLIC_URL=.` and `REACT_APP_NO_ROUTER=1`).
+- Local adaptation: an entry module configuring local TLdraw v2 asset URLs
+  and a local font stylesheet for TLdraw v1.
+- The build includes the modified code, lockfile, build script, assets,
+  and license notices found in dependencies.
+- Rebuilding dependencies still requires the packages listed in the lockfile;
+  the source code of all dependencies is not fully archived.
 
-## Fuentes y assets
+## Fonts and assets
 
-`@bigbluebutton/assets` y los paquetes Fontsource de Caveat Brush, Source Code
-Pro, Source Sans Pro y Crimson Pro se descargan solamente durante el build,
-se verifican con SHA-512 y conservan sus avisos de licencia. La reproducción
-usa los archivos locales; no necesita Google Fonts ni unpkg.
+`@bigbluebutton/assets` and the Fontsource packages for Caveat Brush, Source Code
+Pro, Source Sans Pro, and Crimson Pro are downloaded only during the build,
+verified using SHA-512, and retain their license notices. Playback uses local
+files; it does not require Google Fonts or unpkg.

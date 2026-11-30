@@ -1,16 +1,16 @@
 # Changelog
 
-Los cambios relevantes se registran siguiendo Keep a Changelog.
+Notable changes are recorded following Keep a Changelog.
 
 ## [Unreleased]
 
 ### Added
 
-- Descarga de grabaciones publicadas con descubrimiento de recursos, pizarra
-  SVG/TLdraw, reanudación validada y manifiesto de integridad SHA-256.
-- Verificación, empaquetado y reproducción HTTP local con el reproductor oficial
-  incluido, rangos de medios y runtime portable para Python.
-- Construcción fijada del reproductor con fuentes locales y avisos de terceros.
-- Arquitectura, límites y matriz de validación para el objetivo BBB 2.3–4.0.
+- Published recording downloads with resource discovery, SVG/TLdraw whiteboards,
+  validated resumption, and a SHA-256 integrity manifest.
+- Verification, packaging, and local HTTP playback with the official player
+  included, media range support, and a portable Python runtime.
+- A pinned player build with local fonts and third-party notices.
+- Architecture, limitations, and a validation matrix for the BBB 2.3–4.0 target.
 
-La compatibilidad funcional completa con ese rango todavía no está acreditada.
+Full functional compatibility across this range has not yet been verified.

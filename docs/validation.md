@@ -1,73 +1,73 @@
-# Validación de la implementación inicial
+# Initial implementation validation
 
-Fecha: 2026-11-30. Entorno observado: Linux, Python 3.8.10, Node.js 22.23.2,
-npm 10.9.8 y Google Chrome 151.0.7922.108. No se extrapolan estos resultados
-a otros sistemas, navegadores o codecs.
+Date: 2026-11-30. Observed environment: Linux, Python 3.8.10, Node.js 22.23.2,
+npm 10.9.8, and Google Chrome 151.0.7922.108. These results are not extrapolated
+to other operating systems, browsers, or codecs.
 
-## Pruebas automáticas
+## Automated tests
 
-`python3 -m unittest discover -v`: **35 pruebas correctas**.
+`python3 -m unittest discover -v`: **35 tests passed**.
 
-Cubren interpretación de enlaces, dependencias anidadas y derivadas,
-subtítulos, XML UTF-8/16/32 y entidades rechazadas, integridad e inventario,
-recursos ausentes, medios de pantalla compartida faltantes, recuperación de
-transferencias, ETag cambiado, servidores que ignoran Range, 206 truncados sin
-Content-Length, archivos ajenos al reanudar y bloqueo del destino. El servidor
-se prueba con GET/HEAD, MIME, rangos, rutas inseguras y Host no permitido.
+Coverage includes URL parsing, nested and derived dependencies, captions,
+UTF-8/16/32 XML and rejected entities, integrity and inventory checks, absent
+resources, missing screen sharing media, transfer recovery, changed ETags,
+servers that ignore Range, truncated 206 responses without Content-Length,
+unrelated files on resumption, and destination locking. Server tests cover
+GET/HEAD, MIME types, ranges, unsafe paths, and disallowed Host headers.
 
-También se ejecutaron correctamente `python3 -m compileall -q
-bbb_presentation_downloader tools tests`, `node --check tools/browser_smoke.mjs`
-y la ayuda de la CLI.
+The following checks also passed: `python3 -m compileall -q
+bbb_presentation_downloader tools tests`, `node --check tools/browser_smoke.mjs`,
+and the CLI help command.
 
-## Reproductor
+## Player
 
-Se construyó el reproductor standalone fijado en `tools/player-lock.json`
-mediante `tools/build_player.py`. El build incorpora assets locales y preserva
-el checkout de origen. Una segunda construcción produjo los mismos nombres y
-hashes de archivos JavaScript y CSS. Upstream produjo dos advertencias `no-redeclare` en
-`src/utils/data/xml2json.js` y una advertencia por tamaño del bundle. No se
-suprimieron ni se modificó código ajeno para ocultarlas.
+The standalone player pinned in `tools/player-lock.json` was built using
+`tools/build_player.py`. The build includes local assets and preserves the
+source checkout. A second build produced the same JavaScript and CSS file names
+and hashes. Upstream produced two `no-redeclare` warnings in
+`src/utils/data/xml2json.js` and a bundle size warning. These were not suppressed,
+and third-party code was not modified to hide them.
 
-## Grabaciones reales
+## Real recordings
 
-Se descargaron las cinco muestras autorizadas de Scalelite y se verificó el
-inventario de cada una. Dos declaran versiones 2.6.1 y 3.0.17; las tres restantes
-mantienen versión desconocida. Las cinco pasaron la prueba básica de Chrome:
+The five authorized Scalelite samples were downloaded, and each inventory was
+verified. Two declare versions 2.6.1 and 3.0.17; the remaining three retain an
+unknown version. All five passed the basic Chrome smoke test:
 
-- Lanzador incluido en el paquete, ejecutado desde otro directorio.
-- Carga del medio principal, reproducción/pausa y velocidad 1.5x.
-- Saltos hacia adelante y atrás, incluyendo intervalos de pantalla compartida.
-- Presentación, imágenes visibles y chat presentes.
-- Sin excepciones JavaScript, recursos HTTP inesperadamente fallidos ni
-  solicitudes externas observadas por la interceptación de red.
+- The launcher included in the package, executed from another directory.
+- Primary media loading, playback/pause, and 1.5x speed.
+- Forward and backward seeks, including screen sharing intervals.
+- Presentation, visible images, and chat present.
+- No JavaScript exceptions, unexpectedly failed HTTP resources, or external
+  requests observed through network interception.
 
-Esta ejecución inicial del smoke no registraba todavía todos los fallos CSP y
-`Network.loadingFailed`. Esos controles se incorporaron posteriormente y se
-ejercitaron con los fixtures descritos a continuación. No se declara por ello
-una auditoría completa de las cinco grabaciones reales.
+This initial smoke test did not yet record all CSP failures and
+`Network.loadingFailed` events. Those checks were added later and exercised
+with the fixtures described below. A complete audit of all five real recordings
+is therefore not claimed.
 
-## Pizarras y pantalla compartida sintéticas
+## Synthetic whiteboards and screen sharing
 
-`tests/make_browser_fixtures.py` genera medios de 12 segundos usando FFmpeg
-local, dos diapositivas, anotaciones temporales, chat, notas y subtítulos.
-Produce variantes SVG, TLdraw v1 (metadatos 2.6.1) y TLdraw v2 (metadatos 4.0.0).
+`tests/make_browser_fixtures.py` generates 12-second media using local FFmpeg,
+two slides, timed annotations, chat, notes, and captions.
+It produces SVG, TLdraw v1 (2.6.1 metadata), and TLdraw v2 (4.0.0 metadata) variants.
 
-Las tres pasaron el smoke ampliado: anotación visible después de retroceder,
-pantalla compartida decodificada y sincronizada a menos de 0.5 segundos del
-medio principal, ausencia de solicitudes externas, fallos HTTP, fallos de
-carga y errores CSP. Se inspeccionaron visualmente las capturas de ambas
-variantes de TLdraw.
+All three passed the extended smoke test: the annotation was visible after a
+backward seek, screen sharing was decoded and synchronized within 0.5 seconds
+of the primary media, and there were no external requests, HTTP failures,
+loading failures, or CSP errors. Screenshots of both TLdraw variants were
+visually inspected.
 
-Las primeras ejecuciones SVG y TLdraw v1 tuvieron un timeout CDP durante
-`Page.navigate`. Se repitió cada una una vez, sin cambios en sus datos, y ambas
-pasaron. Se conservan los informes de ambos intentos en `.agent-work/`;
-la causa de esos timeouts no está determinada.
+The first SVG and TLdraw v1 runs timed out in CDP during `Page.navigate`.
+Each was retried once without changing its data, and both passed.
+Reports from both attempts are retained in `.agent-work/`;
+the cause of those timeouts has not been determined.
 
-El fixture TLdraw v2 también se empaquetó en ZIP y se extrajo en otro directorio:
-la verificación de integridad pasó y el ZIP no contiene estados ni archivos
-parciales de descarga. Su lanzador pasó el smoke ampliado después del traslado.
+The TLdraw v2 fixture was also packaged as a ZIP and extracted into another
+directory: integrity verification passed, and the ZIP contains no download
+state or partial files. Its launcher passed the extended smoke test after the move.
 
-Para reproducir las pruebas, elegir directorios de salida/perfil nuevos:
+To reproduce the tests, choose new output/profile directories:
 
 ```bash
 python3 -m tests.make_browser_fixtures --output .agent-work/browser-fixtures --player-dir .agent-work/player
@@ -77,19 +77,19 @@ node tools/browser_smoke.mjs --archive .agent-work/browser-fixtures/tldraw-v1 --
 node tools/browser_smoke.mjs --archive .agent-work/browser-fixtures/tldraw-v2 --profile .agent-work/profiles/v2 --output .agent-work/browser-results/v2.json --expected-text 'Offline annotation'
 ```
 
-El smoke requiere Node.js >=22 y Chrome ya disponibles; no instala herramientas
-ni deshabilita el sandbox. Las capturas e informes contienen material de la
-grabación y se guardan exclusivamente en los destinos locales indicados.
+The smoke test requires Node.js >=22 and Chrome to be available; it does not
+install tools or disable the sandbox. Screenshots and reports contain material
+from the recording and are saved only to the specified local destinations.
 
-## Revisión y trabajo pendiente
+## Review and remaining work
 
-Una revisión independiente de solo lectura identificó fallos de reanudación,
-parsing XML e incorporación de archivos ajenos. Se corrigieron y se añadieron
-regresiones; una segunda revisión no dejó bloqueantes pendientes en ese alcance.
-El revisor también ejecutó siete regresiones dirigidas, todas correctas.
+An independent read-only review identified defects in resumption, XML parsing,
+and the adoption of unrelated files. These were fixed and regression tests
+were added; a second review left no blocking findings within that scope.
+The reviewer also ran seven targeted regression tests, all of which passed.
 
-Faltan muestras reales con versión confirmada para BBB 2.3, 2.4, 2.5, 2.7 y 4.0;
-comparación sistemática con el reproductor original; comprobación exhaustiva de
-controles, búsqueda, zoom, notas, encuestas y subtítulos; y validación en otros
-navegadores/sistemas. Una prueba de carga y sincronización no demuestra que
-cada frame o cada función sean equivalentes al recurso original.
+Remaining work includes real samples with confirmed versions for BBB 2.3, 2.4,
+2.5, 2.7, and 4.0; systematic comparison with the original player; comprehensive
+checks of controls, search, zoom, notes, polls, and captions; and validation
+on other browsers/operating systems. A loading and synchronization test does
+not establish that every frame or feature is equivalent to the original recording.
