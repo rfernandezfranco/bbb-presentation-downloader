@@ -3,14 +3,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
+from importlib import resources
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import zipfile
 
 from .errors import ArchiveError
+from .locking import file_lock
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document
 from .transfer import Transfer, confined, file_hash, write_json
 
@@ -42,8 +43,15 @@ def _player_files(player_dir):
     return info, files
 
 
-def download(url, output, player_dir, resume=False, progress=None):
+def download(url, output=None, player_dir=None, resume=False, progress=None):
     source = RecordingSource.parse(url)
+    if output is None:
+        from .paths import recording_folder
+        output = recording_folder(url)
+        resume = resume or (output / ".download-state.json").is_file()
+    if player_dir is None:
+        from .player import ensure_player
+        player_dir = ensure_player()
     player, player_files = _player_files(player_dir)
     output = Path(output).absolute()
     if output.is_symlink():
@@ -88,18 +96,9 @@ def download(url, output, player_dir, resume=False, progress=None):
             if path.is_symlink() or (path.is_file() and name not in allowed and not name.startswith(".transfer/")):
                 raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
     output.mkdir(parents=True, exist_ok=True)
-    lock_path = output / ".download.lock"
-    try:
-        descriptor = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        raise ArchiveError("Ya existe un bloqueo de descarga. Si hubo un cierre abrupto, comprobar que no haya otro proceso antes de retirar .download.lock.") from None
-    try:
-        with os.fdopen(descriptor, "w") as stream:
-            stream.write(str(os.getpid()) + "\n")
+    with file_lock(confined(output, ".download.lock")):
         write_json(state_path, state)
         return _download(source, output, player, player_files, state, progress)
-    finally:
-        lock_path.unlink()
 
 
 def _download(source, output, player, player_files, state, progress):
@@ -200,11 +199,11 @@ def _download(source, output, player, player_files, state, progress):
 
     runtime = confined(output, "runtime/bbb_presentation_downloader")
     runtime.mkdir(parents=True, exist_ok=True)
-    originals = sorted(Path(__file__).parent.glob("*.py"))
-    for original in originals:
-        target = confined(output, "runtime/bbb_presentation_downloader/" + original.name)
-        shutil.copyfile(original, target)
-        own(["runtime/bbb_presentation_downloader/" + original.name])
+    originals = sorted(name for name in resources.contents("bbb_presentation_downloader") if name.endswith(".py"))
+    for name in originals:
+        target = confined(output, "runtime/bbb_presentation_downloader/" + name)
+        target.write_bytes(resources.read_binary("bbb_presentation_downloader", name))
+        own(["runtime/bbb_presentation_downloader/" + name])
         files.append(_entry(output, target, "runtime"))
     launcher = confined(output, "play.py")
     launcher.write_text(
@@ -216,10 +215,21 @@ def _download(source, output, player, player_files, state, progress):
         'raise SystemExit(main(["play", str(root)] + sys.argv[1:]))\n', encoding="utf-8")
     files.append(_entry(output, launcher, "runtime"))
     own(["play.py"])
-    license_file = Path(__file__).parent.parent / "LICENSE"
-    if license_file.is_file():
+    for name in ("Play.bat", "Play.command", "Play.sh"):
+        target = confined(output, name)
+        target.write_bytes(resources.read_binary("bbb_presentation_downloader.resources", name))
+        if name.endswith((".command", ".sh")):
+            target.chmod(0o755)
+        own([name])
+        files.append(_entry(output, target, "runtime"))
+    try:
+        license_body = resources.read_binary("bbb_presentation_downloader.resources", "LICENSE")
+    except (FileNotFoundError, ModuleNotFoundError):
+        license_file = Path(__file__).parent.parent / "LICENSE"
+        license_body = license_file.read_bytes() if license_file.is_file() else None
+    if license_body is not None:
         target = confined(output, "LICENSE")
-        shutil.copyfile(license_file, target)
+        target.write_bytes(license_body)
         own(["LICENSE"])
         files.append(_entry(output, target, "license"))
     manifest = {
@@ -269,7 +279,7 @@ def verify(root):
                 errors.append("Entrada de inventario insegura o inválida.")
         for path in root.rglob("*"):
             name = path.relative_to(root).as_posix()
-            if name == ".download-state.json" or name == ".transfer" or name.startswith(".transfer/"):
+            if (name in (".download-state.json", ".download.lock", ".transfer") or name.startswith(".transfer/")) and not path.is_symlink():
                 continue
             if path.is_symlink():
                 errors.append("Enlace simbólico no permitido.")

@@ -1,0 +1,277 @@
+"""Local browser interface with automatic storage and isolated playback."""
+
+import argparse
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+from threading import RLock, Thread
+from urllib.parse import urlsplit
+import webbrowser
+
+from .archive import download, load_manifest, pack, verify
+from .errors import ArchiveError
+from .paths import default_library, recording_folder
+from .recording import parse_document
+from .server import create_server
+from .transfer import confined
+
+
+class AppState:
+    def __init__(self, library):
+        self.library = Path(library).absolute()
+        if self.library.is_symlink():
+            raise ArchiveError("The library folder must not be a symbolic link.")
+        self.library.mkdir(parents=True, exist_ok=True)
+        self.token = secrets.token_urlsafe(32)
+        self.lock = RLock()
+        self.job = {"state": "idle", "message": "Ready to save a recording.", "resources": 0}
+        self.playbacks = {}
+
+    def archive(self, identifier):
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{16}", identifier):
+            raise ArchiveError("Choose a recording from your library.")
+        return confined(self.library, "Recording-" + identifier)
+
+    def status(self):
+        with self.lock:
+            return dict(self.job)
+
+    def recordings(self):
+        result = []
+        for folder in sorted(self.library.glob("Recording-*")):
+            if not re.fullmatch(r"Recording-[a-f0-9]{16}", folder.name) or folder.is_symlink() or not folder.is_dir():
+                continue
+            try:
+                manifest = load_manifest(folder)
+                title = "Saved recording"
+                metadata = confined(folder, "recording/metadata.xml")
+                with metadata.open("rb") as stream:
+                    root = parse_document("metadata.xml", stream.read(16 * 1024 * 1024 + 1))
+                title = root.findtext("meta/meetingName") or title
+                result.append({"id": folder.name[len("Recording-"):], "title": title[:256],
+                               "complete": manifest.get("status") == "complete",
+                               "created_at": manifest.get("created_at", "")})
+            except (ArchiveError, OSError):
+                continue
+        return sorted(result, key=lambda item: item["created_at"], reverse=True)
+
+    def start(self, action, value):
+        if action == "download":
+            destination = recording_folder(value, self.library)
+            identifier = destination.name[len("Recording-"):]
+        else:
+            destination = self.archive(value)
+            identifier = value
+        with self.lock:
+            if self.job["state"] == "running":
+                raise ArchiveError("Please wait for the current operation to finish.")
+            self.job = {"state": "running", "operation": action, "id": identifier,
+                        "message": "Preparing your recording..." if action == "download" else "Creating your ZIP...",
+                        "resources": 0}
+            worker = Thread(target=self._work, args=(action, value, destination), daemon=True)
+            worker.start()
+        return self.status()
+
+    def _work(self, action, value, destination):
+        def progress(name):
+            with self.lock:
+                self.job["resources"] += 1
+                self.job["message"] = "Downloading your recording..."
+
+        try:
+            if action == "download":
+                result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress)
+                with self.lock:
+                    complete = result["status"] == "complete"
+                    self.job.update(state="done" if complete else "incomplete", issues=result["issues"],
+                                    message="Your recording is ready to play." if complete else "Some resources could not be saved. Paste the same link to try again.")
+            else:
+                target = destination.with_suffix(".zip")
+                number = 2
+                while target.exists():
+                    target = destination.with_name(destination.name + " (%d).zip" % number)
+                    number += 1
+                pack(destination, target)
+                with self.lock:
+                    self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.")
+        except (ArchiveError, OSError) as error:
+            message = str(error) if isinstance(error, ArchiveError) else "Could not save the recording. Check disk space and folder permissions."
+            with self.lock:
+                self.job.update(state="error", message=message)
+        except Exception:
+            with self.lock:
+                self.job.update(state="error", message="The operation could not finish. Your downloaded files have been preserved.")
+
+    def playback(self, identifier):
+        folder = self.archive(identifier)
+        if verify(folder) or load_manifest(folder).get("status") != "complete":
+            raise ArchiveError("This recording is incomplete or has been modified. Download it again before playing.")
+        with self.lock:
+            if identifier not in self.playbacks:
+                manifest = load_manifest(folder)
+                inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
+                server = create_server(folder / "recording", inventory)
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                self.playbacks[identifier] = (server, thread)
+            server = self.playbacks[identifier][0]
+            return "http://127.0.0.1:%d/" % server.server_port
+
+    def open_folder(self, identifier=None):
+        folder = self.archive(identifier) if identifier is not None else self.library
+        if not folder.is_dir():
+            raise ArchiveError("The recording folder is not available yet.")
+        if os.name == "nt":
+            os.startfile(str(folder))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            executable = shutil.which("xdg-open")
+            if not executable:
+                raise ArchiveError("Open the recordings folder using your file manager: " + str(folder))
+            subprocess.Popen([executable, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def close(self):
+        with self.lock:
+            playbacks = list(self.playbacks.values())
+            self.playbacks.clear()
+        for server, thread in playbacks:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+class AppHandler(BaseHTTPRequestHandler):
+    server_version = "BBBApp"
+
+    def valid_host(self):
+        return self.headers.get("Host") in self.server.allowed_hosts
+
+    def reply(self, code, body, content_type="application/json; charset=utf-8", head=False):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        self.do_GET(head=True)
+
+    def do_GET(self, head=False):
+        if not self.valid_host() or self.headers.get("Sec-Fetch-Site") == "cross-site":
+            self.reply(403, {"error": "This application is available only on this computer."}, head=head)
+            return
+        route = urlsplit(self.path).path
+        state = self.server.state
+        if route in ("/", "/app.js", "/style.css"):
+            name, kind = {"/": ("app.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                          "/style.css": ("style.css", "text/css")}[route]
+            self.reply(200, resources.read_binary("bbb_presentation_downloader.resources", name), kind + "; charset=utf-8", head=head)
+        elif route == "/api/session":
+            self.reply(200, {"token": state.token, "folder": str(state.library)}, head=head)
+        elif route == "/api/status":
+            self.reply(200, state.status(), head=head)
+        elif route == "/api/library":
+            self.reply(200, {"recordings": state.recordings()}, head=head)
+        else:
+            self.reply(404, {"error": "Not found."}, head=head)
+
+    def do_POST(self):
+        origin = "http://" + self.headers.get("Host", "")
+        token = self.headers.get("X-BBB-Token", "")
+        if (not self.valid_host() or self.headers.get("Origin") != origin
+                or not hmac.compare_digest(token, self.server.state.token)):
+            self.reply(403, {"error": "Please reopen the application and try again."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 8192 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                raise ValueError()
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError()
+            route = urlsplit(self.path).path
+            fields = {"/api/download": {"url"}, "/api/play": {"id"}, "/api/export": {"id"},
+                      "/api/folder": {"id"}, "/api/quit": set()}
+            if route not in fields or set(data) - fields[route]:
+                raise ValueError()
+            state = self.server.state
+            if route == "/api/download":
+                url = data.get("url")
+                if not isinstance(url, str) or len(url) > 4096:
+                    raise ValueError()
+                self.reply(202, state.start("download", url.strip()))
+            elif route == "/api/export":
+                self.reply(202, state.start("export", data.get("id")))
+            elif route == "/api/play":
+                self.reply(200, {"url": state.playback(data.get("id"))})
+            elif route == "/api/folder":
+                state.open_folder(data.get("id"))
+                self.reply(200, {"ok": True})
+            else:
+                if state.status()["state"] == "running":
+                    raise ArchiveError("Please wait for the current operation to finish before exiting.")
+                self.reply(200, {"ok": True})
+                Thread(target=self.server.shutdown, daemon=True).start()
+        except (ValueError, UnicodeError):
+            self.reply(400, {"error": "Please enter a recording link or choose a saved recording."})
+        except ArchiveError as error:
+            self.reply(409, {"error": str(error)})
+        except OSError:
+            self.reply(409, {"error": "The folder or recording is not available. Check folder permissions and try again."})
+
+    def log_message(self, *args):
+        pass
+
+
+def create_app_server(library=None, port=0):
+    state = AppState(default_library() if library is None else library)
+    server = ThreadingHTTPServer(("127.0.0.1", port), AppHandler)
+    server.daemon_threads = True
+    server.state = state
+    server.allowed_hosts = {"127.0.0.1:%d" % server.server_port, "localhost:%d" % server.server_port}
+    return server
+
+
+def run_app(library=None, port=0, browser=True):
+    with create_app_server(library, port) as server:
+        url = "http://127.0.0.1:%d/" % server.server_port
+        print("BBB Presentation Downloader: " + url, flush=True)
+        if browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.state.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Open BBB Presentation Downloader in your browser.")
+    parser.add_argument("--library-dir", type=Path)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        parser.error("Port must be between 0 and 65535")
+    try:
+        run_app(args.library_dir, args.port, not args.no_browser)
+    except (ArchiveError, OSError) as error:
+        parser.exit(1, "Could not open the application: " + str(error) + "\n")
+    return 0

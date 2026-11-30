@@ -6,6 +6,12 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Added
 
+- A local browser interface for saving, watching, and exporting recordings,
+  with a managed library under Downloads and no manual workspace setup.
+- An included, verified player bundle with automatic cache preparation and repair;
+  application users no longer need Git, Node.js, npm, or a player build.
+- A portable Python zipapp, application launchers, and playback launchers inside
+  shared recording archives.
 - Published recording downloads with resource discovery, SVG/TLdraw whiteboards,
   validated resumption, and a SHA-256 integrity manifest.
 - Verification, packaging, and local HTTP playback with the official player
@@ -13,4 +19,11 @@ Notable changes are recorded following Keep a Changelog.
 - A pinned player build with local fonts and third-party notices.
 - Architecture, limitations, and a validation matrix for the BBB 2.3–4.0 target.
 
-Full functional compatibility across this range has not yet been verified.
+### Changed
+
+- Download destinations and player directories are now optional. A recording URL
+  alone is enough; default downloads reuse their own interrupted work automatically.
+- Cache and download locks are released by the operating system, so interrupted
+  processes do not leave downloads blocked until files are removed manually.
+
+Full functional compatibility across BBB 2.3–4.0 has not yet been verified.

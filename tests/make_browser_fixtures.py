@@ -64,6 +64,6 @@ def make(output, player):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--player-dir", required=True, type=Path)
+    parser.add_argument("--player-dir", type=Path, help="Optional custom standalone player; the included player is used by default.")
     arguments = parser.parse_args()
     make(arguments.output, arguments.player_dir)

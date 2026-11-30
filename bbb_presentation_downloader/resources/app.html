@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BBB Presentation Downloader</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="BBB Presentation Downloader home"><span class="brand-icon" aria-hidden="true">↓</span><span>BBB <strong>Presentation Downloader</strong></span></a>
+    <button id="quit" class="quiet" type="button">Exit app</button>
+  </header>
+  <main>
+    <div class="intro"><p class="eyebrow">YOUR RECORDINGS, KEPT CLOSE</p><h1>Save a lesson.<br>Keep the whole experience.</h1><p>Keep slides, audio, screen sharing and chat together.<br>Watch whenever you want, even without Internet.</p></div>
+    <section class="download-panel" aria-labelledby="save-heading">
+      <div class="section-title"><span class="step" aria-hidden="true">01</span><h2 id="save-heading">Save a recording</h2></div>
+      <form id="download-form">
+        <label for="recording-url">BigBlueButton recording link</label>
+        <div class="input-row"><input id="recording-url" name="url" type="url" placeholder="Paste the recording link here" required autocomplete="off" spellcheck="false"><button id="download-button" class="primary" type="submit">Save recording <span aria-hidden="true">↓</span></button></div>
+        <p class="hint">Use the same link you normally open to watch the recording.</p>
+      </form>
+      <div id="progress-panel" class="progress-panel" hidden><progress id="progress" aria-label="Saving recording"></progress><div><p id="job-message" role="status" aria-live="polite"></p><p id="job-detail" class="hint"></p></div></div>
+      <details id="issues-panel" hidden><summary>Download details</summary><ul id="issues"></ul></details>
+    </section>
+    <section class="library-panel" aria-labelledby="library-heading">
+      <div class="library-top"><div class="section-title"><span class="step" aria-hidden="true">02</span><h2 id="library-heading">Your saved recordings</h2><span id="recording-count" class="count">0</span></div><button id="open-folder" class="quiet" type="button">Open recordings folder ↗</button></div>
+      <p class="hint storage-note">Saved automatically in <span id="storage-folder">your Downloads folder</span>.</p>
+      <div id="empty-state" class="empty-state"><span class="empty-icon" aria-hidden="true">▤</span><h3>A little space for your lessons.</h3><p>Paste a link above to save your first recording.<br>Your copies will appear here, ready to watch or share.</p></div>
+      <div id="recordings" class="recordings"></div>
+    </section>
+    <p id="notice" class="notice" role="alert" hidden></p>
+  </main>
+  <footer><span>Made for keeping and sharing knowledge.</span><span class="local-status"><span aria-hidden="true">●</span> Runs on your computer</span></footer>
+</body>
+</html>

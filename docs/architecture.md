@@ -15,6 +15,10 @@ separate resources.
 
 ## Workflow
 
+The primary entry point is a local browser application launched by `start.py`,
+the platform launchers, or the portable zipapp. Users paste a URL and save,
+watch, or export recordings. The CLI remains available for advanced use.
+
 1. `recording.py` parses the URL, preserves installation prefixes, and determines
    the publication endpoint. The server version may be unknown.
 2. `transfer.py` downloads to partial files, validates ranges/ETags, and finalizes
@@ -26,6 +30,10 @@ separate resources.
 5. `server.py` serves only the recording inventory over loopback, with HEAD,
    ranges, MIME types, and a policy that prevents remote connections.
 6. `cli.py` provides downloads, information, verification, playback, and ZIP packaging.
+7. `player.py` verifies and extracts the included player into a user cache.
+   No repository checkout, build tools, or network access is needed for this step.
+8. `app.py` provides the browser interface and managed library. Its API is bound
+   to loopback and playback uses a separate origin for each open recording.
 
 ## Archive format (schema 1)
 
@@ -34,6 +42,7 @@ archive/
   manifest.json
   LICENSE
   play.py
+  Play.bat, Play.command, Play.sh
   runtime/bbb_presentation_downloader/*.py
   recording/
     metadata.xml, shapes.svg, ...
@@ -48,7 +57,7 @@ files are prevented. `sources/` contains the modified application and its lockfi
 `licenses/` preserves third-party notices. The runtime allows the archive to be
 moved to another computer with Python without installing the project.
 
-Downloads use `.transfer/` and `.download-state.json` outside the served tree.
+Downloads use `.transfer/`, `.download-state.json`, and `.download.lock` outside the served tree.
 These working files are not included in the ZIP.
 
 The manifest records the schema, ID, download date, version supported by metadata
@@ -62,12 +71,20 @@ Functional verification and the inventory are separate states.
   or play original media.
 - The official player is pinned by commit and lockfile; JavaScript is not
   downloaded from a BBB instance. The build includes local assets for both whiteboards.
+- The compiled player, matching sources, fonts, and notices are distributed in
+  `resources/player.zip`, with its SHA-256 in `resources/player-bundle.json`.
+  Bundling is a maintainer step; ordinary usage never builds the player.
+- The default library is `Downloads/BBB Recordings`; the application creates it.
+  Cache files use the platform's standard cache location. No agent workspace
+  participates in application storage or startup.
+- File locks use OS locking rather than the presence of a marker file, allowing
+  automatic retry after an interrupted process without manual cleanup.
 - Detection is based on capabilities. A file's presence does not establish that
   it contains events; manifest capabilities describe detected resources.
 - No transformations are applied to hide incompatibilities. If a single build
   does not cover the real recording matrix, documented profiles will be added.
 - Federated authentication, normalization of absolute URLs and external videos,
-  batch downloads, a GUI, and native executables are pending.
+  batch downloads, and native executables without Python are pending.
 - The format and browser matrix must be tested with forward/backward seeks,
   speed changes, and transitions between presentation and screen sharing,
   including annotations from different generations.

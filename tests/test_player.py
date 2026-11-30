@@ -1,0 +1,89 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from bbb_presentation_downloader.errors import ArchiveError
+from bbb_presentation_downloader.player import ensure_player
+
+
+class PlayerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def bundle(self, extra=None):
+        content = {"index.html": b"<html>Offline player</html>",
+                   "player.json": json.dumps({"standalone": True, "revision": "test-revision"}).encode(),
+                   "static/player.js": b"/* local player */"}
+        content.update(extra or {})
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            for name, body in content.items():
+                archive.writestr(name, body)
+        payload = stream.getvalue()
+        metadata = {"schema_version": 1, "revision": "test-revision", "sha256": hashlib.sha256(payload).hexdigest()}
+        return payload, metadata
+
+    def install(self, payload, metadata):
+        def resource(package, name):
+            return payload if name == "player.zip" else json.dumps(metadata).encode()
+        with patch("bbb_presentation_downloader.player.resources.read_binary", side_effect=resource):
+            return ensure_player(self.root / "cache")
+
+    def test_extracts_and_reuses_the_included_player_without_build_tools(self):
+        payload, metadata = self.bundle()
+        with patch("subprocess.run", side_effect=AssertionError("No build tools")), patch("urllib.request.urlopen", side_effect=AssertionError("No network")):
+            player = self.install(payload, metadata)
+            before = (player / "index.html").stat().st_mtime_ns
+            self.assertEqual(self.install(payload, metadata), player)
+        self.assertEqual((player / "index.html").read_bytes(), b"<html>Offline player</html>")
+        self.assertEqual((player / "index.html").stat().st_mtime_ns, before)
+
+    def test_rejects_bundle_tampering_before_extracting(self):
+        payload, metadata = self.bundle()
+        with self.assertRaises(ArchiveError):
+            self.install(payload + b"tampered", metadata)
+        self.assertFalse((self.root / "cache").exists())
+
+    def test_rejects_unsafe_archive_paths(self):
+        for name in ("../outside", "/absolute", "folder/../../escape", "C:/escape", "CON"):
+            payload, metadata = self.bundle({name: b"unsafe"})
+            with self.subTest(name=name), self.assertRaises(ArchiveError):
+                self.install(payload, metadata)
+        self.assertFalse((self.root / "outside").exists())
+
+    def test_repairs_modified_cache_without_discarding_extra_files(self):
+        payload, metadata = self.bundle()
+        player = self.install(payload, metadata)
+        (player / "index.html").write_text("modified")
+        (player / "personal.txt").write_text("preserve")
+        repaired = self.install(payload, metadata)
+        self.assertEqual((repaired / "index.html").read_bytes(), b"<html>Offline player</html>")
+        self.assertFalse((repaired / "personal.txt").exists())
+        preserved = list((self.root / "cache").glob("*.preserved-*/personal.txt"))
+        self.assertEqual(len(preserved), 1)
+        self.assertEqual(preserved[0].read_text(), "preserve")
+
+    def test_rejects_symlink_cache_and_mismatched_player_revision(self):
+        payload, metadata = self.bundle()
+        cache = self.root / "cache"
+        cache.mkdir()
+        outside = self.root / "outside"
+        outside.mkdir()
+        (cache / metadata["sha256"]).symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ArchiveError):
+            self.install(payload, metadata)
+        self.assertEqual(list(outside.iterdir()), [])
+        metadata["revision"] = "different"
+        with self.assertRaises(ArchiveError):
+            self.install(payload, metadata)
+
+
+if __name__ == "__main__":
+    unittest.main()

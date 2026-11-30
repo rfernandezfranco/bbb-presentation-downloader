@@ -1,112 +1,106 @@
 # BBB Presentation Downloader
 
-A tool under development for archiving published BigBlueButton recordings
-and playing them locally with the official player included in each archive.
-Based on the download approach used by [bbb-dl](https://github.com/C0D3D3V/bbb-dl)
-and on [bbb-playback](https://github.com/bigbluebutton/bbb-playback).
+Save a BigBlueButton recording and watch it offline, with its slides, audio,
+screen sharing, and chat kept together. The official player is included.
 
 **Compatibility target: BBB 2.3 through 4.0 inclusive. Full functional parity
 across this range has not yet been verified.** See the
-[compatibility matrix](docs/compatibility.md) and the
-[architecture](docs/architecture.md).
+[compatibility matrix](docs/compatibility.md).
 
-## Status and requirements
+## Open the application
 
-- CLI with downloads, HTTP resumption using validators, a SHA-256 inventory,
-  verification, ZIP packaging, and local HTTP playback.
-- Discovery of slides, thumbnails, nested references, chat, captions,
-  SVG/TLdraw whiteboards, and player layout data.
-- Python 3.8 or later, with no external packages needed to run the CLI or an archive.
-- Building the player requires Git, Node.js >=22, and npm, as specified by the
-  pinned upstream manifest. The build and initial download require Internet access.
-- Archive recipients need Python and a browser that supports the recording's
-  codecs. Executables that do not require Python and a graphical interface are pending.
-- Public access to recording resources is required. Importing authenticated
-  Moodle/Greenlight sessions has not yet been implemented.
+You need **Python 3.8 or newer** and a web browser. If Python is not installed,
+install it once from [python.org](https://www.python.org/downloads/).
+Everything else is included: no Git, Node.js, npm, FFmpeg, or player build is
+needed to use the application.
 
-## Build the player
+1. Extract `BBB-Presentation-Downloader.zip` into a folder of your choice.
+2. Open the launcher for your computer:
 
-Run these commands from the repository root. They clone public source code
-and build locally; they do not publish or deploy anything. `.agent-work/` is
-local and ephemeral; the build work and output directories must not already exist.
+   | Computer | Launcher |
+   | --- | --- |
+   | Windows | `Start.bat` |
+   | macOS | `Start.command` |
+   | Linux | `Start.sh` |
 
-```bash
-mkdir -p .agent-work/upstream
-git clone --branch v5.5.0 --depth 1 https://github.com/bigbluebutton/bbb-playback.git .agent-work/upstream/bbb-playback
-python3 tools/build_player.py --source .agent-work/upstream/bbb-playback --work-dir .agent-work/player-build --output .agent-work/player
-```
+3. Your browser opens the application. Paste the recording link you normally
+   use to watch a lesson, then choose **Save recording**.
 
-The script verifies the upstream commit and lockfile, downloads assets with
-pinned SHA-512 integrity values, and replaces remote TLdraw fonts with local
-files. It includes the modified player source and third-party notices.
-It does not modify the supplied checkout. To repeat the build, choose new
-work/output directories or remove only your own build artifacts.
+The same launchers work from a source copy of this project. If your file manager
+does not run the launcher, open a terminal in that folder and run
+`python3 start.py` for a source copy, or
+`python3 BBB-Presentation-Downloader.pyz` for the portable package.
 
-## Download and play
+## Watch and share
 
-The following URL is fictional: replace it with an authorized recording URL.
-URLs with the ID in the path or in `playback.html?meetingId=...` are supported.
+Saved recordings appear in **Your saved recordings**:
 
-```bash
-python3 -m bbb_presentation_downloader download 'https://bbb.example.org/playback/presentation/2.3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1600000000000' --output recordings/lesson --player-dir .agent-work/player
-python3 -m bbb_presentation_downloader verify recordings/lesson
-python3 -m bbb_presentation_downloader info recordings/lesson
-python3 -m bbb_presentation_downloader play recordings/lesson
-python3 -m bbb_presentation_downloader pack recordings/lesson --output recordings/lesson.zip
-```
+- **Watch** opens the local player in a separate tab. Once a recording has been
+  saved completely, playback does not need Internet access.
+- **Create ZIP** prepares a copy to share, including the player and launchers.
+- **Open recordings folder** opens the folder containing your recordings and ZIPs.
 
-If a download is interrupted, repeat the same command with `--resume`.
-Verified files are reused; partial transfers continue only with a strong ETag
-and a consistent range response. The program does not adopt existing
-directories that do not belong to the same download.
+Recordings are saved automatically in **Downloads / BBB Recordings**. The
+application creates its folders and prepares the included player automatically.
+Keep the application running while saving or watching. Choose **Exit app** when
+finished; playback tabs also need the application to remain open.
 
-To play a distributed copy, extract the ZIP and run:
+If a download is interrupted, reopen the app and paste the same link. It reuses
+verified files and resumes partial transfers when the server supports them.
+An incomplete recording is clearly marked and cannot be played or exported
+until the missing resources are saved.
+
+## Open a shared recording
+
+Extract the recording ZIP and open `Play.bat` on Windows, `Play.command` on macOS,
+or `Play.sh` on Linux. Recipients need only Python and a browser; they do not
+need this project, the downloader application, or an Internet connection.
+
+A terminal fallback is available from the extracted folder:
 
 ```bash
 python3 play.py
 ```
 
-`play.py` includes the required runtime code and does not need this repository,
-Node.js, or an installed copy of the downloader. It starts a server on
-`127.0.0.1` and opens a browser. You can use `--no-browser` and `--port 8765`.
-Stop it with Ctrl+C. Do not open `index.html` directly using `file://`.
+Do not open the player's `index.html` directly: use the included launcher.
 
-## Integrity, offline operation, and limitations
+## Limits and privacy
 
-`manifest.json` separates three concepts:
+- Recording resources must be publicly accessible through an authorized link.
+  Authenticated Moodle/Greenlight sessions are not yet supported.
+- External videos and absolute/encoded resource references are not localized
+  automatically. Missing required resources prevent a complete archive.
+- Browser codec support matters. Native installers that remove the Python
+  requirement are not yet provided.
+- The application runs on your computer. The included player, fonts, scripts,
+  and styles are prepared locally without contacting a build service.
+- Recordings preserve their original content, which may include names, chat,
+  and private links. Review a copy before sharing it.
 
-- `status=complete`: the required discovered resources were downloaded and the
-  player was included. This does not certify functional parity.
-- `compatibility=unverified`: neither a date nor a player URL path establishes
-  the server version or a recording's compatibility.
-- `offline_audit=unverified`: a browser audit is separate from hash verification.
-  The local server blocks external connections.
+Integrity checks detect missing or changed files; they do not prove source
+authenticity or full functional parity. The archive manifest records these
+states separately. See [architecture](docs/architecture.md) and
+[validation](docs/validation.md) for details and test coverage.
 
-Optional resources returning 404/410 are recorded as absent.
-A 401/403 response, an invalid response, a missing dependency, or an external
-video prevents the download from being marked complete. External links and
-absolute/encoded references are not yet localized automatically. The program
-preserves downloaded material and the report for diagnosis.
+## Optional command line
 
-Verification checks bytes and the inventory; it does not establish the
-source's authenticity. Material may contain chat, names, and private links.
-Archives preserve the original files: review their contents before sharing.
-The manifest and error messages do not include private source URLs.
-
-## Development
+The graphical application is the default when no command is supplied:
 
 ```bash
-python3 -m unittest discover -v
-python3 -m compileall -q bbb_presentation_downloader tools
-python3 -m bbb_presentation_downloader --help
+python3 -m bbb_presentation_downloader
 ```
 
-Tests use synthetic data and HTTP over loopback. Real recordings, browser
-profiles, downloaded source code, and working notes remain in `.agent-work/`,
-excluded through `.git/info/exclude`; they are not tracked in Git.
+A download needs only a recording URL. This example URL is fictional:
 
-See [provenance and licenses](docs/upstream.md). The project's own code uses MIT;
-the player and its dependencies retain their original licenses.
+```bash
+python3 -m bbb_presentation_downloader download 'https://bbb.example.org/playback/presentation/2.3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1600000000000'
+```
 
-Test commands and results, including known limitations, are documented in
-[validation](docs/validation.md).
+The destination and player are selected automatically. Existing options remain
+available for advanced use: `--output`, `--player-dir`, and `--resume`.
+The `verify`, `info`, `play`, and `pack` commands remain available too.
+
+For development, player rebuilding, and distribution packaging, see
+[contributing](docs/contributing.md). No development steps are required for
+normal use. See [provenance and licenses](docs/upstream.md) for third-party
+information. The project's own code uses MIT; dependencies retain their licenses.

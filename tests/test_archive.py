@@ -2,9 +2,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from bbb_presentation_downloader.archive import download, verify, pack
 from bbb_presentation_downloader.errors import ArchiveError
+from bbb_presentation_downloader.locking import file_lock
 from tests.support import FILES, MEETING, recording_server
 
 
@@ -32,6 +34,8 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual((self.output / "recording" / name).read_bytes(), body)
         self.assertEqual(verify(self.output), [])
         self.assertTrue((self.output / "play.py").is_file())
+        for name in ("Play.bat", "Play.command", "Play.sh"):
+            self.assertTrue((self.output / name).is_file())
         self.assertNotIn(origin, (self.output / "manifest.json").read_text())
 
     def test_missing_referenced_resource_cannot_be_a_complete_archive(self):
@@ -41,6 +45,15 @@ class ArchiveTests(unittest.TestCase):
             result = self.fetch(origin)
         self.assertEqual(result["status"], "incomplete")
         self.assertTrue(result["issues"])
+
+    def test_default_download_manages_the_player_destination_and_resumption(self):
+        with recording_server() as (origin, requests), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player), patch("bbb_presentation_downloader.paths.default_library", return_value=self.root / "automatic"):
+            url = origin + "/presentation/" + MEETING
+            self.assertEqual(download(url)["status"], "complete")
+            requests.clear()
+            self.assertEqual(download(url)["status"], "complete")
+        self.assertFalse(any(path.endswith("webcams.webm") for path, _ in requests))
+        self.assertEqual(len(list((self.root / "automatic").glob("Recording-*"))), 1)
 
     def test_optional_404_is_absent_but_403_is_a_failure(self):
         files = dict(FILES, **{"notes.html": (403,)})
@@ -125,11 +138,11 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(result["status"], "complete")
             self.assertFalse(any(path.endswith("webcams.webm") for path, _ in requests))
             self.assertEqual(verify(self.output), [])
-            lock = self.output / ".download.lock"
-            lock.write_text("another process")
-            with self.assertRaises(ArchiveError):
-                self.fetch(origin, resume=True)
-            self.assertEqual(lock.read_text(), "another process")
+            with file_lock(self.output / ".download.lock"):
+                with self.assertRaises(ArchiveError):
+                    self.fetch(origin, resume=True)
+            # A leftover lock file does not prevent a retry after the owner exits.
+            self.assertEqual(self.fetch(origin, resume=True)["status"], "complete")
 
     def test_resume_recovers_completed_transfer_before_ownership_was_recorded(self):
         with recording_server() as (origin, requests):

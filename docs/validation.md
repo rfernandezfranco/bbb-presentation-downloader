@@ -1,10 +1,10 @@
-# Initial implementation validation
+# Validation
 
 Date: 2026-11-30. Observed environment: Linux, Python 3.8.10, Node.js 22.23.2,
 npm 10.9.8, and Google Chrome 151.0.7922.108. These results are not extrapolated
 to other operating systems, browsers, or codecs.
 
-## Automated tests
+## Initial automated tests
 
 `python3 -m unittest discover -v`: **35 tests passed**.
 
@@ -60,7 +60,7 @@ visually inspected.
 
 The first SVG and TLdraw v1 runs timed out in CDP during `Page.navigate`.
 Each was retried once without changing its data, and both passed.
-Reports from both attempts are retained in `.agent-work/`;
+Reports from both attempts are retained in local working directories outside Git;
 the cause of those timeouts has not been determined.
 
 The TLdraw v2 fixture was also packaged as a ZIP and extracted into another
@@ -70,11 +70,11 @@ state or partial files. Its launcher passed the extended smoke test after the mo
 To reproduce the tests, choose new output/profile directories:
 
 ```bash
-python3 -m tests.make_browser_fixtures --output .agent-work/browser-fixtures --player-dir .agent-work/player
-mkdir -p .agent-work/profiles .agent-work/browser-results
-node tools/browser_smoke.mjs --archive .agent-work/browser-fixtures/svg --profile .agent-work/profiles/svg --output .agent-work/browser-results/svg.json --expected-selector '#presentation polyline'
-node tools/browser_smoke.mjs --archive .agent-work/browser-fixtures/tldraw-v1 --profile .agent-work/profiles/v1 --output .agent-work/browser-results/v1.json --expected-text 'Offline annotation'
-node tools/browser_smoke.mjs --archive .agent-work/browser-fixtures/tldraw-v2 --profile .agent-work/profiles/v2 --output .agent-work/browser-results/v2.json --expected-text 'Offline annotation'
+python3 -m tests.make_browser_fixtures --output build/browser-fixtures
+mkdir -p build/profiles build/browser-results
+node tools/browser_smoke.mjs --archive build/browser-fixtures/svg --profile build/profiles/svg --output build/browser-results/svg.json --expected-selector '#presentation polyline'
+node tools/browser_smoke.mjs --archive build/browser-fixtures/tldraw-v1 --profile build/profiles/v1 --output build/browser-results/v1.json --expected-text 'Offline annotation'
+node tools/browser_smoke.mjs --archive build/browser-fixtures/tldraw-v2 --profile build/profiles/v2 --output build/browser-results/v2.json --expected-text 'Offline annotation'
 ```
 
 The smoke test requires Node.js >=22 and Chrome to be available; it does not
@@ -93,3 +93,41 @@ Remaining work includes real samples with confirmed versions for BBB 2.3, 2.4,
 checks of controls, search, zoom, notes, polls, and captions; and validation
 on other browsers/operating systems. A loading and synchronization test does
 not establish that every frame or feature is equivalent to the original recording.
+
+## Simple-use workflow
+
+The browser application and included-player distribution were validated on the
+same Linux/Python environment described above.
+
+- `python3 -m unittest discover -v`: **51 tests passed** in the current suite.
+  New coverage includes automatic player/cache preparation, damaged cache repair,
+  unsafe bundle paths, automatic destinations/resumption, the browser API, and
+  rejection of foreign Hosts, cross-origin writes, missing tokens, and arbitrary paths.
+- The process-lock regression terminates the process holding a lock and verifies
+  that another process can acquire it without deleting the lock file.
+- The distribution regression packages a fresh zipapp and executes it from a
+  temporary directory outside the repository with an empty `PATH`. It uses the
+  included player to download a synthetic recording, verifies its inventory,
+  opens playback, creates a recording ZIP, and shuts down successfully. Git,
+  Node.js, npm, and an existing player cache are not available to that process.
+- Rebuilding `resources/player.zip` from the pinned standalone output produced
+  identical bytes and SHA-256, without editing the generated bundle by hand.
+- An independent read-only review confirmed the cache-lock fix, re-ran 22
+  targeted locking/cache/archive tests, and passed the updated isolated
+  distribution test. No blocking findings remained in the reviewed scope.
+- Browser automation loaded the interface at desktop and mobile sizes, submitted
+  a recording link through the form, waited for the recording to appear in the
+  library, created a ZIP, and opened the isolated playback tab using **Watch**.
+  The successful run reported no JavaScript exceptions, CSP errors, or external
+  requests from the application interface. Screenshots were visually inspected.
+- The first browser automation attempt timed out at CDP `Page.navigate`. One
+  retry with a fresh profile passed; both reports are retained outside Git.
+  The cause of that initial timeout remains undetermined.
+- Python compilation checks, JavaScript syntax checks, POSIX launcher syntax
+  checks, Markdown links, and the final diff were checked separately.
+
+Windows and macOS launchers are supplied but were not executed on those systems.
+The Windows `msvcrt` locking branch has not been exercised in this Linux run.
+Python remains a runtime requirement; native executables without Python are not
+part of this distribution. These usability checks do not extend the verified
+BBB version matrix or establish full playback parity.

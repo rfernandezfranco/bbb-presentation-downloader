@@ -8,12 +8,17 @@ from .server import play
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        from .app import run_app
+        run_app()
+        return 0
     parser = argparse.ArgumentParser(description="Respaldo y reproducción local de grabaciones BigBlueButton.")
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser("download", help="Descargar una grabación publicada.")
     fetch.add_argument("url")
-    fetch.add_argument("--output", required=True)
-    fetch.add_argument("--player-dir", required=True, help="Compilación standalone creada por tools/build_player.py.")
+    fetch.add_argument("--output", help="Carpeta de destino; por defecto se guarda en Descargas/BBB Recordings.")
+    fetch.add_argument("--player-dir", help="Reproductor personalizado (opción avanzada); se incluye uno por defecto.")
     fetch.add_argument("--resume", action="store_true")
     for command in ("verify", "info", "play", "pack"):
         sub = commands.add_parser(command)
@@ -26,7 +31,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "download":
-            result = download(args.url, args.output, args.player_dir, resume=args.resume,
+            result = download(args.url, output=args.output, player_dir=args.player_dir, resume=args.resume,
                               progress=lambda name: print("Descargando " + name, file=sys.stderr))
             print(json.dumps({key: result[key] for key in ("status", "server_version", "compatibility", "issues")}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 2
