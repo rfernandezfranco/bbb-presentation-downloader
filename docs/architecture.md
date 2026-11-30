@@ -89,6 +89,19 @@ Functional verification and the inventory are separate states.
   speed changes, and transitions between presentation and screen sharing,
   including annotations from different generations.
 
+## Interface language
+
+The browser interface includes local English, Spanish, and Portuguese catalogs.
+It selects the first supported browser preference, recognizes regional variants,
+and falls back to English. A `languagechange` event refreshes static text,
+dynamic state, and visible notices. The player receives the selected language
+through its existing `locale` query parameter.
+
+API status and error responses preserve their text fields and expose optional
+translation keys and parameters. Localization is handled per browser tab;
+recording content and diagnostic details remain original. Translated strings
+and parameters are inserted using text and attribute APIs, without HTML injection.
+
 ## Acceptance criteria for full compatibility
 
 - Evidence from authorized samples with a known version for every required branch.

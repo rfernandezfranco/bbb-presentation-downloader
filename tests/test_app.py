@@ -68,6 +68,19 @@ class AppTests(unittest.TestCase):
         self.assertTrue(self.library.is_dir())
         self.assertEqual(self.get("/api/library")["recordings"], [])
 
+    def test_serves_local_translations_and_exposes_stable_message_keys(self):
+        with urlopen(self.url + "/i18n.js") as response:
+            self.assertEqual(response.headers["Content-Type"], "text/javascript; charset=utf-8")
+            self.assertIn(b"BBBI18n", response.read())
+        status = self.get("/api/status")
+        self.assertEqual(status["message_key"], "ready")
+        self.assertEqual(status["message"], "Ready to save a recording.")
+        with self.assertRaises(HTTPError) as caught:
+            self.post("/api/download", {"url": "https://example.test/not-a-recording"})
+        error = json.load(caught.exception)
+        self.assertEqual(error["error_key"], "invalidLink")
+        self.assertIsInstance(error["error"], str)
+
     def test_end_to_end_download_library_isolated_playback_and_zip(self):
         identifier = self.download_fixture()
         items = self.get("/api/library")["recordings"]
@@ -113,10 +126,12 @@ class AppTests(unittest.TestCase):
             self.post("/api/download", {"url": origin + "/presentation/" + MEETING})
             status = self.wait_job()
         self.assertEqual(status["state"], "incomplete")
+        self.assertEqual(status["message_key"], "downloadIncomplete")
         self.assertTrue(status["issues"])
         identifier = status["id"]
-        with self.assertRaises(HTTPError):
+        with self.assertRaises(HTTPError) as caught:
             self.post("/api/play", {"id": identifier})
+        self.assertEqual(json.load(caught.exception)["error_key"], "recordingNotReady")
 
 
 if __name__ == "__main__":

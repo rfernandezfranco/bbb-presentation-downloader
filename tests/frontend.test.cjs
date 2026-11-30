@@ -11,6 +11,7 @@ async function interfaceContext(options = {}) {
   const intervals = new Map();
   let closeCalls = 0;
   let resolveQuit;
+  const tabs = [];
   function element(id) {
     if (!elements.has(id)) elements.set(id, {textContent: '', hidden: false, disabled: false,
       value: '', handlers: {}, children: [], addEventListener(name, handler) {this.handlers[name] = handler;},
@@ -19,27 +20,36 @@ async function interfaceContext(options = {}) {
     return elements.get(id);
   }
   const controls = ['quit', 'download-button', 'recording-url', 'open-folder'].map(element);
+  const windowEvents = {};
   const window = {close() {closeCalls++; if (options.blockClose) throw new Error('Browser blocked close');},
-    addEventListener() {}};
-  const context = vm.createContext({window, navigator: {languages: ['en-US'], language: 'en-US'},
+    open() {const tab = {location: {}}; tabs.push(tab); return tab;},
+    addEventListener(name, handler) {windowEvents[name] = handler;}};
+  const context = vm.createContext({window, URL, navigator: {languages: options.languages || ['en-US'], language: (options.languages || ['en-US'])[0]},
     document: {getElementById: element, createElement: () => element(Symbol()),
       querySelectorAll: selector => selector === 'button,input' ? controls : [], documentElement: {}},
     setInterval(callback) {intervals.set(1, callback); return 1;},
     clearInterval(id) {intervals.delete(id);},
     fetch: async route => {
       if (route === '/api/quit') {
-        if (options.rejectQuit) return {ok: false, json: async () => ({error: 'Still downloading'})};
+        if (options.rejectQuit) return {ok: false, json: async () => ({error: 'Still downloading', error_key: 'waitBeforeExit'})};
         return new Promise(resolve => {resolveQuit = () => resolve({ok: true, json: async () => ({ok: true})});});
       }
       const data = route === '/api/session' ? {token: 'synthetic', folder: '/downloads'}
-        : route === '/api/status' ? {state: 'idle', message: 'Ready'} : {recordings: []};
+        : route === '/api/play' ? {url: 'http://127.0.0.1:54321/'}
+        : route === '/api/status' ? (options.status || {state: 'idle', message: 'Ready'}) : {recordings: options.recordings || []};
       return {ok: true, json: async () => data};
     },
   });
+  vm.runInContext(fs.readFileSync(path.join(resources, 'i18n.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(resources, 'app.js'), 'utf8'), context);
   await new Promise(setImmediate);
-  return {element, controls, intervals, closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
-    quit: () => element('quit').handlers.click()};
+  return {element, controls, intervals, tabs, closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
+    quit: () => element('quit').handlers.click(), async changeLanguage(languages) {
+      context.navigator.languages = languages;
+      context.navigator.language = languages[0];
+      windowEvents.languagechange();
+      await new Promise(setImmediate);
+    }};
 }
 
 test('Exit app waits for shutdown confirmation before closing its tab', async () => {
@@ -63,7 +73,7 @@ test('a rejected exit leaves the tab open and keeps polling', async () => {
   assert.equal(app.closeCalls(), 0);
   assert.equal(app.intervals.size, 1);
   assert.equal(app.element('quit').disabled, false);
-  assert.equal(app.element('notice').textContent, 'Still downloading');
+  assert.equal(app.element('notice').textContent, 'Please wait for the current operation to finish before exiting.');
 });
 
 test('blocked tab closure leaves a readable message and disabled controls', async () => {
@@ -76,4 +86,36 @@ test('blocked tab closure leaves a readable message and disabled controls', asyn
   assert.equal(app.intervals.size, 0);
   assert.match(app.element('notice').textContent, /close this (window|tab)/);
   assert.ok(app.controls.every(control => control.disabled));
+});
+
+test('the interface translates API status keys and reacts to browser language changes', async () => {
+  const app = await interfaceContext({languages: ['es-UY']});
+  assert.equal(app.element('job-message').textContent, 'Todo listo para guardar una grabación.');
+  await app.changeLanguage(['pt-PT']);
+  assert.equal(app.element('job-message').textContent, 'Tudo pronto para salvar uma gravação.');
+  await app.changeLanguage(['fr-FR']);
+  assert.equal(app.element('job-message').textContent, 'Ready to save a recording.');
+});
+
+test('API errors use the detected language and original diagnostics remain readable', async () => {
+  const app = await interfaceContext({languages: ['pt-BR'], rejectQuit: true});
+  await app.quit();
+  assert.equal(app.element('notice').textContent, 'Aguarde a conclusão da operação atual antes de sair.');
+  await app.changeLanguage(['es-UY']);
+  assert.equal(app.element('notice').textContent, 'Esperá a que termine la operación actual antes de salir.');
+  const incomplete = await interfaceContext({languages: ['es'], status: {state: 'incomplete',
+    message_key: 'downloadIncomplete', message: 'Legacy English message', issues: ['Original diagnostic']}});
+  assert.equal(incomplete.element('job-message').textContent, 'No se pudieron guardar algunos recursos. Pegá el mismo enlace para reintentar.');
+  assert.equal(incomplete.element('issues').children[0].textContent, 'Original diagnostic');
+});
+
+test('Watch passes the selected language to the official player without translating recording titles', async () => {
+  for (const [languages, expected] of [[['pt-BR'], 'pt'], [['es-UY'], 'es'], [['fr'], 'en']]) {
+    const app = await interfaceContext({languages, recordings: [{id: 'fixture', title: 'Original lesson title', complete: true}]});
+    const card = app.element('recordings').children[0];
+    assert.equal(card.children[1].children[0].textContent, 'Original lesson title');
+    await card.children[2].children[0].handlers.click();
+    assert.equal(new URL(app.tabs[0].location.href).searchParams.get('locale'), expected);
+    assert.equal(app.tabs[0].opener, null);
+  }
 });

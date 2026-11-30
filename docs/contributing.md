@@ -12,7 +12,7 @@ suite also requires Node.js >=22 for dependency-free JavaScript contract tests:
 python3 start.py
 python3 -m unittest discover -v
 python3 -m compileall -q bbb_presentation_downloader tools tests start.py
-node --test tests/frontend.test.cjs
+node --test tests/frontend.test.cjs tests/i18n.test.cjs
 ```
 
 Tests use temporary directories and synthetic HTTP recordings. The distribution
@@ -92,3 +92,18 @@ against the trusted bundle on reuse; unexpected cache contents are preserved
 when repairing an entry. Cache and download locks are owned by the operating
 system and are released automatically when a process exits, including after
 an abrupt termination. Lock files themselves can remain on disk harmlessly.
+
+## Interface translations
+
+`resources/i18n.js` contains the English, Spanish, and Portuguese catalogs.
+Language selection follows `navigator.languages` in preference order, then
+`navigator.language`, with English as the fallback. Regional tags share their
+base-language catalog. Text, placeholders, and accessibility labels in the HTML
+use `data-i18n` attributes; dynamic messages use catalog keys.
+
+The API retains its existing text fields and adds `message_key`, `error_key`,
+and optional parameters. This allows each browser tab to translate responses
+independently. Original recording content and diagnostic details are not machine
+translated. Keep all catalogs' keys and placeholders aligned; the JavaScript
+tests enforce that contract and cover language changes, visible notices,
+shutdown behavior, and the locale passed to the player.

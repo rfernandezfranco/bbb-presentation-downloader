@@ -31,6 +31,19 @@ does not run the launcher, open a terminal in that folder and run
 `python3 start.py` for a source copy, or
 `python3 BBB-Presentation-Downloader.pyz` for the portable package.
 
+## Interface language
+
+The interface automatically uses the first supported language in your browser's
+preferences: **English, Spanish, or Portuguese**. Regional variants such as
+`es-UY`, `pt-BR`, and `pt-PT` are recognized. English is the default when none of
+the browser's preferred languages is supported.
+
+Buttons, status messages, errors, and accessibility labels use the selected
+language. **Watch** opens the player with that language too. Recording titles
+and content keep their original text. The instructions below use English button
+names. After changing your browser's language preferences, refresh the application
+if it has not already updated automatically.
+
 ## Watch and share
 
 Saved recordings appear in **Your saved recordings**:

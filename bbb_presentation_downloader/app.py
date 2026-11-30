@@ -24,6 +24,15 @@ from .server import create_server
 from .transfer import confined
 
 
+class AppError(ArchiveError):
+    """An API error with a stable key for client-side translations."""
+
+    def __init__(self, message, key, params=None):
+        super().__init__(message)
+        self.key = key
+        self.params = params or {}
+
+
 class AppState:
     def __init__(self, library):
         self.library = Path(library).absolute()
@@ -32,12 +41,12 @@ class AppState:
         self.library.mkdir(parents=True, exist_ok=True)
         self.token = secrets.token_urlsafe(32)
         self.lock = RLock()
-        self.job = {"state": "idle", "message": "Ready to save a recording.", "resources": 0}
+        self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
         self.playbacks = {}
 
     def archive(self, identifier):
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{16}", identifier):
-            raise ArchiveError("Choose a recording from your library.")
+            raise AppError("Choose a recording from your library.", "chooseRecording")
         return confined(self.library, "Recording-" + identifier)
 
     def status(self):
@@ -55,8 +64,10 @@ class AppState:
                 metadata = confined(folder, "recording/metadata.xml")
                 with metadata.open("rb") as stream:
                     root = parse_document("metadata.xml", stream.read(16 * 1024 * 1024 + 1))
-                title = root.findtext("meta/meetingName") or title
+                provided_title = root.findtext("meta/meetingName")
+                title = provided_title or title
                 result.append({"id": folder.name[len("Recording-"):], "title": title[:256],
+                               "title_is_default": not bool(provided_title),
                                "complete": manifest.get("status") == "complete",
                                "created_at": manifest.get("created_at", "")})
             except (ArchiveError, OSError):
@@ -65,16 +76,20 @@ class AppState:
 
     def start(self, action, value):
         if action == "download":
-            destination = recording_folder(value, self.library)
+            try:
+                destination = recording_folder(value, self.library)
+            except ArchiveError as error:
+                raise AppError(str(error), "invalidLink") from None
             identifier = destination.name[len("Recording-"):]
         else:
             destination = self.archive(value)
             identifier = value
         with self.lock:
             if self.job["state"] == "running":
-                raise ArchiveError("Please wait for the current operation to finish.")
+                raise AppError("Please wait for the current operation to finish.", "waitForOperation")
             self.job = {"state": "running", "operation": action, "id": identifier,
                         "message": "Preparing your recording..." if action == "download" else "Creating your ZIP...",
+                        "message_key": "preparing" if action == "download" else "preparingZip",
                         "resources": 0}
             worker = Thread(target=self._work, args=(action, value, destination), daemon=True)
             worker.start()
@@ -85,6 +100,7 @@ class AppState:
             with self.lock:
                 self.job["resources"] += 1
                 self.job["message"] = "Downloading your recording..."
+                self.job["message_key"] = "downloading"
 
         try:
             if action == "download":
@@ -92,6 +108,7 @@ class AppState:
                 with self.lock:
                     complete = result["status"] == "complete"
                     self.job.update(state="done" if complete else "incomplete", issues=result["issues"],
+                                    message_key="downloadComplete" if complete else "downloadIncomplete",
                                     message="Your recording is ready to play." if complete else "Some resources could not be saved. Paste the same link to try again.")
             else:
                 target = destination.with_suffix(".zip")
@@ -101,19 +118,20 @@ class AppState:
                     number += 1
                 pack(destination, target)
                 with self.lock:
-                    self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.")
+                    self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.", message_key="zipReady")
         except (ArchiveError, OSError) as error:
             message = str(error) if isinstance(error, ArchiveError) else "Could not save the recording. Check disk space and folder permissions."
             with self.lock:
-                self.job.update(state="error", message=message)
+                self.job.update(state="error", message=message, issues=[message],
+                                message_key="saveFailed" if isinstance(error, ArchiveError) else "storageFailed")
         except Exception:
             with self.lock:
-                self.job.update(state="error", message="The operation could not finish. Your downloaded files have been preserved.")
+                self.job.update(state="error", message="The operation could not finish. Your downloaded files have been preserved.", message_key="operationFailed")
 
     def playback(self, identifier):
         folder = self.archive(identifier)
         if verify(folder) or load_manifest(folder).get("status") != "complete":
-            raise ArchiveError("This recording is incomplete or has been modified. Download it again before playing.")
+            raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
         with self.lock:
             if identifier not in self.playbacks:
                 manifest = load_manifest(folder)
@@ -128,7 +146,7 @@ class AppState:
     def open_folder(self, identifier=None):
         folder = self.archive(identifier) if identifier is not None else self.library
         if not folder.is_dir():
-            raise ArchiveError("The recording folder is not available yet.")
+            raise AppError("The recording folder is not available yet.", "folderUnavailable")
         if os.name == "nt":
             os.startfile(str(folder))
         elif sys.platform == "darwin":
@@ -136,7 +154,7 @@ class AppState:
         else:
             executable = shutil.which("xdg-open")
             if not executable:
-                raise ArchiveError("Open the recordings folder using your file manager: " + str(folder))
+                raise AppError("Open the recordings folder using your file manager: " + str(folder), "openFolderManually", {"path": str(folder)})
             subprocess.Popen([executable, str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def close(self):
@@ -178,8 +196,9 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         route = urlsplit(self.path).path
         state = self.server.state
-        if route in ("/", "/app.js", "/style.css"):
+        if route in ("/", "/app.js", "/i18n.js", "/style.css"):
             name, kind = {"/": ("app.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                          "/i18n.js": ("i18n.js", "text/javascript"),
                           "/style.css": ("style.css", "text/css")}[route]
             self.reply(200, resources.read_binary("bbb_presentation_downloader.resources", name), kind + "; charset=utf-8", head=head)
         elif route == "/api/session":
@@ -196,7 +215,7 @@ class AppHandler(BaseHTTPRequestHandler):
         token = self.headers.get("X-BBB-Token", "")
         if (not self.valid_host() or self.headers.get("Origin") != origin
                 or not hmac.compare_digest(token, self.server.state.token)):
-            self.reply(403, {"error": "Please reopen the application and try again."})
+            self.reply(403, {"error": "Please reopen the application and try again.", "error_key": "reopenApp"})
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -225,15 +244,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.reply(200, {"ok": True})
             else:
                 if state.status()["state"] == "running":
-                    raise ArchiveError("Please wait for the current operation to finish before exiting.")
+                    raise AppError("Please wait for the current operation to finish before exiting.", "waitBeforeExit")
                 self.reply(200, {"ok": True})
                 Thread(target=self.server.shutdown, daemon=True).start()
         except (ValueError, UnicodeError):
-            self.reply(400, {"error": "Please enter a recording link or choose a saved recording."})
+            self.reply(400, {"error": "Please enter a recording link or choose a saved recording.", "error_key": "invalidInput"})
         except ArchiveError as error:
-            self.reply(409, {"error": str(error)})
+            self.reply(409, {"error": str(error), "error_key": getattr(error, "key", "requestFailed"),
+                             "error_params": getattr(error, "params", {})})
         except OSError:
-            self.reply(409, {"error": "The folder or recording is not available. Check folder permissions and try again."})
+            self.reply(409, {"error": "The folder or recording is not available. Check folder permissions and try again.", "error_key": "folderAccess"})
 
     def log_message(self, *args):
         pass

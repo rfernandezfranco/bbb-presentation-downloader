@@ -5,20 +5,40 @@ let busy = false;
 let lastStatus = '';
 let exiting = false;
 let closed = false;
+let lastNotice = null;
 const byId = id => document.getElementById(id);
+const i18n = window.BBBI18n;
+const t = (key, params) => i18n.t(key, params);
+i18n.apply(document);
+byId('storage-folder').textContent = t('downloadsFolder');
 
-function notice(message) {
-  byId('notice').textContent = message;
-  byId('notice').hidden = !message;
+function notice(key = '', params = {}) {
+  lastNotice = key ? {key, params} : null;
+  byId('notice').textContent = key ? t(key, params) : '';
+  byId('notice').hidden = !key;
+}
+
+function translatedError(key, params = {}) {
+  const error = new Error(t(key, params));
+  error.translationKey = key;
+  error.translationParams = params;
+  return error;
+}
+
+function showError(error) {
+  notice(error.translationKey || 'requestFailed', error.translationParams);
 }
 
 async function request(route, data) {
   const options = data === undefined ? {} : {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-BBB-Token': token}, body: JSON.stringify(data),
   };
-  const response = await fetch(route, options);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Please try again.');
+  let response, result;
+  try {
+    response = await fetch(route, options);
+    result = await response.json();
+  } catch (_) { throw translatedError('connectionLost'); }
+  if (!response.ok) throw translatedError(result.error_key || 'requestFailed', result.error_params);
   return result;
 }
 
@@ -27,7 +47,7 @@ function action(label, callback, primary = false) {
   button.type = 'button';
   button.className = primary ? 'play-button' : 'quiet';
   button.textContent = label;
-  button.addEventListener('click', () => callback().catch(error => notice(error.message)));
+  button.addEventListener('click', () => callback().catch(showError));
   return button;
 }
 
@@ -46,24 +66,26 @@ async function refreshLibrary() {
     const info = document.createElement('div');
     info.className = 'recording-info';
     const title = document.createElement('h3');
-    title.textContent = item.title;
+    title.textContent = item.title_is_default ? t('savedRecording') : item.title;
     const caption = document.createElement('p');
-    caption.textContent = item.complete ? 'Saved on your computer · Ready to watch offline' : 'Download incomplete · Paste the same link to try again';
+    caption.textContent = t(item.complete ? 'savedCaption' : 'incompleteCaption');
     if (!item.complete) caption.className = 'incomplete';
     info.append(title, caption);
     const buttons = document.createElement('div');
     buttons.className = 'card-actions';
-    const playButton = action('▶  Watch', async () => {
+    const playButton = action(t('watch'), async () => {
       notice('');
       const tab = window.open('about:blank', '_blank');
       try {
         const result = await request('/api/play', {id: item.id});
-        if (tab) { tab.opener = null; tab.location.href = result.url; }
-        else window.location.assign(result.url);
+        const url = new URL(result.url);
+        url.searchParams.set('locale', i18n.language);
+        if (tab) { tab.opener = null; tab.location.href = url.href; }
+        else window.location.assign(url.href);
       } catch (error) { if (tab) tab.close(); throw error; }
     }, true);
     playButton.disabled = !item.complete;
-    const zipButton = action('Create ZIP', async () => {
+    const zipButton = action(t('createZip'), async () => {
       await request('/api/export', {id: item.id});
       lastStatus = '';
       await refreshStatus();
@@ -86,8 +108,9 @@ async function refreshStatus() {
   byId('quit').disabled = busy;
   byId('progress-panel').hidden = state.state === 'idle';
   byId('progress').hidden = !busy;
-  byId('job-message').textContent = state.message;
-  byId('job-detail').textContent = busy ? 'Keep this window open. Your copy is being saved on this computer.' : (state.path || '');
+  const defaults = {idle: 'ready', running: 'preparing', done: 'downloadComplete', incomplete: 'downloadIncomplete', error: 'operationFailed'};
+  byId('job-message').textContent = t(state.message_key || defaults[state.state] || 'operationFailed');
+  byId('job-detail').textContent = busy ? t('keepOpen') : (state.path || '');
   byId('issues-panel').hidden = !state.issues?.length;
   byId('issues').replaceChildren();
   for (const issue of state.issues || []) {
@@ -108,9 +131,9 @@ byId('download-form').addEventListener('submit', async event => {
     await request('/api/download', {url: byId('recording-url').value.trim()});
     lastStatus = '';
     await refreshStatus();
-  } catch (error) { notice(error.message); }
+  } catch (error) { showError(error); }
 });
-byId('open-folder').addEventListener('click', () => request('/api/folder', {}).catch(error => notice(error.message)));
+byId('open-folder').addEventListener('click', () => request('/api/folder', {}).catch(showError));
 byId('quit').addEventListener('click', async () => {
   if (exiting || closed) return;
   exiting = true;
@@ -120,13 +143,13 @@ byId('quit').addEventListener('click', async () => {
     closed = true;
     clearInterval(poll);
     document.querySelectorAll('button,input').forEach(control => { control.disabled = true; });
-    notice('The application is closed. You can close this window.');
+    notice('closed');
     // Browsers can reject closing tabs that were opened manually.
     try { window.close(); } catch (_) { /* Keep the closed-state message visible. */ }
   } catch (error) {
     exiting = false;
     byId('quit').disabled = busy;
-    notice(error.message);
+    showError(error);
   }
 });
 
@@ -138,7 +161,16 @@ let poll;
     byId('storage-folder').textContent = session.folder;
     await refreshStatus();
     if (!closed) poll = setInterval(() => refreshStatus().catch(() => {
-      if (!exiting && !closed) notice('The application has stopped. Open it again to continue.');
+      if (!exiting && !closed) notice('connectionLost');
     }), 1000);
-  } catch (error) { notice(error.message); }
+  } catch (error) { showError(error); }
 })();
+
+window.addEventListener('languagechange', () => {
+  i18n.refresh();
+  i18n.apply(document);
+  if (lastNotice) notice(lastNotice.key, lastNotice.params);
+  if (closed) return;
+  lastStatus = '';
+  refreshStatus().catch(showError);
+});

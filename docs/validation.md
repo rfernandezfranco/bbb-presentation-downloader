@@ -145,3 +145,27 @@ closed while its controller tab remained open. Browser policy can prevent
 scripts from closing manually opened tabs; in that case, the stopped application
 asks the user to close the tab manually. See the
 [browser API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Window/close).
+
+## Automatic interface language
+
+`python3 -m unittest discover -v` passed **53 tests**, including the wrapper
+that executes **11 JavaScript contract tests**. The JavaScript tests cover
+ordered browser preferences, regional English/Spanish/Portuguese tags, English
+fallback, aligned catalog keys and placeholders, text/placeholder/accessibility
+translation, translated API states and errors, changing a visible notice's
+language, and the locale sent to the player. Recording titles and diagnostic
+details remain original. API tests also verify the local translation resource
+and translation keys while retaining existing text fields.
+
+Headless Chrome initially detected its actual `es-419` preference as Spanish.
+Further browser checks exercised `en-US`, `es-UY`, `pt-BR`, `pt-PT`, and unsupported
+`fr-FR` (English fallback). Static labels, API validation errors, original
+recording titles, and Spanish/Portuguese player URLs were checked. The interface
+reported no JavaScript exceptions or CSP errors. Spanish desktop and Portuguese
+mobile screenshots were visually inspected; mobile recording actions were
+adjusted to leave sufficient room for titles.
+
+The read-only reviewer found no blocking issues. A recommendation to retranslate
+already visible notices on a language change was implemented and verified with
+a regression test. These checks do not extend the BBB version compatibility
+matrix or constitute execution on Windows or macOS.

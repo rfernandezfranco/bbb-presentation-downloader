@@ -46,6 +46,8 @@ def package(output):
         "BBB Presentation Downloader\n\n"
         "Requires Python 3.8 or newer and a web browser.\n"
         "If Python is missing, install it once from https://www.python.org/downloads/\n\n"
+        "The interface follows your browser language: English, Spanish, or Portuguese.\n"
+        "Button names in these instructions use English.\n\n"
         "1. Extract this ZIP into a folder of your choice.\n"
         "2. Windows: open Start.bat. macOS: open Start.command. Linux: run Start.sh.\n"
         "3. Your browser opens. Paste a recording link and choose Save recording.\n"
