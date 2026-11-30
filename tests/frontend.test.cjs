@@ -97,6 +97,17 @@ test('the interface translates API status keys and reacts to browser language ch
   assert.equal(app.element('job-message').textContent, 'Ready to save a recording.');
 });
 
+test('download states expose progress semantics and keep busy controls unavailable', async () => {
+  for (const state of ['running', 'done', 'incomplete', 'error']) {
+    const app = await interfaceContext({status: {state}});
+    assert.equal(app.element('progress-panel')['data-state'], state);
+    assert.equal(app.element('progress-panel').hidden, false);
+    assert.equal(app.element('progress').hidden, state !== 'running');
+    assert.equal(app.element('quit').disabled, state === 'running');
+    assert.equal(app.element('download-button').disabled, state === 'running');
+  }
+});
+
 test('API errors use the detected language and original diagnostics remain readable', async () => {
   const app = await interfaceContext({languages: ['pt-BR'], rejectQuit: true});
   await app.quit();

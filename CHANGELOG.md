@@ -24,6 +24,9 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Changed
 
+- Redesigned the local interface around saving and finding recordings, with a
+  compact application header, clearer library actions, responsive layouts,
+  keyboard navigation, and distinct download states in all three languages.
 - **Exit app** now closes the application tab after shutdown is confirmed,
   with a readable fallback when browser policy prevents closing the tab.
 - Recording actions wrap onto their own row on small screens so translated

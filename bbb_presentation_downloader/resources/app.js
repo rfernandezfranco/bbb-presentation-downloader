@@ -61,7 +61,6 @@ async function refreshLibrary() {
     card.className = 'recording-card';
     const icon = document.createElement('div');
     icon.className = 'recording-icon';
-    icon.textContent = '▤';
     icon.setAttribute('aria-hidden', 'true');
     const info = document.createElement('div');
     info.className = 'recording-info';
@@ -107,6 +106,7 @@ async function refreshStatus() {
   byId('recording-url').disabled = busy;
   byId('quit').disabled = busy;
   byId('progress-panel').hidden = state.state === 'idle';
+  byId('progress-panel').setAttribute('data-state', state.state);
   byId('progress').hidden = !busy;
   const defaults = {idle: 'ready', running: 'preparing', done: 'downloadComplete', incomplete: 'downloadIncomplete', error: 'operationFailed'};
   byId('job-message').textContent = t(state.message_key || defaults[state.state] || 'operationFailed');

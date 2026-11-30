@@ -46,7 +46,7 @@ if it has not already updated automatically.
 
 ## Watch and share
 
-Saved recordings appear in **Your saved recordings**:
+Saved recordings appear in the **Library**, below the save form:
 
 - **Watch** opens the local player in a separate tab. Once a recording has been
   saved completely, playback does not need Internet access.

@@ -169,3 +169,27 @@ The read-only reviewer found no blocking issues. A recommendation to retranslate
 already visible notices on a language change was implemented and verified with
 a regression test. These checks do not extend the BBB version compatibility
 matrix or constitute execution on Windows or macOS.
+
+## Local interface redesign
+
+The redesigned interface passed **53 Python tests**, including the frontend
+wrapper, and **12 JavaScript contract tests**. The added contract checks running,
+completed, incomplete, and error presentation states and the availability of
+download and exit controls.
+
+Desktop (1440px) and mobile (390px) captures were inspected, including Spanish
+and Portuguese layouts and localized API errors. Chrome checks repeated browser
+language selection, original recording titles, and the locale passed to playback,
+with no JavaScript exceptions or CSP errors. An independent read-only reviewer
+inspected the diff and captures, sampled text contrast, and found no material
+issues. No external interface resources or application dependencies were added.
+
+A browser interaction check verified native validation for an empty recording
+link, saved a synthetic recording through the button, created its ZIP, and
+opened isolated playback. It reported no JavaScript exceptions, CSP errors, or
+external interface requests. The initial automation run waited for an English
+message while the browser was still using Spanish; setting its test language
+after page initialization corrected the harness, and the repeated flow passed.
+The layout capture tool's empty-input click heuristic reported no action, but
+the interaction check confirmed that the required field receives focus and
+native validation instead. These checks do not extend playback compatibility.
