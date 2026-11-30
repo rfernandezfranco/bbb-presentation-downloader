@@ -27,6 +27,9 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Changed
 
+- Status checks now run every 15 seconds while idle and every second during
+  operations, pause in hidden tabs, refresh immediately on return or a new
+  operation, and back off after connection failures without overlapping requests.
 - Recording ZIPs exported from the GUI now include the room name, local
   conference date/time, and UTC offset, with safe file names and numbered copies
   to preserve existing exports.
@@ -41,5 +44,10 @@ Notable changes are recorded following Keep a Changelog.
   alone is enough; default downloads reuse their own interrupted work automatically.
 - Cache and download locks are released by the operating system, so interrupted
   processes do not leave downloads blocked until files are removed manually.
+
+### Fixed
+
+- Late status or library responses after **Exit app** no longer replace the
+  shutdown message or restore enabled recording actions.
 
 Full functional compatibility across BBB 2.3–4.0 has not yet been verified.

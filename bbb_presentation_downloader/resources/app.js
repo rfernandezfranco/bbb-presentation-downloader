@@ -6,6 +6,9 @@ let lastStatus = '';
 let exiting = false;
 let closed = false;
 let lastNotice = null;
+let poll;
+let statusRequest = null;
+let statusFailures = 0;
 const byId = id => document.getElementById(id);
 const i18n = window.BBBI18n;
 const t = (key, params) => i18n.t(key, params);
@@ -26,6 +29,7 @@ function translatedError(key, params = {}) {
 }
 
 function showError(error) {
+  if (exiting || closed) return;
   notice(error.translationKey || 'requestFailed', error.translationParams);
 }
 
@@ -77,6 +81,7 @@ function recordingTiming(item) {
 
 async function refreshLibrary() {
   const {recordings} = await request('/api/library');
+  if (exiting || closed) return;
   byId('recordings').replaceChildren();
   byId('empty-state').hidden = recordings.length > 0;
   byId('recording-count').textContent = recordings.length;
@@ -111,7 +116,7 @@ async function refreshLibrary() {
     const zipButton = action(t('createZip'), async () => {
       await request('/api/export', {id: item.id});
       lastStatus = '';
-      await refreshStatus();
+      await refreshStatus(true);
     });
     zipButton.disabled = !item.complete || busy;
     buttons.append(playButton, zipButton);
@@ -120,7 +125,39 @@ async function refreshLibrary() {
   }
 }
 
-async function refreshStatus() {
+function scheduleStatus() {
+  clearTimeout(poll);
+  if (exiting || closed || document.hidden) return;
+  const retryDelay = statusFailures ? Math.min(30000, 1000 * 2 ** statusFailures) : 0;
+  poll = setTimeout(pollStatus, Math.max(busy ? 1000 : 15000, retryDelay));
+}
+
+function pollStatus() {
+  return refreshStatus().catch(() => {
+    if (!exiting && !closed) notice('connectionLost');
+  });
+}
+
+function refreshStatus(fresh = false) {
+  if (!token || exiting || closed) return Promise.resolve();
+  if (statusRequest) {
+    // A user action must see the state after its POST, even if an older GET is pending.
+    return fresh ? statusRequest.catch(() => {}).then(() => refreshStatus()) : statusRequest;
+  }
+  clearTimeout(poll);
+  statusRequest = updateStatus().then(() => {
+    statusFailures = 0;
+  }).catch(error => {
+    statusFailures = Math.min(statusFailures + 1, 5);
+    throw error;
+  }).finally(() => {
+    statusRequest = null;
+    scheduleStatus();
+  });
+  return statusRequest;
+}
+
+async function updateStatus() {
   if (exiting || closed) return;
   const state = await request('/api/status');
   if (exiting || closed) return;
@@ -154,18 +191,19 @@ byId('download-form').addEventListener('submit', async event => {
   try {
     await request('/api/download', {url: byId('recording-url').value.trim()});
     lastStatus = '';
-    await refreshStatus();
+    await refreshStatus(true);
   } catch (error) { showError(error); }
 });
 byId('open-folder').addEventListener('click', () => request('/api/folder', {}).catch(showError));
 byId('quit').addEventListener('click', async () => {
   if (exiting || closed) return;
   exiting = true;
+  clearTimeout(poll);
   byId('quit').disabled = true;
   try {
     await request('/api/quit', {});
     closed = true;
-    clearInterval(poll);
+    clearTimeout(poll);
     document.querySelectorAll('button,input').forEach(control => { control.disabled = true; });
     notice('closed');
     // Browsers can reject closing tabs that were opened manually.
@@ -174,21 +212,26 @@ byId('quit').addEventListener('click', async () => {
     exiting = false;
     byId('quit').disabled = busy;
     showError(error);
+    scheduleStatus();
   }
 });
 
-let poll;
 (async () => {
   try {
     const session = await request('/api/session');
     token = session.token;
     byId('storage-folder').textContent = session.folder;
     await refreshStatus();
-    if (!closed) poll = setInterval(() => refreshStatus().catch(() => {
-      if (!exiting && !closed) notice('connectionLost');
-    }), 1000);
   } catch (error) { showError(error); }
 })();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(poll);
+  else pollStatus();
+});
+window.addEventListener('focus', () => {
+  if (!document.hidden) pollStatus();
+});
 
 window.addEventListener('languagechange', () => {
   i18n.refresh();

@@ -8,7 +8,14 @@ const resources = path.join(__dirname, '..', 'bbb_presentation_downloader', 'res
 
 async function interfaceContext(options = {}) {
   const elements = new Map();
-  const intervals = new Map();
+  const timers = new Map();
+  const requests = [];
+  let now = 0, timerId = 0;
+  let statusBarrier = null;
+  let releaseStatus;
+  let libraryBarrier = null;
+  let releaseLibrary;
+  if (options.deferInitialStatus) statusBarrier = new Promise(resolve => {releaseStatus = resolve;});
   let closeCalls = 0;
   let resolveQuit;
   const tabs = [];
@@ -21,15 +28,26 @@ async function interfaceContext(options = {}) {
   }
   const controls = ['quit', 'download-button', 'recording-url', 'open-folder'].map(element);
   const windowEvents = {};
+  const documentEvents = {};
   const window = {close() {closeCalls++; if (options.blockClose) throw new Error('Browser blocked close');},
     open() {const tab = {location: {}}; tabs.push(tab); return tab;},
     addEventListener(name, handler) {windowEvents[name] = handler;}};
   const context = vm.createContext({window, URL, navigator: {languages: options.languages || ['en-US'], language: (options.languages || ['en-US'])[0]},
-    document: {getElementById: element, createElement: () => element(Symbol()),
-      querySelectorAll: selector => selector === 'button,input' ? controls : [], documentElement: {}},
-    setInterval(callback) {intervals.set(1, callback); return 1;},
-    clearInterval(id) {intervals.delete(id);},
+    document: {getElementById: element, createElement: () => element(Symbol()), hidden: false,
+      addEventListener(name, handler) {documentEvents[name] = handler;},
+      querySelectorAll: selector => selector === 'button,input'
+        ? controls.concat(element('recordings').children.flatMap(card => card.children[2].children)) : [], documentElement: {}},
+    setTimeout(callback, delay) {const id = ++timerId; timers.set(id, {callback, due: now + delay}); return id;},
+    clearTimeout(id) {timers.delete(id);},
+    setInterval(callback, delay) {const id = ++timerId; timers.set(id, {callback, due: now + delay, repeat: delay}); return id;},
+    clearInterval(id) {timers.delete(id);},
     fetch: async route => {
+      requests.push(route);
+      if (route === '/api/status') {
+        if (statusBarrier) {const pending = statusBarrier; statusBarrier = null; await pending;}
+        if (options.failStatus) throw Error('Connection lost');
+      }
+      if (route === '/api/library' && libraryBarrier) {const pending = libraryBarrier; libraryBarrier = null; await pending;}
       if (route === '/api/quit') {
         if (options.rejectQuit) return {ok: false, json: async () => ({error: 'Still downloading', error_key: 'waitBeforeExit'})};
         return new Promise(resolve => {resolveQuit = () => resolve({ok: true, json: async () => ({ok: true})});});
@@ -43,7 +61,30 @@ async function interfaceContext(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(resources, 'i18n.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(resources, 'app.js'), 'utf8'), context);
   await new Promise(setImmediate);
-  return {element, controls, intervals, tabs, closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
+  return {element, controls, timers, tabs, requests, closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
+    deferNextStatus() {statusBarrier = new Promise(resolve => {releaseStatus = resolve;});},
+    async releaseStatus() {releaseStatus(); await new Promise(setImmediate);},
+    deferNextLibrary() {libraryBarrier = new Promise(resolve => {releaseLibrary = resolve;});},
+    async releaseLibrary() {releaseLibrary(); await new Promise(setImmediate);},
+    setStatus(state) {options.status = {state};},
+    failStatus(value) {options.failStatus = value;},
+    async advance(milliseconds) {
+      const end = now + milliseconds;
+      while (true) {
+        const next = [...timers.entries()].filter(([, timer]) => timer.due <= end).sort((a, b) => a[1].due - b[1].due)[0];
+        if (!next) break;
+        const [id, timer] = next;
+        now = timer.due;
+        timers.delete(id);
+        if (timer.repeat) timers.set(id, {...timer, due: now + timer.repeat});
+        timer.callback();
+        await new Promise(setImmediate);
+      }
+      now = end;
+    },
+    async focus() {windowEvents.focus?.(); await new Promise(setImmediate);},
+    async setHidden(hidden) {context.document.hidden = hidden; documentEvents.visibilitychange?.(); await new Promise(setImmediate);},
+    async submit() {await element('download-form').handlers.submit({preventDefault() {}});},
     quit: () => element('quit').handlers.click(), async changeLanguage(languages) {
       context.navigator.languages = languages;
       context.navigator.language = languages[0];
@@ -54,14 +95,14 @@ async function interfaceContext(options = {}) {
 
 test('Exit app waits for shutdown confirmation before closing its tab', async () => {
   const app = await interfaceContext();
-  const queuedPoll = app.intervals.get(1);
+  const queuedPoll = app.timers.values().next().value.callback;
   const pending = app.quit();
   await new Promise(setImmediate);
   assert.equal(app.closeCalls(), 0);
   app.finishQuit();
   await pending;
   assert.equal(app.closeCalls(), 1);
-  assert.equal(app.intervals.size, 0);
+  assert.equal(app.timers.size, 0);
   assert.ok(app.controls.every(control => control.disabled));
   await queuedPoll();
   assert.ok(app.controls.every(control => control.disabled));
@@ -71,7 +112,7 @@ test('a rejected exit leaves the tab open and keeps polling', async () => {
   const app = await interfaceContext({rejectQuit: true});
   await app.quit();
   assert.equal(app.closeCalls(), 0);
-  assert.equal(app.intervals.size, 1);
+  assert.equal(app.timers.size, 1);
   assert.equal(app.element('quit').disabled, false);
   assert.equal(app.element('notice').textContent, 'Please wait for the current operation to finish before exiting.');
 });
@@ -83,7 +124,7 @@ test('blocked tab closure leaves a readable message and disabled controls', asyn
   app.finishQuit();
   await pending;
   assert.equal(app.closeCalls(), 1);
-  assert.equal(app.intervals.size, 0);
+  assert.equal(app.timers.size, 0);
   assert.match(app.element('notice').textContent, /close this (window|tab)/);
   assert.ok(app.controls.every(control => control.disabled));
 });
@@ -158,4 +199,118 @@ test('missing or malformed timing stays readable and zero duration remains valid
   const app = await interfaceContext({recordings: [{id: 'fixture', title: 'Room', complete: true, duration_ms: 0}]});
   const timing = app.element('recordings').children[0].children[1].children.find(child => child.className === 'recording-timing');
   assert.equal(timing.children[1].textContent, 'Duration: 0:00');
+});
+
+const statusCount = app => app.requests.filter(route => route === '/api/status').length;
+
+test('idle status checks are spaced 15 seconds apart and user operations refresh immediately', async () => {
+  const app = await interfaceContext();
+  assert.equal(statusCount(app), 1);
+  await app.advance(14999);
+  assert.equal(statusCount(app), 1);
+  await app.advance(1);
+  assert.equal(statusCount(app), 2);
+  app.setStatus('running');
+  await app.submit();
+  assert.equal(statusCount(app), 3);
+  assert.equal(app.element('download-button').disabled, true);
+  await app.advance(1000);
+  assert.equal(statusCount(app), 4);
+  app.setStatus('done');
+  await app.advance(1000);
+  assert.equal(app.element('download-button').disabled, false);
+  const afterDone = statusCount(app);
+  await app.advance(14999);
+  assert.equal(statusCount(app), afterDone);
+});
+
+test('slow status requests do not overlap and a submitted job gets a fresh response', async () => {
+  const app = await interfaceContext({status: {state: 'running'}});
+  app.deferNextStatus();
+  await app.advance(1000);
+  assert.equal(statusCount(app), 2);
+  await app.advance(5000);
+  await app.focus();
+  assert.equal(statusCount(app), 2);
+  const submission = app.submit();
+  await new Promise(setImmediate);
+  assert.equal(statusCount(app), 2);
+  await app.releaseStatus();
+  await submission;
+  assert.equal(statusCount(app), 3);
+  assert.equal(app.timers.size, 1);
+});
+
+test('hidden tabs stop polling and resume immediately when shown, without duplicate focus requests', async () => {
+  const app = await interfaceContext({status: {state: 'running'}});
+  await app.setHidden(true);
+  await app.advance(60000);
+  assert.equal(statusCount(app), 1);
+  assert.equal(app.timers.size, 0);
+  await app.setHidden(false);
+  assert.equal(statusCount(app), 2);
+  await app.advance(1000);
+  assert.equal(statusCount(app), 3);
+  app.deferNextStatus();
+  await app.focus();
+  await app.focus();
+  assert.equal(statusCount(app), 4);
+  await app.releaseStatus();
+  assert.equal(app.timers.size, 1);
+});
+
+test('failed status requests back off and return to normal cadence after recovery', async () => {
+  const app = await interfaceContext({status: {state: 'running'}});
+  app.failStatus(true);
+  await app.advance(1000);
+  assert.equal(statusCount(app), 2);
+  await app.advance(1999);
+  assert.equal(statusCount(app), 2);
+  await app.advance(1);
+  assert.equal(statusCount(app), 3);
+  await app.advance(3999);
+  assert.equal(statusCount(app), 3);
+  app.failStatus(false);
+  await app.advance(1);
+  assert.equal(statusCount(app), 4);
+  await app.advance(1000);
+  assert.equal(statusCount(app), 5);
+});
+
+test('a late library response cannot restore enabled actions after shutdown', async () => {
+  const app = await interfaceContext({recordings: [{id: 'fixture', title: 'Room', complete: true}]});
+  const card = app.element('recordings').children[0];
+  app.deferNextLibrary();
+  app.setStatus('done');
+  await app.advance(15000);
+  const pending = app.quit();
+  await new Promise(setImmediate);
+  app.finishQuit();
+  await pending;
+  await app.releaseLibrary();
+  assert.equal(app.element('recordings').children[0], card);
+  assert.ok(card.children[2].children.every(button => button.disabled));
+  assert.equal(app.timers.size, 0);
+  await app.focus();
+  await app.setHidden(false);
+  assert.equal(app.timers.size, 0);
+});
+
+test('late bootstrap or language refresh failures preserve the shutdown message', async () => {
+  for (const source of ['bootstrap', 'languagechange']) {
+    const app = await interfaceContext({deferInitialStatus: source === 'bootstrap'});
+    if (source === 'languagechange') {
+      app.deferNextStatus();
+      await app.changeLanguage(['es']);
+    }
+    const pending = app.quit();
+    await new Promise(setImmediate);
+    app.finishQuit();
+    await pending;
+    const closedMessage = app.element('notice').textContent;
+    app.failStatus(true);
+    await app.releaseStatus();
+    assert.equal(app.element('notice').textContent, closedMessage);
+    assert.equal(app.timers.size, 0);
+  }
 });

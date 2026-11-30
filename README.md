@@ -74,6 +74,9 @@ Recordings are saved automatically in **Downloads / BBB Recordings**. The
 application creates its folders and prepares the included player automatically.
 Keep the application running while saving or watching. Choose **Exit app** when
 finished; playback tabs also need the application to remain open.
+Status updates are frequent during a download or ZIP creation and less frequent
+while idle. Hiding the application tab pauses automatic status checks; work
+continues on your computer, and the interface refreshes when you return.
 **Exit app** also asks the browser to close the application tab. If the browser
 blocks script-initiated closure, the stopped interface shows a message asking
 you to close the tab manually.

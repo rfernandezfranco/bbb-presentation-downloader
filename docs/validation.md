@@ -221,3 +221,22 @@ and 11:30:41 in UTC. The GUI created a ZIP containing the room name and local
 conference timestamp with its offset. Screenshots were inspected, with no
 JavaScript exceptions or CSP errors. These checks used synthetic recordings;
 existing authorized recordings were read only for metadata field inspection.
+
+## Adaptive status checks
+
+The full Python suite passed **58 tests**, including the frontend wrapper, and
+the direct Node run passed **20 JavaScript contract tests**. Fake-time tests
+cover 15-second idle and one-second active cadence, immediate operation updates,
+hidden-tab pause/resume, serialized slow requests, fresh post-operation state,
+failure backoff and recovery, and shutdown. Deferred-response regressions verify
+that late library results cannot restore enabled controls and late bootstrap or
+language-refresh errors cannot replace the shutdown message.
+
+Headless Chrome observed no additional status calls during 11 seconds of idle
+time and one after 15 seconds. Bringing another browser tab to the foreground
+stopped status calls for 16 seconds; returning refreshed immediately. The same
+run saved a synthetic recording, created its ZIP and opened playback, with no
+JavaScript exceptions, CSP errors or external interface requests. The independent
+reviewer's two shutdown findings were corrected and regression-tested; the
+reviewer reran all 20 JavaScript tests and confirmed both fixes with no remaining
+findings.

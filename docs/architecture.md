@@ -89,6 +89,19 @@ Functional verification and the inventory are separate states.
   speed changes, and transitions between presentation and screen sharing,
   including annotations from different generations.
 
+## Interface status updates
+
+The browser schedules each status check after the preceding request completes:
+one second during downloads or ZIP creation and 15 seconds otherwise. It pauses
+scheduled checks while the tab is hidden and refreshes immediately when the tab
+becomes visible or gains focus. Starting an operation also refreshes immediately;
+an older pending check finishes before a fresh post-operation check runs.
+
+Only one status request is active at a time. Failed checks increase the retry
+delay progressively up to 30 seconds, with at least 15 seconds between idle
+checks; a successful check restores the normal cadence. Shutdown cancels pending
+timers, and visibility or focus events cannot restart checks after shutdown.
+
 ## Interface language
 
 The browser interface includes local English, Spanish, and Portuguese catalogs.
