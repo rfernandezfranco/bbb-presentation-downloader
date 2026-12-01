@@ -10,6 +10,7 @@ import unittest
 from bbb_presentation_downloader.errors import ArchiveError
 from bbb_presentation_downloader.recording import RecordingSource
 from bbb_presentation_downloader.transfer import Transfer
+from bbb_presentation_downloader.network import origin_url
 
 
 @contextmanager
@@ -55,7 +56,7 @@ class TransferTests(unittest.TestCase):
         self.state.write_text(json.dumps({"etag": '"v1"', "total": 10}))
 
     def get(self, source):
-        return Transfer(source, self.dest, self.work, retries=1).get("clip.webm")
+        return Transfer(source, self.dest, self.work, retries=1, approved_origin=origin_url(source.base_url)).get("clip.webm")
 
     def test_truncated_range_without_content_length_is_rejected(self):
         with response_server(206, {"Content-Range": "bytes 4-9/10"}, b"45") as (source, _):

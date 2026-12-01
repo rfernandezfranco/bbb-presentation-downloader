@@ -22,6 +22,7 @@ import webbrowser
 from .archive import download, load_manifest, pack, verify
 from .errors import ArchiveError
 from .http_service import LocalHTTPServer, LocalRequestHandler
+from .network import NetworkPolicy
 from .paths import default_library, recording_folder
 from .recording import parse_document
 from .server import create_server
@@ -113,13 +114,19 @@ class AppState:
                 continue
         return sorted(result, key=lambda item: item["created_at"], reverse=True)
 
-    def start(self, action, value):
+    def start(self, action, value, approved_origin=None, approved_reason=None):
+        with self.lock:
+            if self.job['state'] == 'running':
+                raise AppError('Please wait for the current operation to finish.', 'waitForOperation')
+        network_policy = None
         if action == "download":
             try:
                 destination = recording_folder(value, self.library)
             except ArchiveError as error:
                 raise AppError(str(error), "invalidLink") from None
             identifier = destination.name[len("Recording-"):]
+            from .recording import RecordingSource
+            network_policy = NetworkPolicy.prepare(RecordingSource.parse(value).base_url, approved_origin, approved_reason)
         else:
             destination = self.archive(value)
             identifier = value
@@ -130,11 +137,11 @@ class AppState:
                         "message": "Preparing your recording..." if action == "download" else "Creating your ZIP...",
                         "message_key": "preparing" if action == "download" else "preparingZip",
                         "resources": 0}
-            worker = Thread(target=self._work, args=(action, value, destination), daemon=True)
+            worker = Thread(target=self._work, args=(action, value, destination, network_policy), daemon=True)
             worker.start()
         return self.status()
 
-    def _work(self, action, value, destination):
+    def _work(self, action, value, destination, network_policy):
         def progress(name):
             with self.lock:
                 self.job["resources"] += 1
@@ -143,7 +150,8 @@ class AppState:
 
         try:
             if action == "download":
-                result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress)
+                result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress,
+                                  network_policy=network_policy)
                 with self.lock:
                     complete = result["status"] == "complete"
                     self.job.update(state="done" if complete else "incomplete", issues=result["issues"],
@@ -278,7 +286,7 @@ class AppHandler(LocalRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError()
             route = urlsplit(self.path).path
-            fields = {"/api/download": {"url"}, "/api/play": {"id"}, "/api/export": {"id"},
+            fields = {"/api/download": {"url", "approved_origin", "approved_reason"}, "/api/play": {"id"}, "/api/export": {"id"},
                       "/api/folder": {"id"}, "/api/quit": set()}
             if route not in fields or set(data) - fields[route]:
                 raise ValueError()
@@ -287,7 +295,14 @@ class AppHandler(LocalRequestHandler):
                 url = data.get("url")
                 if not isinstance(url, str) or len(url) > 4096:
                     raise ValueError()
-                self.reply(202, state.start("download", url.strip()))
+                approved_origin = data.get('approved_origin')
+                approved_reason = data.get('approved_reason')
+                if approved_origin is not None and (not isinstance(approved_origin, str) or len(approved_origin) > 512):
+                    raise ValueError()
+                if ((approved_origin is None) != (approved_reason is None)
+                        or (approved_reason is not None and approved_reason not in ('networkHttp', 'networkPrivate', 'networkBoth'))):
+                    raise ValueError()
+                self.reply(202, state.start("download", url.strip(), approved_origin, approved_reason))
             elif route == "/api/export":
                 self.reply(202, state.start("export", data.get("id")))
             elif route == "/api/play":

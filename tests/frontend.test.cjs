@@ -21,6 +21,7 @@ async function interfaceContext(options = {}) {
   let closeCalls = 0;
   let resolveQuit;
   const tabs = [];
+  const confirmations = [];
   function element(id) {
     if (!elements.has(id)) elements.set(id, {textContent: '', hidden: false, disabled: false,
       value: '', handlers: {}, children: [], addEventListener(name, handler) {this.handlers[name] = handler;},
@@ -32,6 +33,7 @@ async function interfaceContext(options = {}) {
   const windowEvents = {};
   const documentEvents = {};
   const window = {close() {closeCalls++; if (options.blockClose) throw new Error('Browser blocked close');},
+    confirm(message) {confirmations.push(message); return options.approveNetwork !== false;},
     location: {hash: options.hash === undefined ? '#access=' + 'S'.repeat(43) : options.hash, pathname: '/', search: ''},
     sessionStorage: {getItem(key) {return storage.get(key) || null;}, setItem(key, value) {storage.set(key, value);},
       removeItem(key) {storage.delete(key);}},
@@ -50,6 +52,10 @@ async function interfaceContext(options = {}) {
     fetch: async (route, init) => {
       requests.push(route);
       requestOptions.push(init);
+      if (route === '/api/download' && options.networkConsent && !JSON.parse(init.body).approved_origin) {
+        return {ok: false, json: async () => ({error_key: 'networkConsentRequired', error_params: {
+          origin: 'http://bbb.internal:8080', reason: 'networkBoth'}})};
+      }
       if (route === '/api/status') {
         if (statusBarrier) {const pending = statusBarrier; statusBarrier = null; await pending;}
         if (options.failStatus) throw Error('Connection lost');
@@ -68,7 +74,7 @@ async function interfaceContext(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(resources, 'i18n.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(resources, 'app.js'), 'utf8'), context);
   await new Promise(setImmediate);
-  return {element, controls, timers, tabs, requests, requestOptions, storage, window,
+  return {element, controls, timers, tabs, requests, requestOptions, storage, window, confirmations,
     closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
     deferNextStatus() {statusBarrier = new Promise(resolve => {releaseStatus = resolve;});},
     async releaseStatus() {releaseStatus(); await new Promise(setImmediate);},
@@ -100,6 +106,30 @@ async function interfaceContext(options = {}) {
       await new Promise(setImmediate);
     }};
 }
+
+test('internal or HTTP origins need localized approval for this download only', async () => {
+  for (const languages of [['en'], ['es'], ['pt']]) {
+    const app = await interfaceContext({networkConsent: true, languages});
+    app.element('recording-url').value = 'http://bbb.internal:8080/presentation/example';
+    await app.submit();
+    assert.equal(app.confirmations.length, 1);
+    assert.match(app.confirmations[0], /http:\/\/bbb.internal:8080/);
+    const posts = app.requestOptions.filter(init => init.method === 'POST').map(init => JSON.parse(init.body));
+    assert.equal(posts.length, 2);
+    assert.equal(posts[1].approved_origin, 'http://bbb.internal:8080');
+    assert.equal(posts[1].approved_reason, 'networkBoth');
+    await app.submit();
+    assert.equal(app.confirmations.length, 2);
+  }
+});
+
+test('declining origin approval never starts a second request', async () => {
+  const app = await interfaceContext({networkConsent: true, approveNetwork: false});
+  await app.submit();
+  assert.equal(app.confirmations.length, 1);
+  assert.equal(app.requests.filter(route => route === '/api/download').length, 1);
+  assert.match(app.element('notice').textContent, /cancel/i);
+});
 
 test('launch capability is removed from history and authenticates every API read and write', async () => {
   const app = await interfaceContext();

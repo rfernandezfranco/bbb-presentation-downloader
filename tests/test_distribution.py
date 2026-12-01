@@ -62,7 +62,7 @@ class DistributionTests(unittest.TestCase):
                     self.fail("Packaged download did not finish")
 
                 with recording_server() as (source, _):
-                    post("/api/download", {"url": source + "/presentation/" + MEETING})
+                    post("/api/download", {"url": source + "/presentation/" + MEETING, 'approved_origin': source, 'approved_reason': 'networkBoth'})
                     status = wait_job()
                 self.assertEqual(status["state"], "done", status)
                 folder = root / "saved" / ("Recording-" + status["id"])

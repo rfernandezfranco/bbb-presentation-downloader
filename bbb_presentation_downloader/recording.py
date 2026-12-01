@@ -51,6 +51,8 @@ class RecordingSource:
     @classmethod
     def parse(cls, url):
         try:
+            if not isinstance(url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in url):
+                raise ValueError()
             parsed = urlsplit(url)
             valid = (parsed.scheme in ("http", "https") and parsed.hostname
                      and not parsed.username and not parsed.password)

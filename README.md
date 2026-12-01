@@ -96,6 +96,20 @@ verified files and resumes partial transfers when the server supports them.
 An incomplete recording is clearly marked and cannot be played or exported
 until the missing resources are saved.
 
+## Recording server connections
+
+Public HTTPS recording servers work without an extra prompt. For an HTTP link
+or a server on a private network or this computer, the interface shows the exact
+server and asks for approval for that download only. Continue only if you
+recognize the server. Retrying or resuming requires approval again.
+
+Resources and redirects must stay on the original scheme, host, and port.
+Metadata services, link-local addresses, and reserved or special-purpose ranges
+are blocked even with approval. Environment and system proxy settings are not
+used; networks that require a proxy are not supported by this download mode.
+If a link redirects to another server, obtain its original HTTPS recording link
+instead of approving an unrelated destination.
+
 ## Open a shared recording
 
 > **Security warning:** the current recording ZIP format contains Python code and
@@ -160,6 +174,15 @@ python3 -m bbb_presentation_downloader download 'https://bbb.example.org/playbac
 The destination and player are selected automatically. Existing options remain
 available for advanced use: `--output`, `--player-dir`, and `--resume`.
 The `verify`, `info`, `play`, and `pack` commands remain available too.
+
+The CLI requires an explicit origin for HTTP or internal servers, for example:
+
+```bash
+python3 -m bbb_presentation_downloader download 'http://bbb.internal:8080/presentation/example' --approve-origin 'http://bbb.internal:8080'
+```
+
+This authorizes only that origin for that invocation. It cannot override blocked
+address ranges, cross-origin redirects, or TLS certificate verification.
 
 For development, player rebuilding, and distribution packaging, see
 [contributing](docs/contributing.md). No development steps are required for

@@ -55,7 +55,7 @@ def make(output, player):
             files["tldraw.json"] = json.dumps({"bbb_version": version, "1": {"timestamp": 0, "shapes": [{"id": "annotation1", "timestamp": 1, "undo": 3, "shape_data": shape}]}, "2": {"timestamp": 8, "shapes": []}}).encode()
             files["layout.xml"] = b'<recording><event timestamp="0" show_screenshare="false"/><event timestamp="4" show_screenshare="true"/><event timestamp="7" show_screenshare="false"/></recording>'
         with recording_server(files) as (origin, _):
-            manifest = download(origin + "/presentation/" + MEETING, output / variant, player)
+            manifest = download(origin + "/presentation/" + MEETING, output / variant, player, approved_origin=origin)
         if manifest["status"] != "complete":
             raise RuntimeError(str(manifest["issues"]))
         print(variant + ": synthetic archive complete", flush=True)

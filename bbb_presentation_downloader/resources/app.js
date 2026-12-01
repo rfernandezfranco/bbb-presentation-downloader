@@ -189,7 +189,19 @@ byId('download-form').addEventListener('submit', async event => {
   event.preventDefault();
   notice('');
   try {
-    await request('/api/download', {url: byId('recording-url').value.trim()});
+    const url = byId('recording-url').value.trim();
+    try {
+      await request('/api/download', {url});
+    } catch (error) {
+      if (error.translationKey !== 'networkConsentRequired') throw error;
+      const {origin, reason} = error.translationParams;
+      if (typeof origin !== 'string' || !['networkPrivate', 'networkHttp', 'networkBoth'].includes(reason)) throw error;
+      if (!window.confirm(t('confirmNetworkOrigin', {origin, reason: t(reason)}))) {
+        notice('networkCancelled');
+        return;
+      }
+      await request('/api/download', {url, approved_origin: origin, approved_reason: reason});
+    }
     lastStatus = '';
     await refreshStatus(true);
   } catch (error) { showError(error); }

@@ -38,7 +38,7 @@ its data has been validated.
 | --- | --- | --- | --- |
 | SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI API protected | None |
-| SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Not started | None |
+| SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Not started | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation | None |
@@ -81,6 +81,33 @@ recording parser complexity limits, signatures, SBOMs, and provenance remain ope
 The baseline assessment continues to describe its reviewed revision; use this
 record and [validation evidence](validation.md#localized-security-hardening) for
 the subsequent implementation state.
+
+### Delivery 2a: download network policy, 2026-12-01
+
+Implemented for GUI, CLI, direct downloads, resource retries, and resumption:
+
+- Canonical HTTP(S) origins with no embedded credentials or ambiguous host syntax.
+- Validation of every initial DNS answer and immutable numeric address pinning
+  for the job. Reconnection and redirects do not re-resolve a hostname.
+- Connected-peer checks, original-hostname TLS/SNI, and unchanged certificate
+  verification, including for approved internal servers.
+- Same-origin redirects only, with no environment or platform proxies.
+- Per-download GUI approval for HTTP/private origins in English, Spanish, and
+  Portuguese; the approval reason cannot silently expand after a DNS change.
+- Explicit CLI `--approve-origin` authorization, never a global disable switch.
+- Non-overridable link-local, metadata, multicast, unspecified, reserved, mapped,
+  and conservative special-purpose/transition destination rules.
+
+Linux unit, HTTP/HTTPS/IPv6 loopback, TLS, GUI, and distribution validation is
+recorded in [network policy validation](validation.md#download-network-policy).
+The network-policy implementation and independent review are complete for that
+scope. Windows/macOS networking and the full real-recording compatibility matrix
+remain unverified. OS resolver timeout behavior and arbitrary routing changes
+are outside the pinning guarantee; aggregate deadlines remain in SH-04.
+
+The next delivery is SH-04 aggregate download budgets, free-space protection,
+and cancellation. Playback capabilities and the other parent work items retain
+their current open or partial status.
 
 ## Target architecture decisions
 
@@ -301,7 +328,9 @@ Implementation:
 2. Canonicalize and classify IPv4, IPv6, IPv4-mapped IPv6, link-local, private,
    loopback, multicast, unspecified, NAT64, and metadata destinations.
 3. Reject cross-origin redirects by default and validate every allowed redirect.
-4. Bind validation to the actual connection address and TLS server name.
+4. Bind validation to the actual connection address and TLS server name. The
+   implemented approach freezes validated DNS answers per job and connects
+   directly to those numeric endpoints instead of resolving again at each hop.
 5. Disable environment proxies by default. Any future explicit proxy mode must
    authorize the proxy separately and prove that it cannot silently bypass
    destination policy.

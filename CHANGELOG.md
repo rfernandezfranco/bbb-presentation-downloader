@@ -6,6 +6,10 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Security
 
+- Apply a per-download network policy with validated, pinned IP addresses,
+  original-hostname TLS verification, same-origin redirects, and disabled proxies.
+  HTTP and internal servers require explicit approval for each download in the
+  GUI or CLI; metadata and blocked special-purpose addresses cannot be approved.
 - Require a private launch capability for all graphical API reads and writes;
   session discovery no longer exposes it. Browser launch uses a private temporary
   access file, removes the bootstrap fragment, and preserves tab-local refresh.

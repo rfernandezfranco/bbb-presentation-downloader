@@ -13,13 +13,14 @@ import zipfile
 from .errors import ArchiveError
 from .locking import file_lock
 from .manifest import MAX_MANIFEST_BYTES, unique_object, validate_manifest
+from .network import NetworkPolicy
 from .storage import mkdir_private, open_private, write_private
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document
 from .transfer import Transfer, confined, file_hash, write_json
 
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
-                   'errors.py', 'http_service.py', 'locking.py', 'manifest.py',
+                   'errors.py', 'http_service.py', 'locking.py', 'manifest.py', 'network.py',
                    'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py',
                    'storage.py', 'transfer.py')
 
@@ -51,8 +52,10 @@ def _player_files(player_dir):
     return info, files
 
 
-def download(url, output=None, player_dir=None, resume=False, progress=None):
+def download(url, output=None, player_dir=None, resume=False, progress=None, approved_origin=None, network_policy=None):
     source = RecordingSource.parse(url)
+    network_policy = network_policy or NetworkPolicy.prepare(source.base_url, approved_origin)
+    network_policy.check_url(source.base_url)
     if output is None:
         from .paths import recording_folder
         output = recording_folder(url)
@@ -106,10 +109,10 @@ def download(url, output=None, player_dir=None, resume=False, progress=None):
     mkdir_private(output)
     with file_lock(confined(output, ".download.lock")):
         write_json(state_path, state)
-        return _download(source, output, player, player_files, state, progress)
+        return _download(source, output, player, player_files, state, progress, network_policy)
 
 
-def _download(source, output, player, player_files, state, progress):
+def _download(source, output, player, player_files, state, progress, network_policy):
     def own(names):
         updated = sorted(set(state["owned_files"]) | set(names))
         if updated != state["owned_files"]:
@@ -120,7 +123,7 @@ def _download(source, output, player, player_files, state, progress):
     work = confined(output, ".transfer")
     mkdir_private(recording)
     mkdir_private(work)
-    transfer = Transfer(source, recording, work)
+    transfer = Transfer(source, recording, work, network_policy=network_policy)
     found, absent, issues = {}, set(), set()
     scheduled = set()
 

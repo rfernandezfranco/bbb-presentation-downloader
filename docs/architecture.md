@@ -22,7 +22,8 @@ watch, or export recordings. The CLI remains available for advanced use.
 1. `recording.py` parses the URL, preserves installation prefixes, and determines
    the publication endpoint. The server version may be unknown.
 2. `transfer.py` downloads to partial files, validates ranges/ETags, and finalizes
-   files by renaming them. It verifies TLS and rejects HTTPS-to-HTTP redirects.
+   files by renaming them. `network.py` supplies the per-download network policy:
+   pinned validated addresses, verified TLS, no proxies, and same-origin redirects.
 3. `recording.py` parses documents with size limits and discovers required
    references. External references are reported without their URLs.
 4. `archive.py` checks dependencies, detects missing media, includes a standalone
@@ -102,6 +103,42 @@ but does not yet have a playback capability.
 - The format and browser matrix must be tested with forward/backward seeks,
   speed changes, and transitions between presentation and screen sharing,
   including annotations from different generations.
+
+## Download network policy
+
+Before creating download files, the application resolves the initial origin,
+validates every returned IPv4/IPv6 address (at most 16 answers), and freezes the
+approved numeric endpoints for that job. Every connection uses those endpoints
+directly and checks the connected peer, without resolving the hostname again.
+Retries, redirects, and resumed resource transfers reuse the same immutable
+policy. A new download or resumed job prepares a new policy and approval.
+
+Public HTTPS is the default. RFC1918, IPv6 ULA, loopback, and cleartext HTTP need
+per-download authorization of the canonical scheme/host/port. GUI approval also
+includes the reason shown to the user; an HTTP-only approval cannot silently
+expand to internal-network access if DNS changes before confirmation. The CLI
+uses `--approve-origin` as explicit authorization for the exact initial origin.
+No approval is stored in an archive, receipt, or permanent preference.
+
+Link-local, metadata, multicast, unspecified, reserved, documentation, shared,
+and selected special-purpose/transition ranges are excluded even with approval.
+IPv4-mapped IPv6 is classified by its embedded address. `network.py` includes
+conservative explicit exclusions alongside the runtime IP classification; some
+special-purpose ranges with global reachability are intentionally excluded.
+The exclusion list is based on the IANA
+[IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/) and
+[IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/) registries and
+must be reviewed with runtime/network-policy changes.
+
+All resource requests and redirect hops must match the canonical initial origin.
+Proxy handlers are explicitly disabled. HTTPS connects to the pinned numeric IP
+while validating certificates and sending SNI for the original hostname. The
+policy does not disable certificate verification for internal servers.
+
+DNS lookup still uses the operating system resolver and its timeout behavior.
+Per-job wall-clock and aggregate resource budgets remain a separate work item;
+this network policy does not claim to bound total download work or protect
+against arbitrary routing changes outside the process.
 
 ## Interface status updates
 

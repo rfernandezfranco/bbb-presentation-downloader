@@ -3,6 +3,13 @@
 (() => {
   const messages = {
     en: {
+      networkConsentRequired: 'This recording needs your approval to connect.',
+      networkPolicyRejected: 'This server or redirect is blocked by the connection policy. Use the original HTTPS recording link; approval cannot override blocked destinations.',
+      networkPrivate: 'This server is on a private network or on this computer.',
+      networkHttp: 'This server uses HTTP without encryption.',
+      networkBoth: 'This server is on a private network or on this computer and uses HTTP without encryption.',
+      confirmNetworkOrigin: '{reason}\n\nServer: {origin}\n\nAllow this connection for this download only? Continue only if you recognize this server.',
+      networkCancelled: 'Download cancelled. No recording resources were requested.',
       startedAt: 'Started: {value}', duration: 'Duration: {value}', dateUnavailable: 'Date unavailable', durationUnavailable: 'Duration unavailable',
       skipToContent: 'Skip to content', libraryLabel: 'Library',
       home: 'BBB Presentation Downloader home', exitApp: 'Exit app',
@@ -32,6 +39,13 @@
       folderAccess: 'The folder or recording is not available. Check folder permissions and try again.',
     },
     es: {
+      networkConsentRequired: 'Esta grabación necesita tu aprobación para conectarse.',
+      networkPolicyRejected: 'Este servidor o redirección está bloqueado por la política de conexión. Usá el enlace HTTPS original; la aprobación no permite destinos bloqueados.',
+      networkPrivate: 'Este servidor está en una red privada o en esta computadora.',
+      networkHttp: 'Este servidor usa HTTP sin cifrado.',
+      networkBoth: 'Este servidor está en una red privada o en esta computadora y usa HTTP sin cifrado.',
+      confirmNetworkOrigin: '{reason}\n\nServidor: {origin}\n\n¿Permitir esta conexión sólo para esta descarga? Continuá únicamente si reconocés el servidor.',
+      networkCancelled: 'Descarga cancelada. No se solicitaron recursos de la grabación.',
       startedAt: 'Inicio: {value}', duration: 'Duración: {value}', dateUnavailable: 'Fecha no disponible', durationUnavailable: 'Duración no disponible',
       skipToContent: 'Ir al contenido', libraryLabel: 'Biblioteca',
       home: 'Inicio de BBB Presentation Downloader', exitApp: 'Salir de la aplicación',
@@ -61,6 +75,13 @@
       folderAccess: 'La carpeta o grabación no está disponible. Revisá los permisos de la carpeta e intentá de nuevo.',
     },
     pt: {
+      networkConsentRequired: 'Esta gravação precisa da sua aprovação para conectar.',
+      networkPolicyRejected: 'Este servidor ou redirecionamento está bloqueado pela política de conexão. Use o link HTTPS original; a aprovação não permite destinos bloqueados.',
+      networkPrivate: 'Este servidor está em uma rede privada ou neste computador.',
+      networkHttp: 'Este servidor usa HTTP sem criptografia.',
+      networkBoth: 'Este servidor está em uma rede privada ou neste computador e usa HTTP sem criptografia.',
+      confirmNetworkOrigin: '{reason}\n\nServidor: {origin}\n\nPermitir esta conexão somente para este download? Continue apenas se você reconhecer o servidor.',
+      networkCancelled: 'Download cancelado. Nenhum recurso da gravação foi solicitado.',
       startedAt: 'Início: {value}', duration: 'Duração: {value}', dateUnavailable: 'Data indisponível', durationUnavailable: 'Duração indisponível',
       skipToContent: 'Ir para o conteúdo', libraryLabel: 'Biblioteca',
       home: 'Início do BBB Presentation Downloader', exitApp: 'Sair do aplicativo',

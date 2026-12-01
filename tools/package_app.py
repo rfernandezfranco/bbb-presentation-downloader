@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # a broad glob must never pick up a maintainer's untracked/private file.
 APPLICATION_FILES = (
     '__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py', 'errors.py', 'http_service.py',
-    'locking.py', 'manifest.py', 'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py', 'storage.py', 'transfer.py',
+    'locking.py', 'manifest.py', 'network.py', 'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py', 'storage.py', 'transfer.py',
     'resources/__init__.py', 'resources/Play.bat', 'resources/Play.command', 'resources/Play.sh',
     'resources/app.html', 'resources/app.js', 'resources/i18n.js', 'resources/style.css',
     'resources/player-bundle.json', 'resources/player.zip',

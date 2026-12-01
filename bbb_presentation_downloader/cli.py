@@ -20,6 +20,7 @@ def main(argv=None):
     fetch.add_argument("--output", help="Carpeta de destino; por defecto se guarda en Descargas/BBB Recordings.")
     fetch.add_argument("--player-dir", help="Reproductor personalizado (opción avanzada); se incluye uno por defecto.")
     fetch.add_argument("--resume", action="store_true")
+    fetch.add_argument('--approve-origin', help='Authorize this exact HTTP or internal origin for this download only, e.g. http://bbb.internal:8080')
     for command in ("verify", "info", "play", "pack"):
         sub = commands.add_parser(command)
         sub.add_argument("directory")
@@ -32,7 +33,7 @@ def main(argv=None):
     try:
         if args.command == "download":
             result = download(args.url, output=args.output, player_dir=args.player_dir, resume=args.resume,
-                              progress=lambda name: print("Descargando " + name, file=sys.stderr))
+                              progress=lambda name: print("Descargando " + name, file=sys.stderr), approved_origin=args.approve_origin)
             print(json.dumps({key: result[key] for key in ("status", "server_version", "compatibility", "issues")}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 2
         if args.command == "verify":

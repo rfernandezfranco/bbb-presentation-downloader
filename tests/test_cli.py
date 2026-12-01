@@ -31,6 +31,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.kwargs["player_dir"], "custom-player")
         self.assertTrue(fetch.call_args.kwargs["resume"])
 
+    def test_network_approval_is_an_explicit_origin_not_a_global_disable_switch(self):
+        result = {'status': 'complete', 'server_version': None, 'compatibility': 'unverified', 'issues': []}
+        with patch('bbb_presentation_downloader.cli.download', return_value=result) as fetch, redirect_stdout(io.StringIO()):
+            self.assertEqual(main(['download', 'http://bbb.internal:8080/presentation/' + MEETING,
+                                   '--approve-origin', 'http://bbb.internal:8080']), 0)
+        self.assertEqual(fetch.call_args.kwargs['approved_origin'], 'http://bbb.internal:8080')
+
 
 if __name__ == "__main__":
     unittest.main()

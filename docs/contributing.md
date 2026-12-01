@@ -97,6 +97,20 @@ recordings, browser profiles, or reports containing private recording content.
 
 ## Storage and isolation
 
+Download networking is implemented in `network.py`. All production download
+entry points prepare one immutable policy, and resource connections use pinned
+numeric addresses. Do not call `urlopen`, install a default opener, use global
+proxy settings, or re-resolve hosts in a resource worker. Internal synthetic
+fixtures explicitly pass their exact `approved_origin`; GUI API fixtures also
+pass the displayed `approved_reason`. This keeps tests from implicitly disabling
+the production network policy.
+
+Network unit/integration tests use synthetic DNS, local HTTP/IPv6 servers, and
+a local HTTPS certificate. The TLS integration test uses the installed
+`openssl` executable to generate an ephemeral test key and certificate; if it is
+not available that test is reported as skipped. OpenSSL is a validation tool,
+not an application dependency. Never use production credentials in fixtures.
+
 The browser application binds only to loopback. All API reads and writes require
 the launch capability; `/api/session` returns the library path only to an
 authenticated caller and never returns a capability. Writes also require the

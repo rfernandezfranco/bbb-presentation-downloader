@@ -51,6 +51,36 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(HTTPError):
             urlopen(self.url + '/api/session?token=' + self.server.state.token)
 
+    def test_network_approval_is_explicit_exact_and_not_remembered(self):
+        with recording_server() as (origin, seen):
+            data = {'url': origin + '/presentation/' + MEETING}
+            for approval in (None, 'https://different.example.org'):
+                request = data if approval is None else {**data, 'approved_origin': approval, 'approved_reason': 'networkBoth'}
+                with self.assertRaises(HTTPError) as caught:
+                    self.post('/api/download', request)
+                error = json.load(caught.exception)
+                self.assertEqual(caught.exception.code, 409)
+                if approval is None:
+                    self.assertEqual(error['error_key'], 'networkConsentRequired')
+                    self.assertEqual(error['error_params'], {'origin': origin, 'reason': 'networkBoth'})
+            self.assertEqual(seen, [])
+            self.assertEqual(self.server.state.status()['state'], 'idle')
+            with patch('bbb_presentation_downloader.player.ensure_player', return_value=self.player):
+                self.post('/api/download', {**data, 'approved_origin': origin, 'approved_reason': 'networkBoth'})
+                self.assertEqual(self.wait_job()['state'], 'done')
+            seen.clear()
+            with self.assertRaises(HTTPError):
+                self.post('/api/download', data)
+            self.assertEqual(seen, [])
+
+    def test_busy_job_does_not_start_additional_dns_work(self):
+        self.server.state.job['state'] = 'running'
+        with patch('bbb_presentation_downloader.app.NetworkPolicy.prepare', side_effect=AssertionError('DNS must not start')) as prepare:
+            with self.assertRaises(HTTPError) as caught:
+                self.post('/api/download', {'url': 'https://bbb.example.org/presentation/' + MEETING})
+            self.assertEqual(json.load(caught.exception)['error_key'], 'waitForOperation')
+            prepare.assert_not_called()
+
     def test_authenticated_cross_site_reads_and_malformed_framing_are_rejected(self):
         for route in ('/api/session', '/api/status', '/api/library'):
             with self.assertRaises(HTTPError) as caught:
@@ -80,7 +110,7 @@ class AppTests(unittest.TestCase):
 
     def download_fixture(self, files=None):
         with recording_server(files) as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
-            self.post("/api/download", {"url": origin + "/presentation/" + MEETING})
+            self.post("/api/download", {"url": origin + "/presentation/" + MEETING, 'approved_origin': origin, 'approved_reason': 'networkBoth'})
             status = self.wait_job()
         self.assertEqual(status["state"], "done", status)
         return status["id"]
@@ -218,7 +248,7 @@ class AppTests(unittest.TestCase):
         files = dict(FILES)
         del files["presentation/demo/slide-1.png"]
         with recording_server(files) as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
-            self.post("/api/download", {"url": origin + "/presentation/" + MEETING})
+            self.post("/api/download", {"url": origin + "/presentation/" + MEETING, 'approved_origin': origin, 'approved_reason': 'networkBoth'})
             status = self.wait_job()
         self.assertEqual(status["state"], "incomplete")
         self.assertEqual(status["message_key"], "downloadIncomplete")

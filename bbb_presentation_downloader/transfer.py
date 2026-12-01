@@ -8,9 +8,10 @@ import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 from .errors import ArchiveError
+from .network import NetworkPolicy
 from .recording import MAX_DOCUMENT_BYTES, safe_relative
 from .storage import mkdir_private, open_private, write_private
 
@@ -47,23 +48,16 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-class _Redirects(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urlsplit(newurl)
-        if (target.scheme not in ("http", "https") or target.username or target.password
-                or (urlsplit(req.full_url).scheme == "https" and target.scheme != "https")):
-            raise ArchiveError("Redirección insegura del servidor.")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 class Transfer:
-    def __init__(self, source, destination, work, retries=3, timeout=30):
+    def __init__(self, source, destination, work, retries=3, timeout=30, network_policy=None, approved_origin=None):
         self.source = source
         self.destination = Path(destination)
         self.work = Path(work)
         self.retries = retries
         self.timeout = timeout
-        self.opener = build_opener(_Redirects())
+        self.policy = network_policy or NetworkPolicy.prepare(source.base_url, approved_origin)
+        self.policy.check_url(source.base_url)
+        self.opener = self.policy.opener()
 
     def get(self, name):
         target = confined(self.destination, name)
@@ -92,7 +86,9 @@ class Transfer:
             if can_resume:
                 headers.update({"Range": "bytes=%d-" % offset, "If-Range": etag})
             try:
-                request = Request(self.source.base_url + quote(name, safe="/"), headers=headers)
+                url = self.source.base_url + quote(name, safe="/")
+                parsed = urlsplit(url)
+                request = Request(self.policy.origin + parsed.path + ('?' + parsed.query if parsed.query else ''), headers=headers)
                 with self.opener.open(request, timeout=self.timeout) as response:
                     if response.headers.get("Content-Encoding", "identity") != "identity":
                         raise ArchiveError("Codificación HTTP no soportada.")

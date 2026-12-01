@@ -24,7 +24,7 @@ class ArchiveTests(unittest.TestCase):
 
     def fetch(self, origin, **kwargs):
         return download(origin + "/playback/presentation/2.3/" + MEETING,
-                        self.output, player_dir=self.player, **kwargs)
+                        self.output, player_dir=self.player, approved_origin=origin, **kwargs)
 
     def test_downloads_dependencies_preserves_bytes_and_verifies(self):
         with recording_server() as (origin, requests):
@@ -50,9 +50,9 @@ class ArchiveTests(unittest.TestCase):
     def test_default_download_manages_the_player_destination_and_resumption(self):
         with recording_server() as (origin, requests), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player), patch("bbb_presentation_downloader.paths.default_library", return_value=self.root / "automatic"):
             url = origin + "/presentation/" + MEETING
-            self.assertEqual(download(url)["status"], "complete")
+            self.assertEqual(download(url, approved_origin=origin)["status"], "complete")
             requests.clear()
-            self.assertEqual(download(url)["status"], "complete")
+            self.assertEqual(download(url, approved_origin=origin)["status"], "complete")
         self.assertFalse(any(path.endswith("webcams.webm") for path, _ in requests))
         self.assertEqual(len(list((self.root / "automatic").glob("Recording-*"))), 1)
 
@@ -104,7 +104,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(marker.read_text(), "keep")
         (self.player / "metadata.xml").write_text("not recording data")
         with recording_server() as (origin, _), self.assertRaises(ArchiveError):
-            download(origin + "/presentation/" + MEETING, self.root / "other", player_dir=self.player)
+            download(origin + "/presentation/" + MEETING, self.root / "other", player_dir=self.player, approved_origin=origin)
 
     def test_manifest_path_traversal_is_rejected(self):
         self.output.mkdir()
