@@ -6,6 +6,11 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Security
 
+- Add localized in-app privacy and sharing guidance covering sensitive recording
+  content, shared or synchronized folders, ZIP name metadata, local integrity
+  versus signatures and authenticity, the executable legacy ZIP format, and
+  manual cleanup. Associate ZIP actions with the visible metadata warning.
+  Detection of shared storage and automatic retention remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

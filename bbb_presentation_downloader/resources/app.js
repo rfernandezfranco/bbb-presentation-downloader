@@ -121,6 +121,7 @@ async function refreshLibrary() {
       lastStatus = '';
       await refreshStatus(true);
     });
+    zipButton.setAttribute('aria-describedby', 'privacy-export-hint');
     zipButton.disabled = !item.complete || busy;
     buttons.append(playButton, zipButton);
     card.append(icon, info, buttons);

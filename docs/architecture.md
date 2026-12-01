@@ -191,6 +191,24 @@ translation keys and parameters. Localization is handled per browser tab;
 recording content and diagnostic details remain original. Translated strings
 and parameters are inserted using text and attribute APIs, without HTML injection.
 
+## Privacy and trust guidance
+
+The interface includes localized guidance on local storage, sharing, and
+authenticity. It states that recordings may contain sensitive content; the
+library may be shared, synchronized, or backed up; ZIP names disclose room,
+date, time, and UTC offset; and the current ZIP format contains executable code.
+It distinguishes local integrity checks from application signatures, recording
+authenticity, and sender trust. It also states that the application does not
+delete completed recordings or exports automatically or enforce retention,
+although it may remove unfinished partial downloads or a failed new export.
+
+This guidance is advisory. It does not detect shared or synchronized folders,
+enforce filesystem ACLs, sign recordings or releases, provide a data-only
+archive, or add deletion endpoints. Shared or synchronized storage detection
+and safe retention or deletion controls remain part of SH-11 after the
+filesystem work in SH-07; data-only sharing copy depends on SH-01, and
+application signatures depend on SH-09.
+
 ## Acceptance criteria for full compatibility
 
 - Evidence from authorized samples with a known version for every required branch.

@@ -35,6 +35,21 @@
     <section class="library-panel" aria-labelledby="library-heading">
       <div class="library-top"><div class="section-title"><h2 id="library-heading" data-i18n="libraryLabel">Library</h2><span id="recording-count" class="count">0</span></div><button id="open-folder" class="folder-button" type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7V4h7l3 3h8v13H3z"/></svg><span data-i18n="openFolder">Open recordings folder</span></button></div>
       <p class="storage-note"><span data-i18n="savedAutomatically">Saved automatically in</span> <span id="storage-folder">your Downloads folder</span></p>
+      <p id="privacy-export-hint" class="hint privacy-note" data-i18n="privacyExportHint">ZIP names include room, date, and time. Current ZIPs contain executable files; share them only with people you trust.</p>
+      <details id="privacy-panel" class="privacy-panel">
+        <summary data-i18n="privacyHeading">Privacy and sharing</summary>
+        <p data-i18n="privacyIntro">This app keeps recordings on your computer. Review these limits before sharing sensitive material.</p>
+        <ul>
+          <li data-i18n="privacySensitive">Recordings can contain names, chat, links, voices, video, and institutional data. Review a copy before sharing it.</li>
+          <li data-i18n="privacyFolder">Your library may be in a shared, synchronized, or backed-up folder. This app cannot verify who can access it or whether cloud software copies it.</li>
+          <li data-i18n="privacyZipName">ZIP file names include the room name, conference date, time, and UTC offset. Rename the file before sharing if that metadata matters.</li>
+          <li data-i18n="privacyIntegrity">Integrity checks detect missing or changed files against the local manifest. They do not prove who created the recording or that it is authentic.</li>
+          <li data-i18n="privacySignature">This version does not provide a verifiable application signature or a sender signature.</li>
+          <li data-i18n="privacyAuthenticity">HTTPS protects the download connection. It does not prove that the recording came from the organizer or that later copies are authentic.</li>
+          <li data-i18n="privacySender">Current recording ZIPs contain executable code and launchers. Open a ZIP only when you trust both the sender and the delivery channel. A data-only format is still pending.</li>
+          <li data-i18n="privacyCleanup">This app does not delete completed recordings or exports automatically and does not enforce retention. It may remove unfinished partial downloads or a failed new ZIP. Use your file manager to remove copies, and check backups or synchronization services separately.</li>
+        </ul>
+      </details>
       <div id="empty-state" class="empty-state"><svg class="empty-icon" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="8" width="34" height="27" rx="3"/><path d="M24 35v7m-8 0h16M20 16l10 6-10 6z"/></svg><h3 data-i18n="emptyTitle">Your library starts with a link.</h3><p><span data-i18n="emptyHint">Paste a link above to save your first recording.</span><br><span data-i18n="emptyCopies">Your copies will appear here, ready to watch or share.</span></p></div>
       <div id="recordings" class="recordings"></div>
     </section>

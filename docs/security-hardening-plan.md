@@ -46,7 +46,7 @@ its data has been validated.
 | SH-06 Playback content and lifecycle hardening | P1 | Not started | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: connection bounds and deadlines | SH-02, SH-06 |
-| SH-11 Privacy UX and operational guidance | P2 | Not started | SH-01, SH-07 |
+| SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
 | SH-12 Hosted-edition architecture | Deferred | Not started | All local P0 items; separate authorization |
 
 This table is the canonical durable status tracker. Update it only when an item
@@ -63,7 +63,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 
 | Order | Work item | Effort | Remaining scope |
 | --- | --- | --- | --- |
-| 1 | SH-11 Privacy UX and operational guidance | S | Copy, warnings, and documentation in English, Spanish, and Portuguese with translation-key tests; no architectural change. |
+| 1 | SH-11 Privacy UX and operational guidance (remaining) | M | Shared or synchronized storage detection and safe retention or deletion controls after SH-07; localized guidance and the visible ZIP warning shipped in Delivery 3. |
 | 2 | SH-10 Bounded local HTTP service (remainder) | S/M | Deadlines and connection bounds exist; add rate limits, queues, expensive-operation limits, and fingerprinting suppression. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
@@ -78,6 +78,8 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 Notes:
 
 - Items 1-2 are quick wins but remain P2; they do not unblock secure distribution.
+- Delivery 3 completed the localized guidance and ZIP warning subset of SH-11;
+  its remaining detection and retention scope depends on SH-07.
 - The critical path is SH-01 + SH-02/SH-06 + SH-07 + SH-09 -> SH-05.
 - SH-09 is the trust foundation consumed by SH-05; SH-01 default activation
   depends on both.
@@ -169,6 +171,27 @@ in SH-07. The overall P0 exit criteria remain unmet.
 
 Playback capabilities and the other parent work items retain their current
 open or partial status.
+
+### Delivery 3: privacy and sharing guidance, 2026-12-01
+
+Implemented as an advisory subset of SH-11:
+
+- A localized **Privacy and sharing** panel and a visible ZIP metadata warning in
+  the library interface, in English, Spanish, and Portuguese.
+- Guidance covers sensitive recording content; shared, synchronized, or backed-up
+  libraries; room/date/time metadata in ZIP names; the limits of local integrity
+  checks; the absence of verifiable application and sender signatures; the
+  executable legacy ZIP format; and the absence of automatic deletion of completed
+  data or retention.
+- The export action is associated with the visible warning for assistive
+  technology. No new API, telemetry, remote content, or destructive operation was
+  added.
+
+SH-11 remains Partial. Detection of shared or synchronized storage and safe
+retention or deletion controls remain pending; the former depends on the
+filesystem and permission work in SH-07, and data-only sharing copy depends on
+SH-01 and SH-09. [Privacy validation](validation.md#privacy-and-sharing-guidance)
+records the executed checks and platform limits.
 
 ## Target architecture decisions
 

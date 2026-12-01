@@ -407,6 +407,30 @@ test('a late library response cannot restore enabled actions after shutdown', as
   assert.equal(app.timers.size, 0);
 });
 
+test('privacy guidance is disclosed and ZIP actions reference the metadata warning', async () => {
+  const html = fs.readFileSync(path.join(resources, 'app.html'), 'utf8');
+  assert.match(html, /<details id="privacy-panel"/);
+  assert.match(html, /<summary data-i18n="privacyHeading"/);
+  assert.match(html, /id="privacy-export-hint"/);
+  assert.match(html, /data-i18n="privacyExportHint"/);
+  assert.ok(html.indexOf('id="privacy-export-hint"') < html.indexOf('<details id="privacy-panel"'));
+  const hintTag = html.match(/<p id="privacy-export-hint"[^>]*>/)[0];
+  assert.ok(!hintTag.includes('hidden'));
+  const app = await interfaceContext({recordings: [
+    {id: 'a'.repeat(32), title: 'Privacy room', title_is_default: false, complete: true,
+      started_at: '2026-01-01T12:00:00Z', duration_ms: 1000},
+    {id: 'b'.repeat(32), title: 'Second room', title_is_default: false, complete: true,
+      started_at: '2026-01-02T12:00:00Z', duration_ms: 2000},
+  ]});
+  const cards = app.element('recordings').children;
+  assert.equal(cards.length, 2);
+  for (const card of cards) {
+    const zipButton = card.children[2].children[1];
+    assert.equal(zipButton.textContent, 'Create ZIP');
+    assert.equal(zipButton['aria-describedby'], 'privacy-export-hint');
+  }
+});
+
 test('late bootstrap or language refresh failures preserve the shutdown message', async () => {
   for (const source of ['bootstrap', 'languagechange']) {
     const app = await interfaceContext({deferInitialStatus: source === 'bootstrap'});

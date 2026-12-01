@@ -1,5 +1,32 @@
 # Validation
 
+## Privacy and sharing guidance
+
+Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
+151.0.7922.108.
+
+- Full Python suite: **114 tests passed**, with no skips.
+- Direct frontend and i18n runs: **29 contracts passed**. New contracts require
+  privacy keys in all three languages with matching placeholders, require every
+  privacy key to be referenced by the interface, verify the native
+  `details`/`summary` structure, and verify that generated ZIP actions reference
+  the visible metadata warning.
+- Headless Chrome loaded the application through its private access file. The
+  privacy panel rendered as a native `details` element with eight guidance
+  items, and the visible ZIP hint was present in Spanish, the browser's selected
+  language. There were no JavaScript exceptions, CSP or log errors, external
+  requests, or horizontal overflow at 1440, 390, and 320 pixels with the panel
+  open. Screenshots were temporary and are not repository artifacts.
+- The change adds no API, backend, telemetry, remote-content, shared-storage
+  detection, or completed-data deletion behavior.
+
+English and Portuguese wording and placeholders are covered by translation
+contracts, including representative checks that translated privacy guidance
+differs from English; those languages did not receive a separate real-browser
+rendering run. Shared or synchronized folder detection, safe deletion, and
+retention controls remain unimplemented, and Windows/macOS behavior was not
+executed. SH-11 remains Partial.
+
 ## Operation budgets and cancellation
 
 Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Chrome.

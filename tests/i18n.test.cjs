@@ -34,6 +34,28 @@ test('all three languages cover the same messages and placeholders', () => {
   }
 });
 
+test('privacy guidance is localized and referenced by the interface', () => {
+  const keys = ['privacyHeading', 'privacyIntro', 'privacySensitive', 'privacyFolder',
+    'privacyZipName', 'privacyIntegrity', 'privacySignature', 'privacyAuthenticity',
+    'privacySender', 'privacyCleanup', 'privacyExportHint'];
+  const i18n = load(['en'], 'en');
+  for (const language of ['en', 'es', 'pt']) {
+    for (const key of keys) {
+      assert.equal(typeof i18n.messages[language][key], 'string', language + ': ' + key);
+      assert.ok(i18n.messages[language][key].trim(), language + ': ' + key);
+    }
+  }
+  const translated = ['privacyHeading', 'privacyIntro', 'privacySensitive', 'privacyFolder',
+    'privacyZipName', 'privacyCleanup', 'privacyExportHint'];
+  for (const language of ['es', 'pt']) {
+    for (const key of translated) {
+      assert.notEqual(i18n.messages[language][key], i18n.messages.en[key], language + ': ' + key);
+    }
+  }
+  const html = fs.readFileSync(path.join(__dirname, '..', 'bbb_presentation_downloader', 'resources', 'app.html'), 'utf8');
+  for (const key of keys) assert.ok(html.includes('data-i18n="' + key + '"'), key);
+});
+
 test('translates dynamic messages and keeps inserted filenames as plain strings', () => {
   assert.equal(load(['es-UY'], 'es-UY').t('downloadComplete'), 'Tu grabación está lista para reproducirse.');
   assert.equal(load(['pt-BR'], 'pt-BR').t('saveRecording'), 'Salvar gravação');

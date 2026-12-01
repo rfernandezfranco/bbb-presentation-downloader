@@ -93,6 +93,9 @@ details li { margin: 8px 0; overflow-wrap: anywhere; }
 .folder-button:hover:not(:disabled), .quiet:hover:not(:disabled) { background: var(--soft); }
 .storage-note { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 4px 0 18px; overflow-wrap: anywhere; }
 #storage-folder { color: var(--ink); }
+.privacy-note { margin: 0 0 8px; overflow-wrap: anywhere; }
+.privacy-panel { margin-top: 8px; }
+.privacy-panel p { margin: 0 0 8px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 248px; padding: 32px 24px; text-align: center; border: 1px dashed #b8a6c5; border-radius: 16px; }
 .empty-icon { width: 48px; height: 48px; color: var(--accent); margin-bottom: 20px; }
 .empty-state h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }

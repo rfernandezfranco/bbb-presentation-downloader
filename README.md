@@ -76,6 +76,12 @@ If the conference date is unavailable, the ZIP uses `date-unavailable` instead
 of the backup creation date. The separate archive CLI keeps the output name you
 explicitly supply.
 
+ZIP names disclose the room, conference date, time, and UTC offset. Rename the
+file before sharing if that metadata matters. The current ZIP format also
+contains executable code and launchers; only share it with people you trust and
+open only trusted copies. The in-app **Privacy and sharing** panel explains these
+limits.
+
 The start time identifies the conference session; it may precede the moment
 recording was activated. Duration is the published playback duration, excluding
 unrecorded gaps, rather than the total elapsed conference time.
@@ -151,14 +157,23 @@ Do not open the player's `index.html` directly: use the included launcher.
 - The application runs on your computer. The included player, fonts, scripts,
   and styles are prepared locally without contacting a build service.
 - Recordings preserve their original content, which may include names, chat,
-  and private links. Review a copy before sharing it.
+  links, voices, video, and institutional data. Review a copy before sharing it.
+- The library may be in a shared, synchronized, or backed-up folder. The
+  application cannot verify who can access it or whether cloud software copies
+  it. See the in-app **Privacy and sharing** panel.
+- The application does not delete completed recordings or exports automatically
+  and does not enforce retention. It may remove unfinished partial downloads or a
+  failed new ZIP. Use your file manager to remove copies, and check backups and
+  synchronization services separately.
 - New recording folders and files use owner-only creation permissions on POSIX.
   Existing permissions are preserved. Windows ACLs, shared drives, and cloud
   synchronization remain dependent on your storage configuration.
 
-Integrity checks detect missing or changed files; they do not prove source
-authenticity or full functional parity. The archive manifest records these
-states separately. See [architecture](docs/architecture.md) and
+Integrity checks detect missing or changed files; they do not prove who created
+the recording or that it is authentic. This version does not provide a verifiable
+application signature or sender signature, and HTTPS protects the download
+connection rather than later copies. The archive manifest records these states
+separately. See [architecture](docs/architecture.md) and
 [validation](docs/validation.md) for details and test coverage.
 
 The current security assessment identifies important trust, local-access,
