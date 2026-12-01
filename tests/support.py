@@ -25,6 +25,12 @@ def recording_server(files=None):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
+        def handle(self):
+            try:
+                super().handle()
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # Intentional client cancellation closes active responses.
+
         def do_GET(self):
             requests.append((self.path, dict(self.headers)))
             prefix = "/presentation/" + MEETING + "/"

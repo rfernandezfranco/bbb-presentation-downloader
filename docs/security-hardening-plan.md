@@ -39,7 +39,7 @@ its data has been validated.
 | SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI API protected | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
-| SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Not started | Measurements from authorized samples |
+| SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
@@ -103,11 +103,41 @@ recorded in [network policy validation](validation.md#download-network-policy).
 The network-policy implementation and independent review are complete for that
 scope. Windows/macOS networking and the full real-recording compatibility matrix
 remain unverified. OS resolver timeout behavior and arbitrary routing changes
-are outside the pinning guarantee; aggregate deadlines remain in SH-04.
+are outside the pinning guarantee; SH-04 supplies aggregate deadlines.
 
-The next delivery is SH-04 aggregate download budgets, free-space protection,
-and cancellation. Playback capabilities and the other parent work items retain
-their current open or partial status.
+### Delivery 2b: operation budgets and cancellation, 2026-12-01
+
+Implemented with [documented profiles and recovery behavior](resource-limits.md):
+
+- One shared budget for four workers, aggregate bytes and resource paths,
+  dependency hops, references per document, per-file sizes, and elapsed time.
+- Streaming checks for missing length headers, conservative resume/retry byte
+  accounting, and a 512 MiB free-space reserve during payload and metadata writes.
+- Authenticated job-specific cancellation, duplicate TCP handles that interrupt
+  HTTP/TLS calls, a 30-second DNS wait, and at most four stranded resolver workers.
+- Localized cancellation and explicit per-operation larger-profile approval,
+  preserving absolute hard caps and never persisting a global exception.
+- Generated assets staged and hash-journaled before publication; remote transfer
+  receipts and generated-file journals support safe cancellation/resumption.
+- Bounded streaming ZIP creation with stored members, real-name header reserve,
+  and removal of failed/cancelled new exports.
+
+Five existing authorized samples supplied size/count/depth measurements.
+Synthetic boundary, concurrency, low-space, deadline, cancellation, recovery,
+GUI and distribution checks cover the implemented behavior. Independent review
+found and verified fixes for generated-file and JSON-temporary cancellation
+windows, portable socket duplication, ZIP overhead accounting, and cached
+resource size enforcement.
+
+SH-04 remains marked core implemented rather than fully closed: additional large
+legitimate recordings, real low-space filesystems, and native Windows/macOS
+coverage are pending. Finer XML/JSON/event structural limits remain in SH-08.
+Abrupt process death during a root JSON snapshot may still leave a temporary
+file which safely prevents automatic resumption; full crash transactions remain
+in SH-07. The overall P0 exit criteria remain unmet.
+
+Playback capabilities and the other parent work items retain their current
+open or partial status.
 
 ## Target architecture decisions
 
@@ -481,6 +511,9 @@ Implementation:
   where supported, with a fail-closed platform abstraction elsewhere.
 - Hold locks across verify-to-serve and verify-to-pack transitions.
 - Hash bytes while adding them to an export and verify the completed archive.
+- Make metadata snapshots recoverable after abrupt process death or power loss
+  without adopting unknown files; test termination during JSON temporary writes,
+  journal appends, and publication/rename boundaries.
 - Use `fstat()` for served descriptors instead of a later path stat.
 - Detect filesystems that cannot provide required private permissions, locking,
   canonical identity, or no-follow behavior, including removable and network

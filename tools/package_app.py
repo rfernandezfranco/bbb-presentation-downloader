@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # a broad glob must never pick up a maintainer's untracked/private file.
 APPLICATION_FILES = (
     '__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py', 'errors.py', 'http_service.py',
-    'locking.py', 'manifest.py', 'network.py', 'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py', 'storage.py', 'transfer.py',
+    'limits.py', 'locking.py', 'manifest.py', 'network.py', 'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py', 'storage.py', 'transfer.py',
     'resources/__init__.py', 'resources/Play.bat', 'resources/Play.command', 'resources/Play.sh',
     'resources/app.html', 'resources/app.js', 'resources/i18n.js', 'resources/style.css',
     'resources/player-bundle.json', 'resources/player.zip',
@@ -82,6 +82,10 @@ def package(output):
         "2. Windows: open Start.bat. macOS: open Start.command. Linux: run Start.sh.\n"
         "3. Your browser opens. Paste a recording link and choose Save recording.\n"
         "4. Choose Watch to play, or Create ZIP to share a copy.\n\n"
+        "Use Cancel to stop an operation; paste the same link to resume a download.\n"
+        "Standard limits: 32 GiB, 10,000 recording resources, and 24 hours.\n"
+        "If offered, Retry with larger limits applies only to that operation.\n"
+        "At least 512 MiB of disk space must remain free.\n\n"
         "Recordings are saved automatically under Downloads/BBB Recordings.\n"
         "Keep the application running during downloads and playback.\n"
         "Use Exit app when you are finished.\n\n"

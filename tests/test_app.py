@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Thread, Event
 import time
 import unittest
 from unittest.mock import patch
@@ -10,6 +10,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from bbb_presentation_downloader.app import _export_stem, create_app_server
+from bbb_presentation_downloader.errors import LimitExceeded
+from bbb_presentation_downloader.limits import EXTENDED
 from bbb_presentation_downloader.recording import safe_relative
 from tests.support import FILES, MEETING, recording_server
 
@@ -80,6 +82,47 @@ class AppTests(unittest.TestCase):
                 self.post('/api/download', {'url': 'https://bbb.example.org/presentation/' + MEETING})
             self.assertEqual(json.load(caught.exception)['error_key'], 'waitForOperation')
             prepare.assert_not_called()
+
+    def test_cancel_requires_capability_and_matching_job_and_waits_for_worker_acknowledgment(self):
+        entered, finish = Event(), Event()
+        def blocked(*args, **kwargs):
+            entered.set()
+            finish.wait(3)
+            kwargs['budget'].check()
+        with recording_server() as (origin, _), patch('bbb_presentation_downloader.app.download', side_effect=blocked):
+            job = self.post('/api/download', {'url': origin + '/presentation/' + MEETING,
+                            'approved_origin': origin, 'approved_reason': 'networkBoth'})
+            self.assertTrue(entered.wait(2))
+            try:
+                for token, job_id in (('bad', job['job_id']), (None, '0' * 32)):
+                    with self.assertRaises(HTTPError):
+                        self.post('/api/cancel', {'job_id': job_id}, token=token)
+                result = self.post('/api/cancel', {'job_id': job['job_id']})
+                self.assertEqual(result['state'], 'running')
+                self.assertTrue(result['cancel_requested'])
+            finally:
+                finish.set()
+            self.assertEqual(self.wait_job()['state'], 'cancelled')
+            self.assertEqual(self.post('/api/cancel', {'job_id': job['job_id']})['state'], 'cancelled')
+
+    def test_larger_limits_are_typed_explicit_and_apply_to_one_operation_only(self):
+        with recording_server() as (origin, _):
+            data = {'url': origin + '/presentation/' + MEETING, 'approved_origin': origin, 'approved_reason': 'networkBoth'}
+            for value in ('true', 1, None):
+                with self.assertRaises(HTTPError) as caught:
+                    self.post('/api/download', {**data, 'extended_limits': value})
+                self.assertEqual(caught.exception.code, 400)
+            with patch('bbb_presentation_downloader.app.download', side_effect=LimitExceeded('bytes')) as fetch:
+                self.post('/api/download', data)
+                status = self.wait_job()
+                self.assertTrue(status['can_extend'])
+                self.assertEqual(status['message_key'], 'limitBytes')
+                self.post('/api/download', {**data, 'extended_limits': True})
+                status = self.wait_job()
+                self.assertFalse(status['can_extend'])
+                self.assertEqual(fetch.call_args.kwargs['budget'].limits, EXTENDED)
+                self.post('/api/download', data)
+                self.assertTrue(self.wait_job()['can_extend'])
 
     def test_authenticated_cross_site_reads_and_malformed_framing_are_rejected(self):
         for route in ('/api/session', '/api/status', '/api/library'):

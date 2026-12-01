@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from dataclasses import replace
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -8,6 +9,8 @@ from threading import Thread
 import unittest
 
 from bbb_presentation_downloader.errors import ArchiveError
+from bbb_presentation_downloader.errors import LimitExceeded
+from bbb_presentation_downloader.limits import Budget, STANDARD
 from bbb_presentation_downloader.recording import RecordingSource
 from bbb_presentation_downloader.transfer import Transfer
 from bbb_presentation_downloader.network import origin_url
@@ -87,6 +90,20 @@ class TransferTests(unittest.TestCase):
                 result = self.get(source)
             self.assertEqual(result.read_bytes(), b"abcdefghij")
             self.assertNotIn("Range", requests[0])
+
+    def test_verified_cache_still_obeys_this_operations_file_size_limit(self):
+        with response_server(200, {'Content-Length': '10'}, b'abcdefghij') as (source, requests):
+            self.get(source)
+            requests.clear()
+            with Budget(replace(STANDARD, max_media_bytes=9)) as budget, self.assertRaises(LimitExceeded):
+                Transfer(source, self.dest, self.work, approved_origin=origin_url(source.base_url), budget=budget).get('clip.webm')
+            self.assertEqual(requests, [])
+
+    def test_unknown_length_partial_restarts_without_sending_an_unverifiable_range(self):
+        self.state.write_text(json.dumps({'etag': '"v1"', 'total': None}))
+        with response_server(200, {'Content-Length': '10', 'ETag': '"v1"'}, b'abcdefghij') as (source, requests):
+            self.assertEqual(self.get(source).read_bytes(), b'abcdefghij')
+        self.assertNotIn('Range', requests[0])
 
 
 if __name__ == "__main__":

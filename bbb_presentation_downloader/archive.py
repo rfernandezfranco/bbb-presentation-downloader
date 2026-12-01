@@ -1,6 +1,7 @@
 """Create, inventory, verify and distribute presentation archives."""
 
 from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from datetime import datetime, timezone
 import hashlib
 from importlib import resources
@@ -10,7 +11,8 @@ import re
 import shutil
 import zipfile
 
-from .errors import ArchiveError
+from .errors import ArchiveError, OperationStopped
+from .limits import Budget, STANDARD, CHUNK, MiB
 from .locking import file_lock
 from .manifest import MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
@@ -20,17 +22,17 @@ from .transfer import Transfer, confined, file_hash, write_json
 
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
-                   'errors.py', 'http_service.py', 'locking.py', 'manifest.py', 'network.py',
+                   'errors.py', 'http_service.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
                    'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py',
                    'storage.py', 'transfer.py')
 
 
-def _entry(root, path, kind):
+def _entry(root, path, kind, control=None):
     return {"path": path.relative_to(root).as_posix(), "size": path.stat().st_size,
-            "sha256": file_hash(path), "kind": kind}
+            "sha256": file_hash(path, control), "kind": kind}
 
 
-def _player_files(player_dir):
+def _player_files(player_dir, budget=None):
     root = Path(player_dir).resolve()
     if not (root / "index.html").is_file() or not (root / "player.json").is_file():
         raise ArchiveError("El reproductor requiere index.html y player.json; consultar tools/build_player.py.")
@@ -41,7 +43,9 @@ def _player_files(player_dir):
     except (ValueError, AttributeError):
         raise ArchiveError("Metadatos del reproductor no válidos.") from None
     files = []
-    for path in sorted(root.rglob("*")):
+    for path in root.rglob("*"):
+        if budget:
+            budget.check()
         relative = path.relative_to(root).as_posix()
         confined(root, relative)
         if not path.is_file():
@@ -49,12 +53,21 @@ def _player_files(player_dir):
         if relative.split("/")[0] in set(DOCUMENTS) | {"video", "audio", "deskshare", "presentation", "captions"}:
             raise ArchiveError("Un archivo del reproductor colisiona con recursos de la grabación.")
         files.append((relative, path))
+        if len(files) > 10000 or path.stat().st_size > 64 * MiB:
+            raise ArchiveError('Custom player exceeds its file limits.')
+    if sum(path.stat().st_size for _, path in files) > 256 * MiB:
+        raise ArchiveError('Custom player exceeds its total size limit.')
     return info, files
 
 
-def download(url, output=None, player_dir=None, resume=False, progress=None, approved_origin=None, network_policy=None):
+def download(url, output=None, player_dir=None, resume=False, progress=None, approved_origin=None, network_policy=None,
+             limits=STANDARD, budget=None):
+    if budget is None:
+        with Budget(limits) as operation:
+            return download(url, output, player_dir, resume, progress, approved_origin, network_policy, limits, operation)
+    budget.check()
     source = RecordingSource.parse(url)
-    network_policy = network_policy or NetworkPolicy.prepare(source.base_url, approved_origin)
+    network_policy = network_policy or NetworkPolicy.prepare(source.base_url, approved_origin, control=budget)
     network_policy.check_url(source.base_url)
     if output is None:
         from .paths import recording_folder
@@ -62,70 +75,155 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         resume = resume or (output / ".download-state.json").is_file()
     if player_dir is None:
         from .player import ensure_player
-        player_dir = ensure_player()
-    player, player_files = _player_files(player_dir)
+        player_dir = ensure_player(budget=budget)
+    player, player_files = _player_files(player_dir, budget)
     output = Path(output).absolute()
+    budget.space(output)
+    budget.seed(output)
     if output.is_symlink():
         raise ArchiveError("El directorio de salida no puede ser un enlace simbólico.")
     identity = hashlib.sha256(source.base_url.encode()).hexdigest()
     state_path = output / ".download-state.json"
     state = {"identity": identity, "owned_files": []}
-    if output.exists() and any(output.iterdir()):
+    # A stop before the first state snapshot can leave only the OS lock marker;
+    # it carries no recording data and is safe to reuse under the same lock.
+    if output.exists() and any(path.name != '.download.lock' for path in output.iterdir()):
         try:
             if not resume or not state_path.is_file() or state_path.is_symlink():
                 raise ValueError()
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            if (not isinstance(state, dict) or state.get("identity") != identity
-                    or not isinstance(state.get("owned_files"), list)):
+            with state_path.open('rb') as stream:
+                body = stream.read(MAX_MANIFEST_BYTES + 1)
+            if len(body) > MAX_MANIFEST_BYTES:
                 raise ValueError()
-        except (ValueError, AttributeError, UnicodeError):
+            state = json.loads(body)
+            if (not isinstance(state, dict) or state.get("identity") != identity
+                    or not isinstance(state.get("owned_files"), list)
+                    or len(state['owned_files']) > budget.limits.max_resources + 10000):
+                raise ValueError()
+        except (ValueError, AttributeError, UnicodeError, RecursionError):
             raise ArchiveError("La salida ya contiene archivos; --resume requiere una descarga propia del mismo origen.") from None
-        allowed = {".download-state.json", "manifest.json", ".download.lock"}
+        allowed = {".download-state.json", "manifest.json", ".download.lock", '.download-ownership.jsonl'}
         for name in state["owned_files"]:
             confined(output, name)
             allowed.add(name)
+        journal = confined(output, '.download-ownership.jsonl')
+        if journal.exists():
+            if journal.stat().st_size > 64 * MiB:
+                raise ArchiveError('Ownership journal exceeds its size limit.')
+            with journal.open('rb') as stream:
+                for count, line in enumerate(stream):
+                    budget.check()
+                    if count > budget.limits.max_resources + 10000 or len(line) > 8192:
+                        raise ArchiveError('Ownership journal exceeds its entry limit.')
+                    if not line.endswith(b'\n'):
+                        break  # A crash can leave a final incomplete append.
+                    try:
+                        entry = json.loads(line)
+                        path = confined(output, entry['path'])
+                        if path.is_file() and path.stat().st_size == entry['size'] and file_hash(path, budget) == entry['sha256']:
+                            allowed.add(entry['path'])
+                    except (ValueError, KeyError, TypeError, RecursionError):
+                        raise ArchiveError('Invalid ownership journal.') from None
         # Recover completed transfers if interrupted before the main thread
         # recorded their ownership. Only a matching completed receipt suffices.
         transfer_dir = confined(output, ".transfer")
         if transfer_dir.exists():
             for receipt in transfer_dir.glob("*.json"):
+                budget.check()
                 if receipt.is_symlink():
                     raise ArchiveError("Recibo de transferencia inseguro.")
                 try:
-                    data = json.loads(receipt.read_text(encoding="utf-8"))
+                    with receipt.open('rb') as stream:
+                        data = json.loads(stream.read(128 * 1024 + 1))
                     name = data["name"]
                     if hashlib.sha256(name.encode()).hexdigest() != receipt.stem:
                         continue
                     target = confined(output, "recording/" + name)
                     if (target.is_file() and target.stat().st_size == data.get("size")
-                            and file_hash(target) == data.get("sha256")):
+                            and file_hash(target, budget) == data.get("sha256")):
                         allowed.add("recording/" + name)
                 except (KeyError, ValueError, TypeError, AttributeError):
                     continue
         for path in output.rglob("*"):
+            budget.check()
             name = path.relative_to(output).as_posix()
             if path.is_symlink() or (path.is_file() and name not in allowed and not name.startswith(".transfer/")):
                 raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
+        state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
     with file_lock(confined(output, ".download.lock")):
-        write_json(state_path, state)
-        return _download(source, output, player, player_files, state, progress, network_policy)
+        write_json(state_path, state, budget)
+        journal = confined(output, '.download-ownership.jsonl')
+        with open_private(journal, 'wb'):
+            pass  # The state snapshot now includes all recovered journal entries.
+        old_manifest = confined(output, 'manifest.json')
+        if old_manifest.is_file():
+            manifest = load_manifest(output)
+            manifest['status'] = 'incomplete'
+            write_json(old_manifest, manifest, budget)
+        try:
+            return _download(source, output, player, player_files, state, progress, network_policy, budget)
+        finally:
+            state['owned_files'] = sorted(state['owned_files'])
+            # Receipts and the append-only journal remain the crash-recovery
+            # authority if a final snapshot cannot be safely written.
+            if shutil.disk_usage(output).free >= budget.limits.min_free_bytes + MAX_MANIFEST_BYTES:
+                try:
+                    write_json(state_path, state)
+                except (ArchiveError, OSError):
+                    pass
 
 
-def _download(source, output, player, player_files, state, progress, network_policy):
-    def own(names):
-        updated = sorted(set(state["owned_files"]) | set(names))
-        if updated != state["owned_files"]:
-            state["owned_files"] = updated
-            write_json(confined(output, ".download-state.json"), state)
+def _download(source, output, player, player_files, state, progress, network_policy, budget):
+    state['owned_files'] = set(state['owned_files'])
+    scheduled = set()
+    def own(names, staged=None):
+        for name in names:
+            budget.check()
+            if name in state['owned_files']:
+                if staged:
+                    staged.replace(confined(output, name))
+                continue
+            # Downloaded files have hash-checked transfer receipts. Generated
+            # files use an append-only hash receipt instead of rewriting the
+            # complete ownership list for each small player asset.
+            if not (name.startswith('recording/') and name[len('recording/'):] in scheduled):
+                path = staged or confined(output, name)
+                entry = _entry(path.parent, path, 'owned', budget)
+                entry['path'] = name
+                body = (json.dumps(entry) + '\n').encode('utf-8')
+                journal = confined(output, '.download-ownership.jsonl')
+                if journal.stat().st_size + len(body) > 64 * MiB:
+                    budget.fail('resources')
+                with open_private(journal, 'ab') as stream:
+                    budget.write(stream, body, journal, count=False)
+            if staged:
+                staged.replace(confined(output, name))
+            state['owned_files'].add(name)
+
+    def publish(name, body=None, source=None, executable=False):
+        target = confined(output, name)
+        stage = confined(work, hashlib.sha256(name.encode()).hexdigest() + '.generated')
+        mkdir_private(target.parent)
+        if source is None:
+            write_private(stage, body, budget)
+        else:
+            with source.open('rb') as source_stream, open_private(stage, 'wb') as destination_stream:
+                for block in iter(lambda: source_stream.read(CHUNK), b''):
+                    budget.write(destination_stream, block, stage, count=False)
+        if executable:
+            stage.chmod(0o700)
+        # Journal the complete staged hash before publishing a new final path.
+        # A stop at any earlier point leaves only recoverable work files.
+        own([name], staged=stage)
+        return target
 
     recording = confined(output, "recording")
     work = confined(output, ".transfer")
     mkdir_private(recording)
     mkdir_private(work)
-    transfer = Transfer(source, recording, work, network_policy=network_policy)
+    transfer = Transfer(source, recording, work, network_policy=network_policy, budget=budget)
     found, absent, issues = {}, set(), set()
-    scheduled = set()
 
     def fetch(name):
         if progress:
@@ -133,14 +231,20 @@ def _download(source, output, player, player_files, state, progress, network_pol
         try:
             path = transfer.get(name)
             return name, path, None
+        except OperationStopped as error:
+            budget.abort(error)
+            raise
         except ArchiveError as error:
             return name, None, str(error)
 
-    pending = set(DOCUMENTS) | set(MEDIA)
+    initial = budget.discover(sorted(set(DOCUMENTS) | set(MEDIA)), 0)
+    pending = deque((name, 0) for name in initial)
     with ThreadPoolExecutor(max_workers=4) as executor:
         while pending:
-            jobs = sorted(pending - scheduled)
-            pending = set()
+            budget.check()
+            batch = [pending.popleft() for _ in range(min(4, len(pending)))]
+            jobs = [name for name, _ in batch]
+            depths = dict(batch)
             scheduled.update(jobs)
             for name, path, error in executor.map(fetch, jobs):
                 if error:
@@ -152,8 +256,10 @@ def _download(source, output, player, player_files, state, progress, network_pol
                 own(["recording/" + name])
                 try:
                     if name.endswith((".xml", ".svg", ".json", ".html", ".css", ".vtt")):
-                        local, external = dependencies(name, path.read_bytes())
-                        pending.update(local)
+                        budget.check()
+                        local, external = dependencies(name, path.read_bytes(), max_references=budget.limits.max_references, control=budget)
+                        depth = depths[name] + 1
+                        pending.extend((ref, depth) for ref in budget.discover(sorted(local), depth))
                         issues.update(external)
                     elif name.endswith((".mp4", ".webm")):
                         with path.open("rb") as stream:
@@ -161,6 +267,9 @@ def _download(source, output, player, player_files, state, progress, network_pol
                         if not (signature.startswith(b"\x1aE\xdf\xa3") or b"ftyp" in signature):
                             raise ArchiveError("La respuesta no tiene una cabecera de medio reconocida.")
                     found[name] = path
+                except OperationStopped as error:
+                    budget.abort(error)
+                    raise
                 except ArchiveError as error:
                     issues.add(name + ": " + str(error))
 
@@ -195,29 +304,25 @@ def _download(source, output, player, player_files, state, progress, network_pol
     # Invalid downloaded files remain available for diagnosis, and are inventoried
     # without being mistaken for successfully parsed recording resources.
     acquired = set(state["owned_files"])
-    files = [_entry(output, confined(recording, name), "recording")
+    files = [_entry(output, confined(recording, name), "recording", budget)
              for name in sorted(scheduled) if "recording/" + name in acquired and confined(recording, name).is_file()]
     for relative, original in player_files:
+        budget.check()
         target = confined(recording, relative)
         if target.is_file() and relative in scheduled:
             raise ArchiveError("Colisión entre reproductor y grabación.")
-        mkdir_private(target.parent)
-        with original.open('rb') as source_stream, open_private(target, 'wb') as destination_stream:
-            shutil.copyfileobj(source_stream, destination_stream)
-        own(["recording/" + relative])
+        target = publish('recording/' + relative, source=original)
         # A resumed download may already contain the previous player copy.
         files = [entry for entry in files if entry["path"] != target.relative_to(output).as_posix()]
-        files.append(_entry(output, target, "player"))
+        files.append(_entry(output, target, "player", budget))
 
     runtime = confined(output, "runtime/bbb_presentation_downloader")
     mkdir_private(runtime)
     for name in RUNTIME_MODULES:
-        target = confined(output, "runtime/bbb_presentation_downloader/" + name)
-        write_private(target, resources.read_binary("bbb_presentation_downloader", name))
-        own(["runtime/bbb_presentation_downloader/" + name])
-        files.append(_entry(output, target, "runtime"))
-    launcher = confined(output, "play.py")
-    write_private(launcher,
+        budget.check()
+        target = publish("runtime/bbb_presentation_downloader/" + name, resources.read_binary("bbb_presentation_downloader", name))
+        files.append(_entry(output, target, "runtime", budget))
+    launcher = publish("play.py",
         '"""Play this archive using security-supported CPython 3.11+ ."""\n'
         'import sys\nfrom pathlib import Path\nsys.dont_write_bytecode = True\n'
         'root = Path(__file__).resolve().parent\n'
@@ -225,13 +330,9 @@ def _download(source, output, player, player_files, state, progress, network_pol
         'from bbb_presentation_downloader.cli import main\n'
         'raise SystemExit(main(["play", str(root)] + sys.argv[1:]))\n')
     files.append(_entry(output, launcher, "runtime"))
-    own(["play.py"])
     for name in ("Play.bat", "Play.command", "Play.sh"):
-        target = confined(output, name)
-        write_private(target, resources.read_binary("bbb_presentation_downloader.resources", name))
-        if name.endswith((".command", ".sh")):
-            target.chmod(0o700)
-        own([name])
+        target = publish(name, resources.read_binary("bbb_presentation_downloader.resources", name),
+                         executable=name.endswith((".command", ".sh")))
         files.append(_entry(output, target, "runtime"))
     try:
         license_body = resources.read_binary("bbb_presentation_downloader.resources", "LICENSE")
@@ -239,9 +340,7 @@ def _download(source, output, player, player_files, state, progress, network_pol
         license_file = Path(__file__).parent.parent / "LICENSE"
         license_body = license_file.read_bytes() if license_file.is_file() else None
     if license_body is not None:
-        target = confined(output, "LICENSE")
-        write_private(target, license_body)
-        own(["LICENSE"])
+        target = publish("LICENSE", license_body)
         files.append(_entry(output, target, "license"))
     manifest = {
         "schema_version": 1, "recording_id": source.recording_id,
@@ -252,7 +351,8 @@ def _download(source, output, player, player_files, state, progress, network_pol
         "capabilities": sorted(capabilities), "absent": sorted(absent),
         "issues": sorted(issues), "files": sorted(files, key=lambda entry: entry["path"]),
     }
-    write_json(confined(output, "manifest.json"), manifest)
+    budget.check()
+    write_json(confined(output, "manifest.json"), manifest, budget)
     return manifest
 
 
@@ -269,13 +369,15 @@ def load_manifest(root):
         raise ArchiveError("Manifiesto ausente, inválido o con versión no soportada.") from None
 
 
-def verify(root):
+def verify(root, budget=None):
     root = Path(root)
     errors = []
     try:
         manifest = load_manifest(root)
         listed = set()
         for entry in manifest["files"]:
+            if budget:
+                budget.check()
             try:
                 name = entry["path"]
                 path = confined(root, name)
@@ -283,29 +385,53 @@ def verify(root):
                         or not re.fullmatch(r"[a-f0-9]{64}", entry["sha256"])):
                     raise ArchiveError("Entrada de inventario inválida.")
                 listed.add(name)
-                if not path.is_file() or path.stat().st_size != entry["size"] or file_hash(path) != entry["sha256"]:
+                if not path.is_file() or path.stat().st_size != entry["size"] or file_hash(path, budget) != entry["sha256"]:
                     errors.append(name + ": contenido ausente o modificado")
+            except OperationStopped:
+                raise
             except (ArchiveError, OSError, KeyError, TypeError):
                 errors.append("Entrada de inventario insegura o inválida.")
         for path in root.rglob("*"):
+            if budget:
+                budget.check()
             name = path.relative_to(root).as_posix()
-            if (name in (".download-state.json", ".download.lock", ".transfer") or name.startswith(".transfer/")) and not path.is_symlink():
+            if (name in (".download-state.json", ".download.lock", '.download-ownership.jsonl', ".transfer") or name.startswith(".transfer/")) and not path.is_symlink():
                 continue
             if path.is_symlink():
                 errors.append("Enlace simbólico no permitido.")
             elif path.is_file() and name != "manifest.json" and name not in listed:
                 errors.append(name + ": archivo fuera del inventario")
+    except OperationStopped:
+        raise
     except ArchiveError as error:
         errors.append(str(error))
     return errors
 
 
-def pack(root, target):
+def pack(root, target, limits=STANDARD, budget=None):
+    if budget is None:
+        with Budget(limits) as operation:
+            return pack(root, target, limits, operation)
+    budget.check()
     root, target = Path(root).resolve(), Path(target).absolute()
-    errors = verify(root)
+    manifest = load_manifest(root)
+    # Check the declared footprint before hashing untrusted archives. Actual
+    # bytes are counted again while streaming the ZIP.
+    if len(manifest['files']) > budget.limits.max_resources + 10000 + len(RUNTIME_MODULES) + 5:
+        # Include every entry regardless of an untrusted schema-1 kind label;
+        # allow bounded room for the player, runtime, and platform launchers.
+        budget.fail('resources')
+    budget.discover([entry['path'][len('recording/'):] for entry in manifest['files']
+                     if entry['kind'] == 'recording'], 0)
+    budget.expect(sum(entry['size'] for entry in manifest['files']))
+    members = ['manifest.json'] + [entry['path'] for entry in manifest['files']]
+    # ZIP64 headers, UTF-8 names in local and central records, descriptors and
+    # end records. Use actual names: legacy manifests may have longer paths
+    # than new recording downloads permit.
+    zip_overhead = 4096 + sum(256 + 2 * len(name.encode('utf-8')) for name in members)
+    errors = verify(root, budget)
     if errors:
         raise ArchiveError("El respaldo no supera la verificación de integridad.")
-    manifest = load_manifest(root)
     if manifest.get("status") != "complete":
         raise ArchiveError("El respaldo está incompleto; revisar manifest.json antes de distribuirlo.")
     try:
@@ -317,12 +443,19 @@ def pack(root, target):
     try:
         with open_private(target, "xb") as stream:
             try:
-                with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                    for name in ["manifest.json"] + [entry["path"] for entry in manifest["files"]]:
+                # Stored members bound CPU and avoid turning attacker-controlled
+                # documents into highly compressed distribution bombs.
+                with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
+                    for name in members:
+                        budget.check()
                         path = confined(root, name)
-                        # Media is already compressed; avoid expensive recompression.
-                        compression = zipfile.ZIP_STORED if name.endswith((".mp4", ".webm")) else zipfile.ZIP_DEFLATED
-                        archive.write(path, name, compress_type=compression)
+                        # Leave room for headers and the central directory.
+                        budget.space(target, zip_overhead)
+                        with path.open('rb') as source, archive.open(name, 'w', force_zip64=True) as member:
+                            for block in iter(lambda: source.read(CHUNK), b''):
+                                budget.space(target, len(block) + zip_overhead)
+                                budget.write(member, block, target)
+                    budget.check()
             except BaseException:
                 stream.close()
                 target.unlink()

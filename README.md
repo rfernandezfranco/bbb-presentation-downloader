@@ -93,8 +93,18 @@ you to close the tab manually.
 
 If a download is interrupted, reopen the app and paste the same link. It reuses
 verified files and resumes partial transfers when the server supports them.
+Use **Cancel** to stop a download or ZIP creation; wait until cancellation
+finishes before starting another operation. Your downloaded files are preserved.
 An incomplete recording is clearly marked and cannot be played or exported
 until the missing resources are saved.
+
+Downloads and exports have size, resource-count, and time limits and keep at
+least **512 MiB free** on disk. Standard operations allow up to **32 GiB**,
+**10,000 recording resources**, and **24 hours**. After a limit is reached,
+the GUI can offer a confirmed retry with larger, still bounded limits for that
+operation only. Free up space before retrying a low-space failure. See the
+[limit profiles and recovery behavior](docs/resource-limits.md) for exact
+accounting, per-file limits, and remaining recovery limitations.
 
 ## Recording server connections
 
@@ -183,6 +193,9 @@ python3 -m bbb_presentation_downloader download 'http://bbb.internal:8080/presen
 
 This authorizes only that origin for that invocation. It cannot override blocked
 address ranges, cross-origin redirects, or TLS certificate verification.
+For a trusted large recording, add --extended-limits to a download or pack
+invocation to allow up to 128 GiB, 50,000 resources, and 48 hours for that
+operation. The disk reserve and absolute hard limits remain enforced.
 
 For development, player rebuilding, and distribution packaging, see
 [contributing](docs/contributing.md). No development steps are required for

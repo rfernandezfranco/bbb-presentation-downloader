@@ -60,6 +60,7 @@ async function interfaceContext(options = {}) {
         if (statusBarrier) {const pending = statusBarrier; statusBarrier = null; await pending;}
         if (options.failStatus) throw Error('Connection lost');
       }
+      if (route === '/api/cancel') options.status = {...options.status, cancel_requested: true, message_key: 'cancelling'};
       if (route === '/api/library' && libraryBarrier) {const pending = libraryBarrier; libraryBarrier = null; await pending;}
       if (route === '/api/quit') {
         if (options.rejectQuit) return {ok: false, json: async () => ({error: 'Still downloading', error_key: 'waitBeforeExit'})};
@@ -67,6 +68,7 @@ async function interfaceContext(options = {}) {
       }
       const data = route === '/api/session' ? {folder: '/downloads'}
         : route === '/api/play' ? {url: 'http://127.0.0.1:54321/'}
+        : ['/api/download', '/api/export', '/api/cancel'].includes(route) ? (options.status || {job_id: 'a'.repeat(32)})
         : route === '/api/status' ? (options.status || {state: 'idle', message: 'Ready'}) : {recordings: options.recordings || []};
       return {ok: true, json: async () => data};
     },
@@ -80,7 +82,7 @@ async function interfaceContext(options = {}) {
     async releaseStatus() {releaseStatus(); await new Promise(setImmediate);},
     deferNextLibrary() {libraryBarrier = new Promise(resolve => {releaseLibrary = resolve;});},
     async releaseLibrary() {releaseLibrary(); await new Promise(setImmediate);},
-    setStatus(state) {options.status = {state};},
+    setStatus(state) {options.status = typeof state === 'string' ? {state} : state;},
     failStatus(value) {options.failStatus = value;},
     async advance(milliseconds) {
       const end = now + milliseconds;
@@ -106,6 +108,54 @@ async function interfaceContext(options = {}) {
       await new Promise(setImmediate);
     }};
 }
+
+test('cancel targets the displayed job and stays disabled until worker acknowledges it', async () => {
+  const app = await interfaceContext({status: {state: 'running', job_id: 'a'.repeat(32)}});
+  app.element('recording-url').value = 'https://bbb.test/presentation/example';
+  assert.equal(app.element('cancel-job').hidden, false);
+  await app.element('cancel-job').handlers.click();
+  assert.equal(app.element('cancel-job').disabled, true);
+  const index = app.requests.indexOf('/api/cancel');
+  assert.deepEqual(JSON.parse(app.requestOptions[index].body), {job_id: 'a'.repeat(32)});
+  assert.equal(app.element('recording-url').value, 'https://bbb.test/presentation/example');
+  app.setStatus({state: 'cancelled', job_id: 'a'.repeat(32), message_key: 'operationCancelled'});
+  await app.focus();
+  assert.equal(app.element('cancel-job').hidden, true);
+  assert.equal(app.element('download-button').disabled, false);
+  assert.match(app.element('job-message').textContent, /preserved/i);
+});
+
+test('larger limits require confirmation for one owned job and never persist', async () => {
+  for (const language of ['en', 'es', 'pt']) {
+    const app = await interfaceContext({languages: [language], status: {state: 'idle', job_id: 'a'.repeat(32)}});
+    app.element('recording-url').value = 'https://bbb.test/presentation/example';
+    await app.submit();
+    app.setStatus({state: 'error', job_id: 'a'.repeat(32), can_extend: true, message_key: 'limitBytes'});
+    await app.focus();
+    assert.equal(app.element('retry-larger').hidden, false);
+    await app.element('retry-larger').handlers.click();
+    assert.equal(app.confirmations.length, 1);
+    assert.match(app.confirmations[0], /128 GiB/);
+    let posts = app.requestOptions.filter(init => init.method === 'POST').map(init => JSON.parse(init.body));
+    assert.equal(posts.at(-1).extended_limits, true);
+    await app.submit();
+    posts = app.requestOptions.filter(init => init.method === 'POST').map(init => JSON.parse(init.body));
+    assert.ok(!posts.at(-1).extended_limits);
+    app.setStatus({state: 'error', job_id: 'b'.repeat(32), can_extend: true, message_key: 'limitBytes'});
+    await app.focus();
+    assert.equal(app.element('retry-larger').hidden, true);
+  }
+});
+
+test('declining larger limits sends no retry', async () => {
+  const app = await interfaceContext({approveNetwork: false, status: {state: 'idle', job_id: 'a'.repeat(32)}});
+  await app.submit();
+  app.setStatus({state: 'error', job_id: 'a'.repeat(32), can_extend: true, message_key: 'limitResources'});
+  await app.focus();
+  const before = app.requests.filter(route => route === '/api/download').length;
+  await app.element('retry-larger').handlers.click();
+  assert.equal(app.requests.filter(route => route === '/api/download').length, before);
+});
 
 test('internal or HTTP origins need localized approval for this download only', async () => {
   for (const languages of [['en'], ['es'], ['pt']]) {

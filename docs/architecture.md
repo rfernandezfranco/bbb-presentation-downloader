@@ -59,7 +59,10 @@ files are prevented. `sources/` contains the modified application and its lockfi
 moved to another computer with Python without installing the project.
 
 Downloads use `.transfer/`, `.download-state.json`, and `.download.lock` outside the served tree.
-These working files are not included in the ZIP.
+These working files and the append-only .download-ownership.jsonl journal are
+not included in the ZIP. Generated assets are staged under .transfer, journaled
+with a complete hash, and atomically published before being added to the final
+inventory.
 
 The manifest records the schema, ID, download date, version supported by metadata
 when available, exact player, files/sizes/hashes, capabilities, absent resources,
@@ -135,10 +138,32 @@ Proxy handlers are explicitly disabled. HTTPS connects to the pinned numeric IP
 while validating certificates and sending SNI for the original hostname. The
 policy does not disable certificate verification for internal servers.
 
-DNS lookup still uses the operating system resolver and its timeout behavior.
-Per-job wall-clock and aggregate resource budgets remain a separate work item;
-this network policy does not claim to bound total download work or protect
-against arbitrary routing changes outside the process.
+DNS uses the operating system resolver through at most four daemon workers.
+Waiting for capacity or a result is bounded to 30 seconds and observes the
+operation budget. The OS call itself cannot be killed safely; stranded resolvers
+retain capacity until they return. Network pinning does not protect against
+arbitrary routing changes outside the process.
+
+## Operation budgets and cancellation
+
+The limits module supplies one budget per download/export, shared by four
+transfer workers. Standard limits are 32 GiB, 10,000 distinct recording resource
+paths, 16 dependency hops, 5,000 references per document, and 24 hours. A larger
+profile requires explicit approval for that operation; hard caps and a 512 MiB
+free-space reserve remain enforced. See [the complete contract](resource-limits.md)
+for byte accounting, per-file limits, recovery, and evidence.
+
+Accounting, reserve checks, and payload writes/flushes are serialized across
+workers. Streaming and hashing observe cancellation and the deadline. A duplicate
+TCP handle survives urllib response ownership and TLS wrapping, allowing shutdown
+to interrupt blocked network calls. Resource discovery uses batches of at most
+four tasks. Metadata ownership uses transfer receipts and a bounded append-only
+journal instead of rewriting the entire list for every resource.
+
+The authenticated cancellation API identifies the current job; it cannot cancel
+a later job from a stale tab. State remains running until the worker acknowledges
+the stop. ZIP exports verify with budget checks, stream stored members, account
+for directory/header overhead, and delete a new partial ZIP on failure.
 
 ## Interface status updates
 

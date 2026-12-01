@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
-from .errors import ArchiveError
+from .errors import ArchiveError, LimitExceeded
 
 
 DOCUMENTS = (
@@ -139,30 +139,53 @@ def _json_references(value):
             yield from _json_references(item)
 
 
-class _HTMLReferences(HTMLParser):
-    def __init__(self):
+class _References(list):
+    def __init__(self, maximum, control):
         super().__init__()
-        self.references = []
+        self.maximum, self.control = maximum, control
+
+    def append(self, value):
+        if self.control:
+            self.control.check()
+        if len(self) >= self.maximum:
+            raise LimitExceeded('references')
+        super().append(value)
+
+    def extend(self, values):
+        for value in values:
+            self.append(value)
+
+
+def _css_references(text):
+    return (match[1] for match in re.finditer(r'url\([\s\'"]*([^\s\'"\)]+)', text))
+
+
+class _HTMLReferences(HTMLParser):
+    def __init__(self, references):
+        super().__init__()
+        self.references = references
 
     def handle_starttag(self, tag, attrs):
         for key, value in attrs:
             if value and (key in ("src", "poster") or (tag == "link" and key == "href")):
                 self.references.append(value)
             if key == "style" and value:
-                self.references.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', value))
+                self.references.extend(_css_references(value))
 
 
-def dependencies(name, body):
+def dependencies(name, body, max_references=5000, control=None):
     parsed = parse_document(name, body)
-    refs = []
+    refs = _References(max_references, control)
     if isinstance(parsed, ET.Element):
         for element in parsed.iter():
+            if control:
+                control.check()
             for key, value in element.attrib.items():
                 if key.rsplit("}", 1)[-1] in ("href", "src"):
                     refs.append(value)
-                refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', value))
+                refs.extend(_css_references(value))
             if element.tag.rsplit("}", 1)[-1] == "style" and element.text:
-                refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', element.text))
+                refs.extend(_css_references(element.text))
     elif isinstance(parsed, (dict, list)):
         refs.extend(_json_references(parsed))
         if name == "captions.json":
@@ -173,10 +196,9 @@ def dependencies(name, body):
                 refs.append("caption_" + locale + ".vtt")
     elif name.endswith((".html", ".css")):
         if name.endswith(".html"):
-            parser = _HTMLReferences()
+            parser = _HTMLReferences(refs)
             parser.feed(parsed)
-            refs.extend(parser.references)
-        refs.extend(re.findall(r'url\([\s\'"]*([^\s\'"\)]+)', parsed))
+        refs.extend(_css_references(parsed))
 
     local, external = set(), []
     for ref in refs:

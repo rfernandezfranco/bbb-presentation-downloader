@@ -6,6 +6,9 @@ import ipaddress
 import re
 import socket
 import ssl
+from queue import Queue, Empty
+from threading import BoundedSemaphore, Thread
+import time
 from urllib.parse import urlsplit
 from urllib.request import BaseHandler, HTTPHandler, HTTPSHandler, HTTPRedirectHandler, ProxyHandler, build_opener
 
@@ -22,6 +25,39 @@ BLOCKED_V4 = tuple(map(ipaddress.ip_network, (
 BLOCKED_V6 = tuple(map(ipaddress.ip_network, (
     '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '100:0:0:1::/64',
     '2001::/23', '2001:db8::/32', '2002::/16', '2620:4f:8000::/48', '3fff::/20', '5f00::/16')))
+DNS_SLOTS = BoundedSemaphore(4)
+
+
+def _resolve(host, port, control=None):
+    deadline = time.monotonic() + 30
+    slots = DNS_SLOTS
+    while not slots.acquire(timeout=0.05):
+        if control:
+            control.check()
+        if time.monotonic() >= deadline:
+            raise ArchiveError('DNS resolver capacity is temporarily unavailable.')
+    result = Queue(maxsize=1)
+    resolver = socket.getaddrinfo
+    def run():
+        try:
+            result.put(resolver(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP))
+        except BaseException as error:
+            result.put(error)
+        finally:
+            slots.release()
+    Thread(target=run, daemon=True).start()
+    while True:
+        if control:
+            control.check()
+        if time.monotonic() >= deadline:
+            raise ArchiveError('Recording-server DNS resolution timed out.')
+        try:
+            value = result.get(timeout=0.05)
+            if isinstance(value, BaseException):
+                raise value
+            return value
+        except Empty:
+            pass
 
 
 class NetworkPolicyError(ArchiveError):
@@ -92,7 +128,7 @@ class NetworkPolicy:
     addresses: tuple
 
     @classmethod
-    def prepare(cls, url, approved_origin=None, approved_reason=None):
+    def prepare(cls, url, approved_origin=None, approved_reason=None, control=None):
         scheme, host, port = _origin(url)
         origin = origin_url(url)
         if approved_origin is not None and approved_origin != origin:
@@ -100,7 +136,7 @@ class NetworkPolicy:
         if approved_reason is not None and approved_reason not in ('networkHttp', 'networkPrivate', 'networkBoth'):
             raise ArchiveError('Invalid network authorization reason.')
         try:
-            answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
+            answers = _resolve(host, port, control)
         except OSError:
             raise ArchiveError('Could not resolve the recording server.') from None
         if not answers or len(answers) > 16:
@@ -132,13 +168,15 @@ class NetworkPolicy:
         if origin_url(url) != self.origin:
             raise NetworkPolicyError('Cross-origin recording redirects are not allowed.')
 
-    def connect(self, timeout):
+    def connect(self, timeout, control=None):
         if timeout is socket._GLOBAL_DEFAULT_TIMEOUT or timeout is None:
             timeout = 30
         last_error = None
         for family, endpoint in self.addresses:
             sock = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
             try:
+                if control:
+                    control.watch_socket(sock)
                 sock.settimeout(timeout)
                 sock.connect(endpoint)
                 if ipaddress.ip_address(sock.getpeername()[0]) != ipaddress.ip_address(endpoint[0]):
@@ -147,12 +185,17 @@ class NetworkPolicy:
             except OSError as error:
                 last_error = error
                 sock.close()
+                if control:
+                    control.forget_socket(sock)
+                    control.check()
             except BaseException:
                 sock.close()
+                if control:
+                    control.forget_socket(sock)
                 raise
         raise last_error or OSError('No authorized address available')
 
-    def opener(self):
+    def opener(self, control=None):
         policy = self
 
         class Guard(BaseHandler):
@@ -170,17 +213,29 @@ class NetworkPolicy:
             def connect(self):
                 if self._tunnel_host:
                     raise ArchiveError('Proxy tunnels are not supported.')
-                self.sock = policy.connect(self.timeout)
+                self.sock = policy.connect(self.timeout, control)
 
         class HTTPSConnection(http.client.HTTPSConnection):
             def connect(self):
                 if self._tunnel_host:
                     raise ArchiveError('Proxy tunnels are not supported.')
-                raw = policy.connect(self.timeout)
+                raw = policy.connect(self.timeout, control)
                 try:
-                    self.sock = self._context.wrap_socket(raw, server_hostname=policy.host)
+                    if control:
+                        self.sock = self._context.wrap_socket(raw, server_hostname=policy.host, do_handshake_on_connect=False)
+                        # Keep the duplicate of the original TCP socket as the
+                        # shutdown monitor. SSLSocket.dup is unsupported; OS file
+                        # descriptor duplication is not portable to Winsock.
+                        self.sock.do_handshake()
+                        control.check()
+                    else:
+                        self.sock = self._context.wrap_socket(raw, server_hostname=policy.host)
                 except BaseException:
                     raw.close()
+                    if self.sock:
+                        self.sock.close()
+                    if control:
+                        control.check()
                     raise
 
         class HTTP(HTTPHandler):

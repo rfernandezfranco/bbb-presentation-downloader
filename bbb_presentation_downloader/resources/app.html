@@ -28,7 +28,7 @@
           <div class="input-row"><input id="recording-url" name="url" type="url" placeholder="Paste the recording link here" data-i18n-placeholder="pasteLink" aria-describedby="link-hint" required autocomplete="off" spellcheck="false"><button id="download-button" class="primary" type="submit"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="saveRecording">Save recording</span></button></div>
           <p id="link-hint" class="hint" data-i18n="linkHint">Use the same link you normally open to watch the recording.</p>
         </form>
-        <div id="progress-panel" class="progress-panel" hidden><progress id="progress" aria-label="Saving recording" data-i18n-aria-label="savingRecording"></progress><div><p id="job-message" role="status" aria-live="polite"></p><p id="job-detail" class="hint"></p></div></div>
+        <div id="progress-panel" class="progress-panel" hidden><progress id="progress" aria-label="Saving recording" data-i18n-aria-label="savingRecording"></progress><div class="job-copy"><p id="job-message" role="status" aria-live="polite"></p><p id="job-detail" class="hint"></p></div><div class="job-actions"><button id="cancel-job" class="quiet" type="button" data-i18n="cancelOperation" hidden>Cancel</button><button id="retry-larger" class="quiet" type="button" data-i18n="retryLarger" hidden>Retry with larger limits</button></div></div>
         <details id="issues-panel" hidden><summary data-i18n="downloadDetails">Download details</summary><ul id="issues"></ul></details>
       </div>
     </section>

@@ -60,41 +60,49 @@ def _bundle():
         raise ArchiveError("The included player is missing or damaged. Download a fresh copy of the application.") from None
 
 
-def _matches(root, files):
+def _matches(root, files, budget=None):
     if not root.is_dir() or root.is_symlink():
         return False
     actual = set()
     for path in root.rglob("*"):
+        if budget:
+            budget.check()
         if path.is_symlink():
             return False
         if path.is_file():
             name = path.relative_to(root).as_posix()
             if name not in files or path.stat().st_size != len(files[name]):
                 return False
-            if file_hash(path) != hashlib.sha256(files[name]).hexdigest():
+            if file_hash(path, budget) != hashlib.sha256(files[name]).hexdigest():
                 return False
             actual.add(name)
     return actual == set(files)
 
 
-def ensure_player(cache_dir=None):
+def ensure_player(cache_dir=None, budget=None):
     metadata, files = _bundle()
+    if budget:
+        budget.check()
     cache = Path(cache_dir) if cache_dir is not None else default_cache()
+    if budget:
+        budget.space(cache, sum(map(len, files.values())))
     if cache.is_symlink():
         raise ArchiveError("The player cache must not be a symbolic link.")
     mkdir_private(cache)
     target = confined(cache, metadata["sha256"])
     lock = confined(cache, metadata["sha256"] + ".lock")
     with file_lock(lock):
-        if _matches(target, files):
+        if _matches(target, files, budget):
             return target
         with TemporaryDirectory(prefix="preparing-", dir=str(cache)) as temporary:
             prepared = Path(temporary) / "player"
             mkdir_private(prepared)
             for name, body in files.items():
+                if budget:
+                    budget.check()
                 path = confined(prepared, name)
                 mkdir_private(path.parent)
-                write_private(path, body)
+                write_private(path, body, budget)
             if target.exists():
                 # Preserve unexpected content rather than silently discarding it.
                 target.rename(cache / (metadata["sha256"] + ".preserved-" + uuid.uuid4().hex))

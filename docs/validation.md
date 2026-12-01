@@ -1,5 +1,57 @@
 # Validation
 
+## Operation budgets and cancellation
+
+Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Chrome.
+The [resource contract](resource-limits.md) records the exact profiles, sample
+measurements, accounting rules, and remaining limitations.
+
+- Full Python suite: **113 tests passed** with no skips, including a packaged
+  app running outside the repository without build tools.
+- Direct frontend and i18n runs: **27 contracts passed**. They cover scoped
+  cancellation, worker acknowledgment, URL preservation, approval/refusal of
+  one-operation larger limits, tab ownership, and all three languages.
+- Shared four-worker byte accounting, disk-reserve failure, dependency chains,
+  404 candidate counts, duplicate references, metadata bounds, and conservative
+  resume accounting were checked with synthetic fixtures and small limits.
+- Actual blocked HTTP headers, missing-length bodies, and a TLS handshake
+  interrupted on cancellation; a stalled body interrupted on the absolute
+  deadline. The tests require completion within 1.5 seconds. Eight stuck DNS
+  attempts returned under their operation deadlines with at most four resolver
+  workers. Socket-monitor tests prohibit OS file-descriptor duplication.
+- Cancellation before the first generated-file write, during initial state and
+  manifest snapshots, and after generated-file publication preserved resumable
+  state. Receipt/journal recovery refuses modified unowned content.
+- Export tests cover aggregate limits, stored members, private permissions,
+  working-file exclusion, total entries regardless of their manifest kind labels,
+  and removal of cancelled new ZIPs.
+
+After the full suite, the final total-entry cap was verified with **15 targeted
+tests passed** (operation limits, distribution, and CLI), including the new
+kind-label regression. The reviewer independently passed that regression too.
+Python syntax for 47 source/test/tool files, 22 local Markdown links, JavaScript
+syntax, and diff whitespace were checked. The refreshed zipapp's 28-file
+application inventory matches source bytes, includes the limits module, and
+excludes agent/skill artifacts; the launcher ZIP embeds that exact application.
+
+Chrome used a synthetic server and a deliberately small standard byte budget.
+It cancelled an active read, retained the recording URL, retried, reached the
+budget, approved larger limits plus fresh network consent, and completed the
+download. A new export returned to standard limits and required its own larger
+profile approval before succeeding. Watch opened isolated playback.
+English, Spanish, and Portuguese states were captured at 1,440, 390, and 320
+pixels without horizontal overflow; no JavaScript exceptions or CSP errors
+were reported. The CDP harness timed out while navigating file-to-HTTP; the
+successful run read the private launch file and navigated directly to its
+authenticated URL. The launch mechanism itself is unchanged by this delivery.
+
+The independent read-only reviewer ran **22 targeted Python tests**, the Node
+contracts, and diff whitespace checks. No blocking findings remained after the
+fixes. Its remaining recommendation about abrupt-termination JSON temporaries
+is documented in the resource contract and SH-07; it is not represented as solved.
+Native Windows/macOS, real disk exhaustion, power-loss transactions, larger
+legitimate recordings, and detailed recording parser complexity remain pending.
+
 ## Download network policy
 
 Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Chrome were used.
@@ -42,8 +94,9 @@ implementer rather than an independent repeat.
 
 Native Windows/macOS networking, proxy-required environments, full real-sample
 revalidation, and arbitrary routing changes remain outside this evidence.
-Per-job deadlines, aggregate budgets, and cancellation remain open; OS DNS
-resolution still follows system resolver timing.
+At this earlier checkpoint, per-job deadlines, aggregate budgets, cancellation,
+and OS resolver timing were still open. The later delivery above adds bounded
+waiting and cancellation without claiming it can kill an OS resolver call.
 
 Final checks:
 

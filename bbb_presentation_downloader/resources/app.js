@@ -9,6 +9,8 @@ let lastNotice = null;
 let poll;
 let statusRequest = null;
 let statusFailures = 0;
+let currentJob = null;
+let lastOperation = null;
 const byId = id => document.getElementById(id);
 const i18n = window.BBBI18n;
 const t = (key, params) => i18n.t(key, params);
@@ -114,7 +116,8 @@ async function refreshLibrary() {
     }, true);
     playButton.disabled = !item.complete;
     const zipButton = action(t('createZip'), async () => {
-      await request('/api/export', {id: item.id});
+      const job = await request('/api/export', {id: item.id});
+      lastOperation = {route: '/api/export', data: {id: item.id}, jobId: job.job_id};
       lastStatus = '';
       await refreshStatus(true);
     });
@@ -162,6 +165,7 @@ async function updateStatus() {
   const state = await request('/api/status');
   if (exiting || closed) return;
   const previousBusy = busy;
+  currentJob = state.job_id || null;
   busy = state.state === 'running';
   byId('download-button').disabled = busy;
   byId('recording-url').disabled = busy;
@@ -169,6 +173,10 @@ async function updateStatus() {
   byId('progress-panel').hidden = state.state === 'idle';
   byId('progress-panel').setAttribute('data-state', state.state);
   byId('progress').hidden = !busy;
+  byId('cancel-job').hidden = !busy || !currentJob;
+  byId('cancel-job').disabled = !!state.cancel_requested;
+  byId('cancel-job').textContent = t(state.cancel_requested ? 'cancelling' : 'cancelOperation');
+  byId('retry-larger').hidden = busy || !state.can_extend || !lastOperation || lastOperation.jobId !== currentJob;
   const defaults = {idle: 'ready', running: 'preparing', done: 'downloadComplete', incomplete: 'downloadIncomplete', error: 'operationFailed'};
   byId('job-message').textContent = t(state.message_key || defaults[state.state] || 'operationFailed');
   byId('job-detail').textContent = busy ? t('keepOpen') : (state.path || '');
@@ -185,26 +193,58 @@ async function updateStatus() {
   }
 }
 
-byId('download-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  notice('');
-  try {
-    const url = byId('recording-url').value.trim();
+async function startDownload(url, extended = false) {
+    const data = {url, extended_limits: extended};
+    let job;
     try {
-      await request('/api/download', {url});
+      job = await request('/api/download', data);
     } catch (error) {
       if (error.translationKey !== 'networkConsentRequired') throw error;
       const {origin, reason} = error.translationParams;
       if (typeof origin !== 'string' || !['networkPrivate', 'networkHttp', 'networkBoth'].includes(reason)) throw error;
       if (!window.confirm(t('confirmNetworkOrigin', {origin, reason: t(reason)}))) {
         notice('networkCancelled');
-        return;
+        return null;
       }
-      await request('/api/download', {url, approved_origin: origin, approved_reason: reason});
+      job = await request('/api/download', {...data, approved_origin: origin, approved_reason: reason});
+    }
+    lastOperation = {route: '/api/download', data: {url}, jobId: job.job_id};
+    return job;
+}
+
+byId('download-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  notice('');
+  try {
+    if (!await startDownload(byId('recording-url').value.trim())) return;
+    lastStatus = '';
+    await refreshStatus(true);
+  } catch (error) { showError(error); }
+});
+byId('cancel-job').addEventListener('click', async () => {
+  if (!busy || !currentJob) return;
+  byId('cancel-job').disabled = true;
+  try {
+    await request('/api/cancel', {job_id: currentJob});
+    await refreshStatus(true);
+  } catch (error) { showError(error); await refreshStatus(true).catch(showError); }
+});
+byId('retry-larger').addEventListener('click', async () => {
+  if (busy || !lastOperation || lastOperation.jobId !== currentJob || byId('retry-larger').hidden) return;
+  if (!window.confirm(t('confirmLargerLimits'))) return;
+  byId('retry-larger').disabled = true;
+  try {
+    const operation = lastOperation;
+    if (operation.route === '/api/download') {
+      if (!await startDownload(operation.data.url, true)) return;
+    } else {
+      const job = await request(operation.route, {...operation.data, extended_limits: true});
+      lastOperation = {...operation, jobId: job.job_id};
     }
     lastStatus = '';
     await refreshStatus(true);
   } catch (error) { showError(error); }
+  finally { byId('retry-larger').disabled = false; }
 });
 byId('open-folder').addEventListener('click', () => request('/api/folder', {}).catch(showError));
 byId('quit').addEventListener('click', async () => {

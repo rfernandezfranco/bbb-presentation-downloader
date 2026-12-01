@@ -4,6 +4,7 @@ import sys
 
 from .archive import download, pack, verify, load_manifest
 from .errors import ArchiveError
+from .limits import STANDARD, EXTENDED
 from .server import play
 
 
@@ -20,6 +21,7 @@ def main(argv=None):
     fetch.add_argument("--output", help="Carpeta de destino; por defecto se guarda en Descargas/BBB Recordings.")
     fetch.add_argument("--player-dir", help="Reproductor personalizado (opción avanzada); se incluye uno por defecto.")
     fetch.add_argument("--resume", action="store_true")
+    fetch.add_argument('--extended-limits', action='store_true', help='Use bounded larger limits for this operation only (128 GiB, 50,000 resources, 48 hours).')
     fetch.add_argument('--approve-origin', help='Authorize this exact HTTP or internal origin for this download only, e.g. http://bbb.internal:8080')
     for command in ("verify", "info", "play", "pack"):
         sub = commands.add_parser(command)
@@ -29,11 +31,13 @@ def main(argv=None):
             sub.add_argument("--no-browser", action="store_true")
         if command == "pack":
             sub.add_argument("--output", required=True)
+            sub.add_argument('--extended-limits', action='store_true', help='Use bounded larger limits for this export only.')
     args = parser.parse_args(argv)
     try:
         if args.command == "download":
             result = download(args.url, output=args.output, player_dir=args.player_dir, resume=args.resume,
-                              progress=lambda name: print("Descargando " + name, file=sys.stderr), approved_origin=args.approve_origin)
+                              progress=lambda name: print("Descargando " + name, file=sys.stderr), approved_origin=args.approve_origin,
+                              limits=EXTENDED if args.extended_limits else STANDARD)
             print(json.dumps({key: result[key] for key in ("status", "server_version", "compatibility", "issues")}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 2
         if args.command == "verify":
@@ -51,7 +55,7 @@ def main(argv=None):
                 raise ArchiveError("El puerto debe estar entre 0 y 65535.")
             play(args.directory, port=args.port, browser=not args.no_browser)
         elif args.command == "pack":
-            pack(args.directory, args.output)
+            pack(args.directory, args.output, limits=EXTENDED if args.extended_limits else STANDARD)
             print("Respaldo empaquetado.")
         return 0
     except ArchiveError as error:

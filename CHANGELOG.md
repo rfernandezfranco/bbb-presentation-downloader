@@ -6,6 +6,14 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Security
 
+- Bound downloads and exports with shared byte/resource/time budgets, dependency
+  and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
+  with absolute hard caps. Count existing data and new writes on resumption.
+- Add authenticated job-specific cancellation in the GUI, interrupt stalled
+  HTTP/TLS work, and bound DNS waits and stranded resolver workers.
+- Stage generated files with incremental hash receipts for resumable cancellation;
+  stream uncompressed recording ZIP members with reserve checks and remove
+  cancelled or failed partial exports.
 - Apply a per-download network policy with validated, pinned IP addresses,
   original-hostname TLS verification, same-origin redirects, and disabled proxies.
   HTTP and internal servers require explicit approval for each download in the

@@ -69,11 +69,14 @@ input:disabled { background: var(--paper); }
 .hint { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 10px 0 0; }
 .progress-panel { display: flex; align-items: flex-start; gap: 14px; padding: 16px; margin-top: 20px; background: var(--soft); border-radius: 8px; }
 .progress-panel > div { min-width: 0; }
+.job-copy { flex: 1; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .progress-panel p { margin: 0; }
 #job-message { font-weight: 600; font-size: 13px; }
 #job-detail { margin-top: 5px; overflow-wrap: anywhere; }
 .progress-panel[data-state="done"] { background: #edf5ef; color: var(--success); }
 .progress-panel[data-state="incomplete"] { background: #fff4e4; color: var(--warning); }
+.progress-panel[data-state="cancelled"] { background: var(--soft); }
 .progress-panel[data-state="error"] { background: #fbeff1; color: var(--error); }
 progress { width: 64px; height: 8px; margin-top: 6px; flex-shrink: 0; }
 details { color: var(--muted); font-size: 12px; margin-top: 16px; }
@@ -134,6 +137,9 @@ footer { display: flex; justify-content: space-between; gap: 24px; max-width: 11
   .download-panel { padding: 24px 20px; gap: 22px; }
   .input-row { flex-direction: column; }
   .primary { width: 100%; }
+  .progress-panel { flex-wrap: wrap; }
+  .job-copy { flex-basis: calc(100% - 78px); }
+  .job-actions { flex-basis: 100%; }
   .library-panel { margin-top: 32px; }
   .library-top { flex-wrap: wrap; gap: 6px 16px; }
   .folder-button { padding-left: 0; text-align: left; justify-content: flex-start; }

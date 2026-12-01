@@ -20,7 +20,8 @@ import unicodedata
 import webbrowser
 
 from .archive import download, load_manifest, pack, verify
-from .errors import ArchiveError
+from .errors import ArchiveError, LimitExceeded, OperationCancelled
+from .limits import Budget, STANDARD, EXTENDED
 from .http_service import LocalHTTPServer, LocalRequestHandler
 from .network import NetworkPolicy
 from .paths import default_library, recording_folder
@@ -90,6 +91,8 @@ class AppState:
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
         self.playbacks = {}
+        self.control = None
+        self.worker = None
 
     def archive(self, identifier):
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{16}", identifier):
@@ -114,45 +117,63 @@ class AppState:
                 continue
         return sorted(result, key=lambda item: item["created_at"], reverse=True)
 
-    def start(self, action, value, approved_origin=None, approved_reason=None):
+    def start(self, action, value, approved_origin=None, approved_reason=None, extended_limits=False):
         with self.lock:
             if self.job['state'] == 'running':
                 raise AppError('Please wait for the current operation to finish.', 'waitForOperation')
-        network_policy = None
-        if action == "download":
-            try:
-                destination = recording_folder(value, self.library)
-            except ArchiveError as error:
-                raise AppError(str(error), "invalidLink") from None
-            identifier = destination.name[len("Recording-"):]
-            from .recording import RecordingSource
-            network_policy = NetworkPolicy.prepare(RecordingSource.parse(value).base_url, approved_origin, approved_reason)
-        else:
-            destination = self.archive(value)
-            identifier = value
-        with self.lock:
-            if self.job["state"] == "running":
-                raise AppError("Please wait for the current operation to finish.", "waitForOperation")
-            self.job = {"state": "running", "operation": action, "id": identifier,
-                        "message": "Preparing your recording..." if action == "download" else "Creating your ZIP...",
-                        "message_key": "preparing" if action == "download" else "preparingZip",
-                        "resources": 0}
-            worker = Thread(target=self._work, args=(action, value, destination, network_policy), daemon=True)
-            worker.start()
+        budget = Budget(EXTENDED if extended_limits else STANDARD)
+        try:
+            network_policy = None
+            if action == "download":
+                try:
+                    destination = recording_folder(value, self.library)
+                except ArchiveError as error:
+                    raise AppError(str(error), "invalidLink") from None
+                identifier = destination.name[len("Recording-"):]
+                from .recording import RecordingSource
+                network_policy = NetworkPolicy.prepare(RecordingSource.parse(value).base_url, approved_origin, approved_reason, control=budget)
+            else:
+                destination = self.archive(value)
+                identifier = value
+            with self.lock:
+                if self.job["state"] == "running":
+                    raise AppError("Please wait for the current operation to finish.", "waitForOperation")
+                self.job = {"state": "running", "operation": action, "id": identifier, "job_id": secrets.token_hex(16),
+                            "cancel_requested": False, "can_extend": False,
+                            "message": "Preparing your recording..." if action == "download" else "Creating your ZIP...",
+                            "message_key": "preparing" if action == "download" else "preparingZip",
+                            "resources": 0}
+                self.control = budget
+                self.worker = Thread(target=self._work, args=(action, value, destination, network_policy, budget), daemon=True)
+                self.worker.start()
+        except BaseException:
+            budget.close()
+            raise
         return self.status()
 
-    def _work(self, action, value, destination, network_policy):
+    def cancel(self, job_id):
+        with self.lock:
+            if job_id != self.job.get('job_id'):
+                raise AppError('This operation is no longer current. Refresh and try again.', 'staleOperation')
+            if self.job['state'] == 'running':
+                self.job.update(cancel_requested=True, message_key='cancelling', message='Cancelling the operation...')
+                self.control.cancel()
+            return dict(self.job)
+
+    def _work(self, action, value, destination, network_policy, budget):
         def progress(name):
             with self.lock:
                 self.job["resources"] += 1
-                self.job["message"] = "Downloading your recording..."
-                self.job["message_key"] = "downloading"
+                if not self.job['cancel_requested']:
+                    self.job["message"] = "Downloading your recording..."
+                    self.job["message_key"] = "downloading"
 
         try:
             if action == "download":
                 result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress,
-                                  network_policy=network_policy)
+                                  network_policy=network_policy, budget=budget)
                 with self.lock:
+                    budget.check()
                     complete = result["status"] == "complete"
                     self.job.update(state="done" if complete else "incomplete", issues=result["issues"],
                                     message_key="downloadComplete" if complete else "downloadIncomplete",
@@ -165,9 +186,22 @@ class AppState:
                     target = self.library / (stem + " (%d).zip" % number)
                     number += 1
                 target = confined(self.library, target.name)
-                pack(destination, target)
+                pack(destination, target, budget=budget)
                 with self.lock:
+                    budget.check()
                     self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.", message_key="zipReady")
+        except OperationCancelled as error:
+            with self.lock:
+                self.job.update(state='cancelled', message=str(error), message_key='operationCancelled')
+        except LimitExceeded as error:
+            keys = {'bytes': 'limitBytes', 'resources': 'limitResources', 'depth': 'limitDepth',
+                    'references': 'limitReferences', 'time': 'limitTime', 'space': 'limitSpace',
+                    'document': 'limitDocument', 'resourceSize': 'limitResourceSize',
+                    'paths': 'limitPaths', 'metadata': 'limitMetadata'}
+            with self.lock:
+                self.job.update(state='error', message=str(error), message_key=keys.get(error.reason, 'operationFailed'),
+                                can_extend=budget.limits != EXTENDED and error.reason in
+                                ('bytes', 'resources', 'depth', 'references', 'time', 'resourceSize'))
         except (ArchiveError, OSError) as error:
             message = str(error) if isinstance(error, ArchiveError) else "Could not save the recording. Check disk space and folder permissions."
             with self.lock:
@@ -176,6 +210,8 @@ class AppState:
         except Exception:
             with self.lock:
                 self.job.update(state="error", message="The operation could not finish. Your downloaded files have been preserved.", message_key="operationFailed")
+        finally:
+            budget.close()
 
     def playback(self, identifier):
         folder = self.archive(identifier)
@@ -208,8 +244,13 @@ class AppState:
 
     def close(self):
         with self.lock:
+            if self.control:
+                self.control.cancel()
+            worker = self.worker
             playbacks = list(self.playbacks.values())
             self.playbacks.clear()
+        if worker:
+            worker.join(timeout=5)
         for server, thread in playbacks:
             server.shutdown()
             server.server_close()
@@ -286,9 +327,13 @@ class AppHandler(LocalRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError()
             route = urlsplit(self.path).path
-            fields = {"/api/download": {"url", "approved_origin", "approved_reason"}, "/api/play": {"id"}, "/api/export": {"id"},
-                      "/api/folder": {"id"}, "/api/quit": set()}
+            fields = {"/api/download": {"url", "approved_origin", "approved_reason", "extended_limits"},
+                      "/api/play": {"id"}, "/api/export": {"id", "extended_limits"},
+                      "/api/cancel": {"job_id"}, "/api/folder": {"id"}, "/api/quit": set()}
             if route not in fields or set(data) - fields[route]:
+                raise ValueError()
+            extended = data.get('extended_limits', False)
+            if type(extended) is not bool:
                 raise ValueError()
             state = self.server.state
             if route == "/api/download":
@@ -302,9 +347,14 @@ class AppHandler(LocalRequestHandler):
                 if ((approved_origin is None) != (approved_reason is None)
                         or (approved_reason is not None and approved_reason not in ('networkHttp', 'networkPrivate', 'networkBoth'))):
                     raise ValueError()
-                self.reply(202, state.start("download", url.strip(), approved_origin, approved_reason))
+                self.reply(202, state.start("download", url.strip(), approved_origin, approved_reason, extended))
             elif route == "/api/export":
-                self.reply(202, state.start("export", data.get("id")))
+                self.reply(202, state.start("export", data.get("id"), extended_limits=extended))
+            elif route == "/api/cancel":
+                job_id = data.get('job_id')
+                if not isinstance(job_id, str) or not re.fullmatch('[a-f0-9]{32}', job_id):
+                    raise ValueError()
+                self.reply(200, state.cancel(job_id))
             elif route == "/api/play":
                 self.reply(200, {"url": state.playback(data.get("id"))})
             elif route == "/api/folder":

@@ -32,6 +32,10 @@ def open_private(path, mode):
     return os.fdopen(descriptor, mode)
 
 
-def write_private(path, body):
+def write_private(path, body, control=None):
     with open_private(path, 'wb') as stream:
-        stream.write(body.encode('utf-8') if isinstance(body, str) else body)
+        data = body.encode('utf-8') if isinstance(body, str) else body
+        if control:
+            control.write(stream, data, path, count=False)
+        else:
+            stream.write(data)
