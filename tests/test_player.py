@@ -27,13 +27,15 @@ class PlayerTests(unittest.TestCase):
             for name, body in content.items():
                 archive.writestr(name, body)
         payload = stream.getvalue()
-        metadata = {"schema_version": 1, "revision": "test-revision", "sha256": hashlib.sha256(payload).hexdigest()}
+        metadata = {"schema_version": 1, "revision": "test-revision", "version": "fixture",
+                    "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
         return payload, metadata
 
     def install(self, payload, metadata):
         def resource(package, name):
             return payload if name == "player.zip" else json.dumps(metadata).encode()
-        with patch("bbb_presentation_downloader.player.resources.read_binary", side_effect=resource):
+        with patch("bbb_presentation_downloader.player.resources.read_binary", side_effect=resource), \
+                patch('bbb_presentation_downloader.player.BUNDLE_PIN', {key: metadata[key] for key in ('revision', 'version', 'size', 'sha256')}):
             return ensure_player(self.root / "cache")
 
     def test_extracts_and_reuses_the_included_player_without_build_tools(self):

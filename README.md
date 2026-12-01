@@ -9,7 +9,8 @@ across this range has not yet been verified.** See the
 
 ## Open the application
 
-You need **Python 3.8 or newer** and a web browser. If Python is not installed,
+You need a **security-supported CPython 3.11–3.15 release**, with its latest
+security update, and an updated web browser. If Python is not installed,
 install it once from [python.org](https://www.python.org/downloads/).
 Everything else is included: no Git, Node.js, npm, FFmpeg, or player build is
 needed to use the application.
@@ -30,6 +31,15 @@ The same launchers work from a source copy of this project. If your file manager
 does not run the launcher, open a terminal in that folder and run
 `python3 start.py` for a source copy, or
 `python3 BBB-Presentation-Downloader.pyz` for the portable package.
+Use the supported interpreter's command (for example `python3.11`) if your
+computer's `python3` still points to an older installation. The POSIX launchers
+automatically look for supported installed branches.
+
+The launcher opens a temporary private access file which connects your browser
+to the running application. If you use `--no-browser` or need to reopen the
+interface, open the **Local access file** printed in the terminal. The plain
+loopback URL alone does not grant access to your library. That file is removed
+when the application exits; do not share it with others.
 
 ## Interface language
 
@@ -118,6 +128,9 @@ Do not open the player's `index.html` directly: use the included launcher.
   and styles are prepared locally without contacting a build service.
 - Recordings preserve their original content, which may include names, chat,
   and private links. Review a copy before sharing it.
+- New recording folders and files use owner-only creation permissions on POSIX.
+  Existing permissions are preserved. Windows ACLs, shared drives, and cloud
+  synchronization remain dependent on your storage configuration.
 
 Integrity checks detect missing or changed files; they do not prove source
 authenticity or full functional parity. The archive manifest records these

@@ -4,6 +4,23 @@ Notable changes are recorded following Keep a Changelog.
 
 ## [Unreleased]
 
+### Security
+
+- Require a private launch capability for all graphical API reads and writes;
+  session discovery no longer exposes it. Browser launch uses a private temporary
+  access file, removes the bootstrap fragment, and preserves tab-local refresh.
+- Bound local HTTP workers and request-header/body deadlines, reject ambiguous
+  command framing, and use open-file metadata for media responses.
+- Validate archive manifest metadata and inventory paths before use, rejecting
+  duplicate JSON keys, malformed types, excessive lists, and path aliases.
+- Package application and recording runtimes from explicit inventories and check
+  the bundled player against an independent application pin.
+- Create new recording data and exports with owner-only POSIX permissions while
+  preserving existing permissions. Cross-platform ACL and filesystem race
+  protection remain work in progress.
+- Require security-supported CPython 3.11–3.15 branches, with conservative expiry;
+  POSIX launchers select an available supported interpreter automatically.
+
 ### Added
 
 - Conference start date, local time and zone, and playable duration in the

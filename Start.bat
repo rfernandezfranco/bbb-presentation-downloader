@@ -14,6 +14,6 @@ if not errorlevel 1 (
     if errorlevel 1 pause
     exit /b
 )
-echo Please install Python 3.8 or newer from https://www.python.org/downloads/
+echo Please install Python 3.11 or newer from https://www.python.org/downloads/
 echo Then open this file again. Git, Node.js and npm are not required.
 pause

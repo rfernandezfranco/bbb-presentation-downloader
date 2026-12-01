@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -180,6 +181,21 @@ class ArchiveTests(unittest.TestCase):
             pack(self.output, target)
         (self.output / "recording/extra.txt").write_text("not in inventory")
         self.assertTrue(verify(self.output))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX permission semantics')
+    def test_download_and_export_create_only_private_new_data(self):
+        previous = os.umask(0)
+        try:
+            with recording_server() as (origin, _):
+                self.fetch(origin)
+            target = self.root / 'private.zip'
+            pack(self.output, target)
+        finally:
+            os.umask(previous)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        for path in [self.output, *self.output.rglob('*')]:
+            with self.subTest(path=path.relative_to(self.root)):
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
 
 
 if __name__ == "__main__":

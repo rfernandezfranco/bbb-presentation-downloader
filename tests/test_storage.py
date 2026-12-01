@@ -1,0 +1,38 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from bbb_presentation_downloader.errors import ArchiveError
+from bbb_presentation_downloader.storage import mkdir_private, open_private
+
+
+@unittest.skipUnless(os.name == 'posix', 'POSIX permission semantics')
+class StorageTests(unittest.TestCase):
+    def test_new_data_is_owner_only_even_with_permissive_umask(self):
+        with TemporaryDirectory() as temp:
+            previous = os.umask(0)
+            try:
+                directory = Path(temp) / 'new' / 'nested'
+                mkdir_private(directory)
+                with open_private(directory / 'clip', 'wb') as stream:
+                    stream.write(b'private')
+            finally:
+                os.umask(previous)
+            self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(directory.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((directory / 'clip').stat().st_mode & 0o777, 0o600)
+
+    def test_existing_folder_permissions_are_preserved_and_symlinks_rejected(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            root.chmod(0o750)
+            mkdir_private(root)
+            self.assertEqual(root.stat().st_mode & 0o777, 0o750)
+            target = root / 'target'
+            target.write_bytes(b'keep')
+            (root / 'link').symlink_to(target)
+            with self.assertRaises((ArchiveError, OSError)):
+                with open_private(root / 'link', 'wb'):
+                    pass
+            self.assertEqual(target.read_bytes(), b'keep')

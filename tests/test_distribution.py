@@ -2,6 +2,8 @@ from contextlib import redirect_stdout
 import io
 import json
 import os
+import re
+from html import unescape
 from pathlib import Path
 from queue import Queue
 import subprocess
@@ -11,6 +13,7 @@ from threading import Thread
 import time
 import unittest
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from bbb_presentation_downloader.archive import verify
 from tests.support import MEETING, recording_server
@@ -34,8 +37,13 @@ class DistributionTests(unittest.TestCase):
                 line = lines.get(timeout=15)
                 self.assertIn("http://127.0.0.1:", line)
                 origin = line.strip().split(" ")[-1].rstrip("/")
-                with urlopen(origin + "/api/session") as response:
-                    token = json.load(response)["token"]
+                access_line = process.stdout.readline().strip()
+                self.assertTrue(access_line.startswith('Local access file: '))
+                access_file = Path(access_line[len('Local access file: '):])
+                access_url = unescape(re.search(r'href="([^"]+)"', access_file.read_text()).group(1))
+                token = urlsplit(access_url).fragment.removeprefix('access=')
+                with urlopen(Request(origin + "/api/session", headers={'X-BBB-Token': token})) as response:
+                    self.assertNotIn('token', json.load(response))
 
                 def post(route, value):
                     request = Request(origin + route, data=json.dumps(value).encode(), headers={
@@ -46,7 +54,7 @@ class DistributionTests(unittest.TestCase):
                 def wait_job():
                     end = time.monotonic() + 40
                     while time.monotonic() < end:
-                        with urlopen(origin + "/api/status") as response:
+                        with urlopen(Request(origin + "/api/status", headers={'X-BBB-Token': token})) as response:
                             status = json.load(response)
                         if status["state"] != "running":
                             return status

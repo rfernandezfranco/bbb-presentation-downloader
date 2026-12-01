@@ -14,8 +14,38 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Explicit release inventory. Adding a module or resource requires review here;
+# a broad glob must never pick up a maintainer's untracked/private file.
+APPLICATION_FILES = (
+    '__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py', 'errors.py', 'http_service.py',
+    'locking.py', 'manifest.py', 'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py', 'storage.py', 'transfer.py',
+    'resources/__init__.py', 'resources/Play.bat', 'resources/Play.command', 'resources/Play.sh',
+    'resources/app.html', 'resources/app.js', 'resources/i18n.js', 'resources/style.css',
+    'resources/player-bundle.json', 'resources/player.zip',
+)
+
+
+def application_inventory():
+    source = ROOT / 'bbb_presentation_downloader'
+    actual = set()
+    for path in source.rglob('*'):
+        relative = path.relative_to(source)
+        if path.is_symlink():
+            raise ValueError('Symbolic links are not allowed in application sources')
+        if '__pycache__' in relative.parts or path.suffix == '.pyc':
+            continue
+        if path.is_file():
+            actual.add(relative.as_posix())
+    if actual != set(APPLICATION_FILES):
+        raise ValueError('Application files do not match the reviewed packaging inventory')
+    for name in ('Start.bat', 'Start.command', 'Start.sh', 'LICENSE'):
+        if (ROOT / name).is_symlink() or not (ROOT / name).is_file():
+            raise ValueError('Missing or unsafe distribution input: ' + name)
+    return [(name, source / name) for name in APPLICATION_FILES]
+
 
 def package(output):
+    inputs = application_inventory()
     # Validate the shipped bundle before putting it into a distribution.
     sys.path.insert(0, str(ROOT))
     from bbb_presentation_downloader.player import _bundle
@@ -29,22 +59,22 @@ def package(output):
         stage = Path(temporary)
         package_root = stage / "bbb_presentation_downloader"
         package_root.mkdir()
-        for source in sorted((ROOT / "bbb_presentation_downloader").glob("*.py")):
-            shutil.copyfile(source, package_root / source.name)
-        shutil.copytree(ROOT / "bbb_presentation_downloader/resources", package_root / "resources",
-                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for name, source in inputs:
+            target = package_root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
         shutil.copyfile(ROOT / "LICENSE", package_root / "resources/LICENSE")
         (stage / "__main__.py").write_text(
             'import sys\n'
-            'if sys.version_info < (3, 8):\n'
-            ' raise SystemExit("Please install Python 3.8 or newer from https://www.python.org/downloads/")\n'
+            'if sys.version_info < (3, 11):\n'
+            ' raise SystemExit("Please install Python 3.11 or newer from https://www.python.org/downloads/")\n'
             'from bbb_presentation_downloader.app import main\n'
             'raise SystemExit(main())\n', encoding="utf-8")
         zipapp.create_archive(stage, target=app, interpreter="/usr/bin/env python3",
                               compressed=True)
     guide = (
         "BBB Presentation Downloader\n\n"
-        "Requires Python 3.8 or newer and a web browser.\n"
+        "Requires a security-supported CPython 3.11–3.15 release and an updated web browser.\n"
         "If Python is missing, install it once from https://www.python.org/downloads/\n\n"
         "The interface follows your browser language: English, Spanish, or Portuguese.\n"
         "Button names in these instructions use English.\n\n"

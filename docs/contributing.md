@@ -5,8 +5,13 @@ launcher; the player is already included and no build tools are required.
 
 ## Run and test
 
-The Python runtime has no third-party dependencies. The full development test
-suite also requires Node.js >=22 for dependency-free JavaScript contract tests:
+The Python runtime has no third-party dependencies. Use a security-supported
+CPython 3.11–3.15 release with current security patches. `runtime.py` rejects
+unrecognized branches and expires each accepted branch conservatively on October 1
+of its scheduled end-of-support year. Review that table when adding support for
+a new branch. This branch check does not establish the host's patch status.
+The full development test suite also requires Node.js >=22 for dependency-free
+JavaScript contract tests:
 
 ```bash
 python3 start.py
@@ -26,7 +31,10 @@ For a headless application or a separate library, use:
 python3 start.py --no-browser --library-dir build/test-library
 ```
 
-The printed local URL can be opened in a browser. `BBB_PLAYER_CACHE` can override
+Open the printed **Local access file** in a browser; the plain local URL no longer
+provides credentials. It is created in an owner-private temporary directory and
+removed on normal shutdown. Never copy its contents or browser credentials into
+logs, bug reports, or command arguments. `BBB_PLAYER_CACHE` can override
 the player cache for isolated tests. Otherwise the cache follows the platform's
 standard user cache directory; no repository folder is required.
 
@@ -45,6 +53,9 @@ performed when a user opens it.
 
 The packager preserves existing distributions. To rebuild, choose a new output
 directory with `--output-dir` or remove only your own previous build artifacts.
+The source/resource set must match `APPLICATION_FILES` in `tools/package_app.py`;
+unexpected files and symlinks cause packaging to fail. Add new production modules
+to that reviewed list and to `RUNTIME_MODULES` in `archive.py` where needed.
 
 ## Rebuild the included player
 
@@ -65,6 +76,10 @@ preserves the upstream checkout. `tools/bundle_player.py` regenerates the tracke
 generated assets by hand. Fixed ZIP timestamps and ordering make bundling the
 same player files reproducible. Both the player source and third-party notices
 are included in the bundle. Re-run application packaging after changing it.
+After reviewing a new player bundle, update the independent `BUNDLE_PIN` in
+`player.py` (revision, version, byte size, and SHA-256). A replacement ZIP and its
+adjacent metadata are insufficient to bypass this pin. The pin is internal
+integrity checking, not a substitute for an external application signature.
 
 ## Browser checks
 
@@ -82,10 +97,20 @@ recordings, browser profiles, or reports containing private recording content.
 
 ## Storage and isolation
 
-The browser application binds only to loopback. Mutating requests require the
-expected Host, exact Origin, JSON content type, and a session token. The API
-accepts recording identifiers rather than arbitrary filesystem paths. Each
-player runs on a separate local origin from the application's privileged API.
+The browser application binds only to loopback. All API reads and writes require
+the launch capability; `/api/session` returns the library path only to an
+authenticated caller and never returns a capability. Writes also require the
+expected Host, exact Origin, JSON content type, and bounded Content-Length with
+no Transfer-Encoding. The bootstrap fragment is removed from browser history and
+stored in origin/port-scoped sessionStorage for reloads. No authentication cookie
+is used. The API accepts recording identifiers rather than arbitrary paths.
+Each player still runs on a separate local origin; playback capabilities are a
+later work item and must not be reported as implemented.
+
+Both listeners limit concurrent connections to 32 and the accept backlog to 16.
+Request headers and authenticated command bodies have absolute 10-second
+deadlines. Media response duration is not subject to that request deadline, but
+stalled socket reads/writes time out after 10 seconds of inactivity.
 
 The bundled player is verified before extraction. Cache entries are checked
 against the trusted bundle on reuse; unexpected cache contents are preserved

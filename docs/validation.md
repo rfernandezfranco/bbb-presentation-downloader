@@ -1,5 +1,52 @@
 # Validation
 
+## Localized security hardening
+
+Date: 2026-12-01. The current security delivery was tested on Linux with
+CPython 3.11.13, Node.js 22.23.2, and Chrome. Other accepted Python branches were
+checked through version-policy unit tests, not executed on this machine. The
+host's Python patch level is recorded as evidence, not certified as current.
+
+- `python3.11 -B -m unittest discover -v`: **75 tests passed**, including the
+  frontend wrapper and a packaged application running outside the repository.
+- The direct Node frontend/i18n run passed **22 contract tests**, including
+  fragment removal, sessionStorage reload, missing/malformed credentials, and
+  authentication of every API call.
+- New Python regressions cover API GET/HEAD/POST authorization, no public token
+  endpoint, transfer framing rejection, private browser handoff without a token
+  in browser arguments/stdout, incomplete headers, slow-drip bodies, connection
+  capacity recovery, manifest types/aliases/duplicate keys/cardinality/byte
+  limits, packaging inventory, coordinated player/metadata replacement, support
+  expiry, and private data creation under permissive POSIX umask.
+- The five authorized existing schema-1 manifests were read successfully without
+  modifying their archives or claiming new functional compatibility evidence.
+- Chrome opened the owner-private access HTML, cleared the bootstrap fragment,
+  denied unauthenticated API reads, returned no token in authenticated session
+  discovery, retained access after reload and language change, saved a synthetic
+  recording, exported a ZIP, and opened isolated playback. No JavaScript
+  exceptions or CSP errors were reported.
+- JavaScript and POSIX launcher syntax, local Markdown links, and diff whitespace
+  were checked separately.
+
+Socket tests initially failed under the restricted sandbox; they passed with
+loopback access authorized. Early Chrome automation attempts timed out while
+activating the initial page, and one temporary-profile cleanup failed before
+writing its report. The harness was changed to attach to a stable public GUI
+page before navigating to the access file and to save results before cleanup;
+the complete repeated flow passed. These harness failures were not attributed
+to application behavior.
+
+Independent review found a stream-variable shadowing regression and a capability
+exposure through browser-launch arguments during development. Both were fixed
+and regression-tested. The reviewer independently passed targeted Python and
+Node checks. Native Windows/macOS execution, Windows ACLs, network/removable
+filesystem semantics, full parser fuzzing, and multiple-OS-user testing remain
+unverified. Playback capabilities, SSRF restrictions, aggregate download budgets,
+data-only archives, signed runtimes, and external release authentication remain
+open in the [hardening plan](security-hardening-plan.md).
+
+## Earlier validation history
+
 Date: 2026-11-30. Observed environment: Linux, Python 3.8.10, Node.js 22.23.2,
 npm 10.9.8, and Google Chrome 151.0.7922.108. These results are not extrapolated
 to other operating systems, browsers, or codecs.

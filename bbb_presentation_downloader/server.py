@@ -1,17 +1,18 @@
 """Loopback-only, inventory-limited static HTTP server with media seeking."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import mimetypes
+import os
 from pathlib import Path
 import re
 from urllib.parse import unquote, urlsplit
 import webbrowser
 
 from .errors import ArchiveError
+from .http_service import LocalHTTPServer, LocalRequestHandler
 from .transfer import confined
 
 
-class _Handler(BaseHTTPRequestHandler):
+class _Handler(LocalRequestHandler):
     server_version = "BBBLocal"
 
     def do_GET(self):
@@ -38,7 +39,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         with stream:
-            size = path.stat().st_size
+            size = os.fstat(stream.fileno()).st_size
             start, end = 0, size - 1
             range_value = self.headers.get("Range")
             if range_value:
@@ -97,7 +98,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def create_server(root, inventory, port=0):
-    server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    server = LocalHTTPServer(("127.0.0.1", port), _Handler)
     server.daemon_threads = True
     server.root = Path(root).resolve()
     server.inventory = frozenset(inventory)

@@ -10,6 +10,8 @@ async function interfaceContext(options = {}) {
   const elements = new Map();
   const timers = new Map();
   const requests = [];
+  const requestOptions = [];
+  const storage = new Map(Object.entries(options.storage || {}));
   let now = 0, timerId = 0;
   let statusBarrier = null;
   let releaseStatus;
@@ -30,6 +32,10 @@ async function interfaceContext(options = {}) {
   const windowEvents = {};
   const documentEvents = {};
   const window = {close() {closeCalls++; if (options.blockClose) throw new Error('Browser blocked close');},
+    location: {hash: options.hash === undefined ? '#access=' + 'S'.repeat(43) : options.hash, pathname: '/', search: ''},
+    sessionStorage: {getItem(key) {return storage.get(key) || null;}, setItem(key, value) {storage.set(key, value);},
+      removeItem(key) {storage.delete(key);}},
+    history: {replaceState() {window.location.hash = '';}},
     open() {const tab = {location: {}}; tabs.push(tab); return tab;},
     addEventListener(name, handler) {windowEvents[name] = handler;}};
   const context = vm.createContext({window, URL, navigator: {languages: options.languages || ['en-US'], language: (options.languages || ['en-US'])[0]},
@@ -41,8 +47,9 @@ async function interfaceContext(options = {}) {
     clearTimeout(id) {timers.delete(id);},
     setInterval(callback, delay) {const id = ++timerId; timers.set(id, {callback, due: now + delay, repeat: delay}); return id;},
     clearInterval(id) {timers.delete(id);},
-    fetch: async route => {
+    fetch: async (route, init) => {
       requests.push(route);
+      requestOptions.push(init);
       if (route === '/api/status') {
         if (statusBarrier) {const pending = statusBarrier; statusBarrier = null; await pending;}
         if (options.failStatus) throw Error('Connection lost');
@@ -52,7 +59,7 @@ async function interfaceContext(options = {}) {
         if (options.rejectQuit) return {ok: false, json: async () => ({error: 'Still downloading', error_key: 'waitBeforeExit'})};
         return new Promise(resolve => {resolveQuit = () => resolve({ok: true, json: async () => ({ok: true})});});
       }
-      const data = route === '/api/session' ? {token: 'synthetic', folder: '/downloads'}
+      const data = route === '/api/session' ? {folder: '/downloads'}
         : route === '/api/play' ? {url: 'http://127.0.0.1:54321/'}
         : route === '/api/status' ? (options.status || {state: 'idle', message: 'Ready'}) : {recordings: options.recordings || []};
       return {ok: true, json: async () => data};
@@ -61,7 +68,8 @@ async function interfaceContext(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(resources, 'i18n.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(resources, 'app.js'), 'utf8'), context);
   await new Promise(setImmediate);
-  return {element, controls, timers, tabs, requests, closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
+  return {element, controls, timers, tabs, requests, requestOptions, storage, window,
+    closeCalls: () => closeCalls, finishQuit: () => resolveQuit(),
     deferNextStatus() {statusBarrier = new Promise(resolve => {releaseStatus = resolve;});},
     async releaseStatus() {releaseStatus(); await new Promise(setImmediate);},
     deferNextLibrary() {libraryBarrier = new Promise(resolve => {releaseLibrary = resolve;});},
@@ -92,6 +100,29 @@ async function interfaceContext(options = {}) {
       await new Promise(setImmediate);
     }};
 }
+
+test('launch capability is removed from history and authenticates every API read and write', async () => {
+  const app = await interfaceContext();
+  assert.equal(app.window.location.hash, '');
+  assert.equal(app.storage.get('bbb-access'), 'S'.repeat(43));
+  await app.submit();
+  assert.ok(app.requestOptions.every(init => init.headers['X-BBB-Token'] === 'S'.repeat(43)));
+  assert.ok(app.requests.includes('/api/download'));
+  const pending = app.quit();
+  app.finishQuit();
+  await pending;
+  assert.equal(app.storage.has('bbb-access'), false);
+});
+
+test('refresh restores the tab credential and a missing or malformed capability sends no API calls', async () => {
+  const refreshed = await interfaceContext({hash: '', storage: {'bbb-access': 'S'.repeat(43)}});
+  assert.ok(refreshed.requests.includes('/api/library'));
+  for (const hash of ['', '#access=bad', '#access=' + 'S'.repeat(43) + '&extra=1']) {
+    const app = await interfaceContext({hash});
+    assert.deepEqual(app.requests, []);
+    assert.match(app.element('notice').textContent, /reopen/i);
+  }
+});
 
 test('Exit app waits for shutdown confirmation before closing its tab', async () => {
   const app = await interfaceContext();

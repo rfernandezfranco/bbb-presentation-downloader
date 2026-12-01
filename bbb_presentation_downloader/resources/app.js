@@ -34,7 +34,7 @@ function showError(error) {
 }
 
 async function request(route, data) {
-  const options = data === undefined ? {} : {
+  const options = data === undefined ? {headers: {'X-BBB-Token': token}} : {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-BBB-Token': token}, body: JSON.stringify(data),
   };
   let response, result;
@@ -203,6 +203,8 @@ byId('quit').addEventListener('click', async () => {
   try {
     await request('/api/quit', {});
     closed = true;
+    token = '';
+    try { window.sessionStorage.removeItem('bbb-access'); } catch (_) { /* Server has already stopped. */ }
     clearTimeout(poll);
     document.querySelectorAll('button,input').forEach(control => { control.disabled = true; });
     notice('closed');
@@ -218,8 +220,17 @@ byId('quit').addEventListener('click', async () => {
 
 (async () => {
   try {
+    const match = /^#access=([A-Za-z0-9_-]{43})$/.exec(window.location.hash);
+    if (window.location.hash.startsWith('#access=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (!match) throw translatedError('reopenApp');
+      token = match[1];
+      window.sessionStorage.setItem('bbb-access', token);
+    } else {
+      token = window.sessionStorage.getItem('bbb-access') || '';
+    }
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw translatedError('reopenApp');
     const session = await request('/api/session');
-    token = session.token;
     byId('storage-folder').textContent = session.folder;
     await refreshStatus();
   } catch (error) { showError(error); }

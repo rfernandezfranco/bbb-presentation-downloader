@@ -37,21 +37,50 @@ its data has been validated.
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
 | SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
-| SH-02 Loopback capabilities and local-client isolation | P0 | Not started | None |
+| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI API protected | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Not started | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Not started | Measurements from authorized samples |
-| SH-05 Supported and packaged runtime policy | P0 | Not started | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Not started | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Not started | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation | None |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Not started | SH-02 |
-| SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Not started | SH-04 shared budget primitives |
-| SH-10 Bounded local HTTP service | P2 | Not started | SH-02, SH-06 |
+| SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
+| SH-10 Bounded local HTTP service | P2 | Partial: connection bounds and deadlines | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Not started | SH-01, SH-07 |
 | SH-12 Hosted-edition architecture | Deferred | Not started | All local P0 items; separate authorization |
 
 This table is the canonical durable status tracker. Update it only when an item
 has implementation and validation evidence; do not use the changelog as a task
 tracker.
+
+### Delivery 1: localized hardening, 2026-12-01
+
+Implemented and regression-tested:
+
+- Schema-1 manifest type, inventory namespace, byte/cardinality, duplicate JSON
+  key, digest/size, date, and canonical path checks before consumption.
+- Explicit source/resource release inventory and recording runtime inventory;
+  independent application pin for the included player bundle.
+- CPython 3.11–3.15 branch gate with conservative support expiry and automatic
+  POSIX interpreter selection. Host patch freshness remains the user's
+  responsibility until a managed runtime is distributed.
+- Owner-only POSIX creation for new library, cache, partial, runtime, manifest,
+  and export files; existing permissions are preserved.
+- Ten-second absolute request-header and command-body deadlines, at most 32
+  active connections and a backlog of 16 on both local services. Media duration
+  remains unrestricted by the request deadline.
+- GUI API capability required for all GET/HEAD/POST routes, including session,
+  status and library. The capability is absent from session responses, stdout,
+  and browser process arguments. A private temporary HTML file transfers it in a
+  fragment, and origin/port-scoped sessionStorage supports browser refresh.
+
+These subsets do not complete their parent work items. Playback still lacks a
+capability; SSRF policy, aggregate download budgets, cancellation, data-only ZIPs,
+native signed runtimes, Windows ACL validation, filesystem race protection,
+recording parser complexity limits, signatures, SBOMs, and provenance remain open.
+The baseline assessment continues to describe its reviewed revision; use this
+record and [validation evidence](validation.md#localized-security-hardening) for
+the subsequent implementation state.
 
 ## Target architecture decisions
 

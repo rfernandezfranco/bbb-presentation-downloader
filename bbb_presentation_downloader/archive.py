@@ -12,8 +12,16 @@ import zipfile
 
 from .errors import ArchiveError
 from .locking import file_lock
+from .manifest import MAX_MANIFEST_BYTES, unique_object, validate_manifest
+from .storage import mkdir_private, open_private, write_private
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document
 from .transfer import Transfer, confined, file_hash, write_json
+
+
+RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
+                   'errors.py', 'http_service.py', 'locking.py', 'manifest.py',
+                   'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py',
+                   'storage.py', 'transfer.py')
 
 
 def _entry(root, path, kind):
@@ -95,7 +103,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None):
             name = path.relative_to(output).as_posix()
             if path.is_symlink() or (path.is_file() and name not in allowed and not name.startswith(".transfer/")):
                 raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
-    output.mkdir(parents=True, exist_ok=True)
+    mkdir_private(output)
     with file_lock(confined(output, ".download.lock")):
         write_json(state_path, state)
         return _download(source, output, player, player_files, state, progress)
@@ -110,8 +118,8 @@ def _download(source, output, player, player_files, state, progress):
 
     recording = confined(output, "recording")
     work = confined(output, ".transfer")
-    recording.mkdir(exist_ok=True)
-    work.mkdir(exist_ok=True)
+    mkdir_private(recording)
+    mkdir_private(work)
     transfer = Transfer(source, recording, work)
     found, absent, issues = {}, set(), set()
     scheduled = set()
@@ -190,36 +198,36 @@ def _download(source, output, player, player_files, state, progress):
         target = confined(recording, relative)
         if target.is_file() and relative in scheduled:
             raise ArchiveError("Colisión entre reproductor y grabación.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(original, target)
+        mkdir_private(target.parent)
+        with original.open('rb') as source_stream, open_private(target, 'wb') as destination_stream:
+            shutil.copyfileobj(source_stream, destination_stream)
         own(["recording/" + relative])
         # A resumed download may already contain the previous player copy.
         files = [entry for entry in files if entry["path"] != target.relative_to(output).as_posix()]
         files.append(_entry(output, target, "player"))
 
     runtime = confined(output, "runtime/bbb_presentation_downloader")
-    runtime.mkdir(parents=True, exist_ok=True)
-    originals = sorted(name for name in resources.contents("bbb_presentation_downloader") if name.endswith(".py"))
-    for name in originals:
+    mkdir_private(runtime)
+    for name in RUNTIME_MODULES:
         target = confined(output, "runtime/bbb_presentation_downloader/" + name)
-        target.write_bytes(resources.read_binary("bbb_presentation_downloader", name))
+        write_private(target, resources.read_binary("bbb_presentation_downloader", name))
         own(["runtime/bbb_presentation_downloader/" + name])
         files.append(_entry(output, target, "runtime"))
     launcher = confined(output, "play.py")
-    launcher.write_text(
-        '"""Play this archive using Python 3.8+; no installation required."""\n'
+    write_private(launcher,
+        '"""Play this archive using security-supported CPython 3.11+ ."""\n'
         'import sys\nfrom pathlib import Path\nsys.dont_write_bytecode = True\n'
         'root = Path(__file__).resolve().parent\n'
         'sys.path.insert(0, str(root / "runtime"))\n'
         'from bbb_presentation_downloader.cli import main\n'
-        'raise SystemExit(main(["play", str(root)] + sys.argv[1:]))\n', encoding="utf-8")
+        'raise SystemExit(main(["play", str(root)] + sys.argv[1:]))\n')
     files.append(_entry(output, launcher, "runtime"))
     own(["play.py"])
     for name in ("Play.bat", "Play.command", "Play.sh"):
         target = confined(output, name)
-        target.write_bytes(resources.read_binary("bbb_presentation_downloader.resources", name))
+        write_private(target, resources.read_binary("bbb_presentation_downloader.resources", name))
         if name.endswith((".command", ".sh")):
-            target.chmod(0o755)
+            target.chmod(0o700)
         own([name])
         files.append(_entry(output, target, "runtime"))
     try:
@@ -229,7 +237,7 @@ def _download(source, output, player, player_files, state, progress):
         license_body = license_file.read_bytes() if license_file.is_file() else None
     if license_body is not None:
         target = confined(output, "LICENSE")
-        target.write_bytes(license_body)
+        write_private(target, license_body)
         own(["LICENSE"])
         files.append(_entry(output, target, "license"))
     manifest = {
@@ -248,14 +256,13 @@ def _download(source, output, player, player_files, state, progress):
 def load_manifest(root):
     path = confined(root, "manifest.json")
     try:
-        if path.stat().st_size > 32 * 1024 * 1024:
+        with path.open('rb') as stream:
+            body = stream.read(MAX_MANIFEST_BYTES + 1)
+        if len(body) > MAX_MANIFEST_BYTES:
             raise ValueError()
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        if (manifest.get("schema_version") != 1 or not isinstance(manifest.get("files"), list)
-                or not manifest["files"]):
-            raise ValueError()
-        return manifest
-    except (OSError, ValueError, AttributeError, UnicodeError):
+        manifest = json.loads(body, object_pairs_hook=unique_object)
+        return validate_manifest(manifest)
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
         raise ArchiveError("Manifiesto ausente, inválido o con versión no soportada.") from None
 
 
@@ -305,7 +312,7 @@ def pack(root, target):
     else:
         raise ArchiveError("El ZIP debe guardarse fuera del respaldo.")
     try:
-        with target.open("xb") as stream:
+        with open_private(target, "xb") as stream:
             try:
                 with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                     for name in ["manifest.json"] + [entry["path"] for entry in manifest["files"]]:

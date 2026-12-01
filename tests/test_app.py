@@ -36,8 +36,32 @@ class AppTests(unittest.TestCase):
         self.thread.join()
 
     def get(self, route):
-        with urlopen(self.url + route) as response:
+        with urlopen(Request(self.url + route, headers={'X-BBB-Token': self.server.state.token})) as response:
             return json.load(response)
+
+    def test_all_api_reads_require_launch_secret_and_never_return_it(self):
+        for route in ('/api/session', '/api/status', '/api/library'):
+            for method in ('GET', 'HEAD'):
+                for headers in ({}, {'X-BBB-Token': 'wrong'}, {'X-BBB-Token': '\u00e9'}):
+                    with self.subTest(route=route, method=method, headers=headers), self.assertRaises(HTTPError) as caught:
+                        urlopen(Request(self.url + route, headers=headers, method=method))
+                    self.assertEqual(caught.exception.code, 403)
+        self.assertNotIn('token', self.get('/api/session'))
+        self.assertNotIn(self.server.state.token, json.dumps(self.get('/api/status')))
+        with self.assertRaises(HTTPError):
+            urlopen(self.url + '/api/session?token=' + self.server.state.token)
+
+    def test_authenticated_cross_site_reads_and_malformed_framing_are_rejected(self):
+        for route in ('/api/session', '/api/status', '/api/library'):
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(Request(self.url + route, headers={'X-BBB-Token': self.server.state.token,
+                                                         'Sec-Fetch-Site': 'cross-site'}))
+            self.assertEqual(caught.exception.code, 403)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(Request(self.url + '/api/quit', data=b'{}', headers={
+                'X-BBB-Token': self.server.state.token, 'Origin': self.url,
+                'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked'}))
+        self.assertEqual(caught.exception.code, 400)
 
     def post(self, route, data, origin=None, token=None):
         headers = {"Content-Type": "application/json", "Origin": origin or self.url,

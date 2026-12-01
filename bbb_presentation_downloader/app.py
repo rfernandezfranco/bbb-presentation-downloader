@@ -3,7 +3,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import hmac
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import html
 from importlib import resources
 import json
 import os
@@ -14,15 +14,18 @@ import shutil
 import subprocess
 import sys
 from threading import RLock, Thread
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 import unicodedata
 import webbrowser
 
 from .archive import download, load_manifest, pack, verify
 from .errors import ArchiveError
+from .http_service import LocalHTTPServer, LocalRequestHandler
 from .paths import default_library, recording_folder
 from .recording import parse_document
 from .server import create_server
+from .storage import mkdir_private, write_private
 from .transfer import confined
 
 
@@ -81,7 +84,7 @@ class AppState:
         self.library = Path(library).absolute()
         if self.library.is_symlink():
             raise ArchiveError("The library folder must not be a symbolic link.")
-        self.library.mkdir(parents=True, exist_ok=True)
+        mkdir_private(self.library)
         self.token = secrets.token_urlsafe(32)
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
@@ -205,11 +208,16 @@ class AppState:
             thread.join()
 
 
-class AppHandler(BaseHTTPRequestHandler):
+class AppHandler(LocalRequestHandler):
     server_version = "BBBApp"
 
     def valid_host(self):
-        return self.headers.get("Host") in self.server.allowed_hosts
+        return len(self.headers.get_all('Host', [])) == 1 and self.headers.get("Host") in self.server.allowed_hosts
+
+    def authenticated(self):
+        tokens = self.headers.get_all('X-BBB-Token', [])
+        return (len(tokens) == 1 and len(tokens[0]) == 43
+                and hmac.compare_digest(tokens[0].encode('utf-8'), self.server.state.token.encode('ascii')))
 
     def reply(self, code, body, content_type="application/json; charset=utf-8", head=False):
         if not isinstance(body, bytes):
@@ -229,18 +237,23 @@ class AppHandler(BaseHTTPRequestHandler):
         self.do_GET(head=True)
 
     def do_GET(self, head=False):
-        if not self.valid_host() or self.headers.get("Sec-Fetch-Site") == "cross-site":
+        if not self.valid_host():
             self.reply(403, {"error": "This application is available only on this computer."}, head=head)
             return
         route = urlsplit(self.path).path
         state = self.server.state
+        if route.startswith('/api/') and (not self.authenticated()
+                or self.headers.get('Sec-Fetch-Site') == 'cross-site'
+                or (self.headers.get('Origin') is not None and self.headers['Origin'] != 'http://' + self.headers['Host'])):
+            self.reply(403, {'error': 'Reopen the application using its local access file.', 'error_key': 'reopenApp'}, head=head)
+            return
         if route in ("/", "/app.js", "/i18n.js", "/style.css"):
             name, kind = {"/": ("app.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                           "/i18n.js": ("i18n.js", "text/javascript"),
                           "/style.css": ("style.css", "text/css")}[route]
             self.reply(200, resources.read_binary("bbb_presentation_downloader.resources", name), kind + "; charset=utf-8", head=head)
         elif route == "/api/session":
-            self.reply(200, {"token": state.token, "folder": str(state.library)}, head=head)
+            self.reply(200, {"folder": str(state.library)}, head=head)
         elif route == "/api/status":
             self.reply(200, state.status(), head=head)
         elif route == "/api/library":
@@ -250,16 +263,18 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         origin = "http://" + self.headers.get("Host", "")
-        token = self.headers.get("X-BBB-Token", "")
         if (not self.valid_host() or self.headers.get("Origin") != origin
-                or not hmac.compare_digest(token, self.server.state.token)):
+                or len(self.headers.get_all('Origin', [])) != 1
+                or self.headers.get('Sec-Fetch-Site') == 'cross-site' or not self.authenticated()):
             self.reply(403, {"error": "Please reopen the application and try again.", "error_key": "reopenApp"})
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 8192 or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            if (not 0 < size <= 8192 or self.headers.get('Transfer-Encoding') is not None
+                    or len(self.headers.get_all('Content-Length', [])) != 1
+                    or self.headers.get("Content-Type", "").split(";")[0] != "application/json"):
                 raise ValueError()
-            data = json.loads(self.rfile.read(size))
+            data = json.loads(self.read_body(size))
             if not isinstance(data, dict):
                 raise ValueError()
             route = urlsplit(self.path).path
@@ -299,7 +314,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
 def create_app_server(library=None, port=0):
     state = AppState(default_library() if library is None else library)
-    server = ThreadingHTTPServer(("127.0.0.1", port), AppHandler)
+    server = LocalHTTPServer(("127.0.0.1", port), AppHandler)
     server.daemon_threads = True
     server.state = state
     server.allowed_hosts = {"127.0.0.1:%d" % server.server_port, "localhost:%d" % server.server_port}
@@ -307,11 +322,18 @@ def create_app_server(library=None, port=0):
 
 
 def run_app(library=None, port=0, browser=True):
-    with create_app_server(library, port) as server:
+    with create_app_server(library, port) as server, TemporaryDirectory(prefix='bbb-app-') as temporary:
         url = "http://127.0.0.1:%d/" % server.server_port
+        access_url = url + '#access=' + server.state.token
+        launch_file = Path(temporary) / 'Open BBB.html'
+        write_private(launch_file, '<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+                      '<meta http-equiv="refresh" content="0;url=' + html.escape(access_url, quote=True) + '">'
+                      '<title>Open BBB Presentation Downloader</title><a href="' + html.escape(access_url, quote=True)
+                      + '">Open BBB Presentation Downloader</a>')
         print("BBB Presentation Downloader: " + url, flush=True)
+        print('Local access file: ' + str(launch_file), flush=True)
         if browser:
-            webbrowser.open(url)
+            webbrowser.open(launch_file.as_uri())
         try:
             server.serve_forever()
         except KeyboardInterrupt:

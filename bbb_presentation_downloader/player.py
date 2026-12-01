@@ -14,14 +14,23 @@ from .errors import ArchiveError
 from .locking import file_lock
 from .paths import default_cache
 from .recording import safe_relative
+from .storage import mkdir_private, write_private
 from .transfer import confined, file_hash
+
+
+# Reviewed application pin, independent of replaceable bundle metadata. This is
+# an integrity anchor inside the app, not an external release signature.
+BUNDLE_PIN = {'revision': 'a55b2d29451d3eca53796f9574dab70c69f81465',
+              'version': '5.5.0', 'size': 5944200,
+              'sha256': 'f78c5622e9e3685d698f789d25ba2120500615ac7ab8c10fc30b75300a460b26'}
 
 
 def _bundle():
     try:
         metadata = json.loads(resources.read_binary("bbb_presentation_downloader.resources", "player-bundle.json"))
         payload = resources.read_binary("bbb_presentation_downloader.resources", "player.zip")
-        if (metadata.get("schema_version") != 1 or not metadata.get("revision")
+        if (metadata.get("schema_version") != 1 or any(metadata.get(key) != value for key, value in BUNDLE_PIN.items())
+                or len(payload) != BUNDLE_PIN['size']
                 or hashlib.sha256(payload).hexdigest() != metadata.get("sha256")):
             raise ValueError()
         files = {}
@@ -73,7 +82,7 @@ def ensure_player(cache_dir=None):
     cache = Path(cache_dir) if cache_dir is not None else default_cache()
     if cache.is_symlink():
         raise ArchiveError("The player cache must not be a symbolic link.")
-    cache.mkdir(parents=True, exist_ok=True)
+    mkdir_private(cache)
     target = confined(cache, metadata["sha256"])
     lock = confined(cache, metadata["sha256"] + ".lock")
     with file_lock(lock):
@@ -81,11 +90,11 @@ def ensure_player(cache_dir=None):
             return target
         with TemporaryDirectory(prefix="preparing-", dir=str(cache)) as temporary:
             prepared = Path(temporary) / "player"
-            prepared.mkdir()
+            mkdir_private(prepared)
             for name, body in files.items():
                 path = confined(prepared, name)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(body)
+                mkdir_private(path.parent)
+                write_private(path, body)
             if target.exists():
                 # Preserve unexpected content rather than silently discarding it.
                 target.rename(cache / (metadata["sha256"] + ".preserved-" + uuid.uuid4().hex))

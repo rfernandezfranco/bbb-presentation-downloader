@@ -12,6 +12,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .errors import ArchiveError
 from .recording import MAX_DOCUMENT_BYTES, safe_relative
+from .storage import mkdir_private, open_private, write_private
 
 
 def file_hash(path):
@@ -42,7 +43,7 @@ def write_json(path, value):
     temporary = path.with_name(path.name + ".tmp")
     if temporary.is_symlink():
         raise ArchiveError("Archivo temporal inseguro.")
-    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_private(temporary, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     temporary.replace(path)
 
 
@@ -117,7 +118,7 @@ class Transfer:
                              "total": offset + remaining if remaining is not None else None}
                     write_json(state_path, state)
                     read = 0
-                    with part.open("ab" if offset else "wb") as stream:
+                    with open_private(part, "ab" if offset else "wb") as stream:
                         while True:
                             block = response.read(1024 * 1024)
                             if not block:
@@ -130,7 +131,7 @@ class Transfer:
                         raise OSError("incomplete transfer")
                 if part.stat().st_size == 0:
                     raise ArchiveError("El servidor devolvió un recurso vacío.")
-                target.parent.mkdir(parents=True, exist_ok=True)
+                mkdir_private(target.parent)
                 state.update(size=part.stat().st_size, sha256=file_hash(part))
                 write_json(state_path, state)
                 part.replace(target)

@@ -65,6 +65,20 @@ when available, exact player, files/sizes/hashes, capabilities, absent resources
 and issues. Its integrity does not provide a signature of authenticity.
 Functional verification and the inventory are separate states.
 
+Schema-1 manifests are validated before use: bounded reads (32 MiB), at most
+100,000 inventory/list entries, typed metadata, timezone-aware creation dates,
+valid hashes and sizes, approved inventory namespaces, duplicate-key rejection,
+and Unicode-normalized/case-folded path conflict checks. These are manifest read
+limits, not aggregate download budgets. Invalid archives are rejected or omitted
+from the library without adopting their contents.
+
+The GUI launch capability is delivered in a fragment through an owner-private
+temporary HTML access file. The browser launcher receives only its file URI.
+The GUI stores the capability in sessionStorage for that origin and port, clears
+the fragment, and authenticates all API reads and writes via a header. No public
+endpoint discloses the capability. Standalone playback remains inventory-limited
+but does not yet have a playback capability.
+
 ## Decisions and current limitations
 
 - The core uses the Python standard library; FFmpeg is not required to download
