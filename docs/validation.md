@@ -1,5 +1,35 @@
 # Validation
 
+## Local HTTP service bounds
+
+Date: 2026-12-01. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **127 tests passed**, with no skips.
+- Direct frontend and i18n runs: **30 contracts passed**, including the
+  localized `playbackBusy` key.
+- HTTP service tests cover slow-header and slow-body drip against the absolute
+  deadline, idle connections, connection flood with capacity recovery, a real
+  media client disconnect during streaming, a blocked handler during
+  `server_close()`, omission of the `Server` header on success and error
+  responses, and sanitized unexpected-handler output with no traceback or local
+  path.
+- Playback tests cover reuse without rehashing, single-flight for concurrent
+  requests for the same recording, `/api/status` remaining responsive while
+  verification is blocked, waiter timeout, error propagation to waiters, and
+  exhaustion of the verification slots returning HTTP 503 with `Retry-After: 1`
+  and `playbackBusy`.
+- No browser run was required for this backend-only change; the localized error
+  key is covered by the JavaScript contracts.
+
+Reusing an existing playback server avoids repeated hashing but does not close
+the verify-to-serve TOCTOU window; SH-07 remains open. Library scanning and
+per-client rate limiting are outside this slice. Exact kernel backlog behavior,
+Windows/macOS execution, real local-attacker contention, and a long-running
+media reader after listener shutdown were not exercised. Handler threads are
+daemons and may finish asynchronously after `server_close()`; process exit
+terminates them. An in-flight playback verification during application close
+remains a lifecycle edge case for SH-06.
+
 ## Privacy and sharing guidance
 
 Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome

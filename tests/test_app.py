@@ -1,8 +1,9 @@
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
-from threading import Thread, Event
+from threading import BoundedSemaphore, Thread, Event
 import time
 import unittest
 from unittest.mock import patch
@@ -151,6 +152,14 @@ class AppTests(unittest.TestCase):
             time.sleep(0.05)
         self.fail("Job did not finish")
 
+    def wait_until(self, predicate, timeout=2):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if predicate():
+                return True
+            time.sleep(0.01)
+        return False
+
     def download_fixture(self, files=None):
         with recording_server(files) as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
             self.post("/api/download", {"url": origin + "/presentation/" + MEETING, 'approved_origin': origin, 'approved_reason': 'networkBoth'})
@@ -285,6 +294,168 @@ class AppTests(unittest.TestCase):
                 self.post("/api/play", data)
         with self.assertRaises(HTTPError):
             self.post("/api/download", {"url": "https://bbb.example.org/presentation/" + MEETING, "output": "/outside"})
+
+    def test_playback_reuses_a_verified_server_without_rehashing(self):
+        identifier = self.download_fixture()
+        with patch('bbb_presentation_downloader.app.verify', return_value=[]) as hashed:
+            first = self.post('/api/play', {'id': identifier})
+            second = self.post('/api/play', {'id': identifier})
+        self.assertEqual(first['url'], second['url'])
+        self.assertEqual(hashed.call_count, 1)
+
+    def test_concurrent_playback_verification_is_single_flight(self):
+        identifier = self.download_fixture()
+        entered, release = Event(), Event()
+        calls = []
+
+        def blocked(folder):
+            calls.append(folder)
+            entered.set()
+            release.wait(5)
+            return []
+
+        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+            results, errors = [], []
+
+            def play():
+                try:
+                    results.append(self.post('/api/play', {'id': identifier}))
+                except BaseException as error:
+                    errors.append(error)
+
+            first = Thread(target=play, daemon=True)
+            first.start()
+            self.assertTrue(entered.wait(2))
+            second = Thread(target=play, daemon=True)
+            second.start()
+            try:
+                self.assertTrue(self.wait_until(lambda: self.server.active_connections >= 2))
+                self.assertEqual(self.get('/api/status')['state'], 'done')
+                time.sleep(0.1)
+                self.assertEqual(len(calls), 1)
+            finally:
+                release.set()
+            first.join(3)
+            second.join(3)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]['url'], results[1]['url'])
+        self.assertEqual(len(calls), 1)
+
+    def test_playback_verification_slots_reject_excess_work(self):
+        identifier = self.download_fixture()
+        second_identifier = 'b' * 16
+        copytree(self.library / ('Recording-' + identifier), self.library / ('Recording-' + second_identifier))
+        entered, release = Event(), Event()
+        calls = []
+
+        def blocked(folder):
+            calls.append(folder)
+            entered.set()
+            release.wait(5)
+            return []
+
+        self.server.state.verification_slots = BoundedSemaphore(1)
+        self.server.state.verification_acquire = 0.1
+        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+            results, errors = [], []
+
+            def play(recording_id):
+                try:
+                    results.append(self.post('/api/play', {'id': recording_id}))
+                except HTTPError as error:
+                    errors.append(error)
+
+            first = Thread(target=play, args=(identifier,), daemon=True)
+            first.start()
+            self.assertTrue(entered.wait(2))
+            second = Thread(target=play, args=(second_identifier,), daemon=True)
+            second.start()
+            second.join(2)
+            try:
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(len(errors), 1)
+                self.assertEqual(errors[0].code, 503)
+                self.assertEqual(errors[0].headers.get('Retry-After'), '1')
+                self.assertEqual(json.load(errors[0])['error_key'], 'playbackBusy')
+            finally:
+                release.set()
+            first.join(3)
+            second.join(3)
+        self.assertEqual(len(results), 1)
+
+    def test_playback_waiter_timeout_returns_busy(self):
+        identifier = self.download_fixture()
+        entered, release = Event(), Event()
+        calls = []
+
+        def blocked(folder):
+            calls.append(folder)
+            entered.set()
+            release.wait(5)
+            return []
+
+        self.server.state.verification_wait = 0.1
+        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+            errors = []
+
+            def play():
+                try:
+                    self.post('/api/play', {'id': identifier})
+                except HTTPError as error:
+                    errors.append(error)
+
+            first = Thread(target=play, daemon=True)
+            first.start()
+            self.assertTrue(entered.wait(2))
+            second = Thread(target=play, daemon=True)
+            second.start()
+            second.join(2)
+            try:
+                self.assertFalse(second.is_alive())
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(len(errors), 1)
+                self.assertEqual(errors[0].code, 503)
+                self.assertEqual(json.load(errors[0])['error_key'], 'playbackBusy')
+            finally:
+                release.set()
+            first.join(3)
+
+    def test_playback_verification_error_reaches_waiters(self):
+        identifier = self.download_fixture()
+        entered, release = Event(), Event()
+        calls = []
+
+        def failing(folder):
+            calls.append(folder)
+            entered.set()
+            release.wait(5)
+            return ['modified']
+
+        with patch('bbb_presentation_downloader.app.verify', side_effect=failing):
+            results, errors = [], []
+
+            def play():
+                try:
+                    results.append(self.post('/api/play', {'id': identifier}))
+                except HTTPError as error:
+                    errors.append(error)
+
+            first = Thread(target=play, daemon=True)
+            first.start()
+            self.assertTrue(entered.wait(2))
+            second = Thread(target=play, daemon=True)
+            second.start()
+            self.assertTrue(self.wait_until(lambda: self.server.active_connections >= 2))
+            release.set()
+            first.join(3)
+            second.join(3)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(results, [])
+        self.assertEqual(len(errors), 2)
+        for error in errors:
+            self.assertEqual(error.code, 409)
+            self.assertEqual(json.load(error)['error_key'], 'recordingNotReady')
 
     def test_incomplete_download_is_visible_and_not_playable(self):
         from tests.support import FILES

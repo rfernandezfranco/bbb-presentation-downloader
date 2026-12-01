@@ -13,7 +13,7 @@ import secrets
 import shutil
 import subprocess
 import sys
-from threading import RLock, Thread
+from threading import BoundedSemaphore, Event, RLock, Thread
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 import unicodedata
@@ -75,10 +75,17 @@ def _export_stem(details):
 class AppError(ArchiveError):
     """An API error with a stable key for client-side translations."""
 
-    def __init__(self, message, key, params=None):
+    def __init__(self, message, key, params=None, status=409):
         super().__init__(message)
         self.key = key
         self.params = params or {}
+        self.status = status
+
+
+class _Verification:
+    def __init__(self):
+        self.event = Event()
+        self.error = None
 
 
 class AppState:
@@ -91,6 +98,10 @@ class AppState:
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
         self.playbacks = {}
+        self.verifications = {}
+        self.verification_slots = BoundedSemaphore(2)
+        self.verification_wait = 10
+        self.verification_acquire = 5
         self.control = None
         self.worker = None
 
@@ -213,20 +224,59 @@ class AppState:
         finally:
             budget.close()
 
+    def _playback_url(self, identifier):
+        server = self.playbacks[identifier][0]
+        return "http://127.0.0.1:%d/" % server.server_port
+
     def playback(self, identifier):
         folder = self.archive(identifier)
-        if verify(folder) or load_manifest(folder).get("status") != "complete":
-            raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
         with self.lock:
-            if identifier not in self.playbacks:
-                manifest = load_manifest(folder)
-                inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
-                server = create_server(folder / "recording", inventory)
-                thread = Thread(target=server.serve_forever, daemon=True)
-                thread.start()
-                self.playbacks[identifier] = (server, thread)
-            server = self.playbacks[identifier][0]
-            return "http://127.0.0.1:%d/" % server.server_port
+            if identifier in self.playbacks:
+                return self._playback_url(identifier)
+            flight = self.verifications.get(identifier)
+            if flight is None:
+                flight = _Verification()
+                self.verifications[identifier] = flight
+                owner = True
+            else:
+                owner = False
+
+        if not owner:
+            if not flight.event.wait(self.verification_wait):
+                raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+            with self.lock:
+                if identifier in self.playbacks:
+                    return self._playback_url(identifier)
+            if flight.error is not None:
+                raise flight.error
+            raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+
+        try:
+            if not self.verification_slots.acquire(timeout=self.verification_acquire):
+                raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+            try:
+                if verify(folder):
+                    raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
+            finally:
+                self.verification_slots.release()
+            manifest = load_manifest(folder)
+            if manifest.get("status") != "complete":
+                raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
+            inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
+            with self.lock:
+                if identifier not in self.playbacks:
+                    server = create_server(folder / "recording", inventory)
+                    thread = Thread(target=server.serve_forever, daemon=True)
+                    thread.start()
+                    self.playbacks[identifier] = (server, thread)
+                return self._playback_url(identifier)
+        except BaseException as error:
+            flight.error = error
+            raise
+        finally:
+            with self.lock:
+                flight.event.set()
+                self.verifications.pop(identifier, None)
 
     def open_folder(self, identifier=None):
         folder = self.archive(identifier) if identifier is not None else self.library
@@ -258,8 +308,6 @@ class AppState:
 
 
 class AppHandler(LocalRequestHandler):
-    server_version = "BBBApp"
-
     def valid_host(self):
         return len(self.headers.get_all('Host', [])) == 1 and self.headers.get("Host") in self.server.allowed_hosts
 
@@ -277,6 +325,8 @@ class AppHandler(LocalRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        if code == 503:
+            self.send_header("Retry-After", "1")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         self.end_headers()
         if not head:
@@ -368,8 +418,8 @@ class AppHandler(LocalRequestHandler):
         except (ValueError, UnicodeError):
             self.reply(400, {"error": "Please enter a recording link or choose a saved recording.", "error_key": "invalidInput"})
         except ArchiveError as error:
-            self.reply(409, {"error": str(error), "error_key": getattr(error, "key", "requestFailed"),
-                             "error_params": getattr(error, "params", {})})
+            self.reply(getattr(error, "status", 409), {"error": str(error), "error_key": getattr(error, "key", "requestFailed"),
+                                                       "error_params": getattr(error, "params", {})})
         except OSError:
             self.reply(409, {"error": "The folder or recording is not available. Check folder permissions and try again.", "error_key": "folderAccess"})
 

@@ -56,6 +56,14 @@ test('privacy guidance is localized and referenced by the interface', () => {
   for (const key of keys) assert.ok(html.includes('data-i18n="' + key + '"'), key);
 });
 
+test('playback busy errors are localized', () => {
+  const i18n = load(['en'], 'en');
+  for (const language of ['en', 'es', 'pt']) {
+    assert.equal(typeof i18n.messages[language].playbackBusy, 'string');
+    assert.ok(i18n.messages[language].playbackBusy.trim(), language);
+  }
+});
+
 test('translates dynamic messages and keeps inserted filenames as plain strings', () => {
   assert.equal(load(['es-UY'], 'es-UY').t('downloadComplete'), 'Tu grabación está lista para reproducirse.');
   assert.equal(load(['pt-BR'], 'pt-BR').t('saveRecording'), 'Salvar gravação');

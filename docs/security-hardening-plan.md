@@ -45,7 +45,7 @@ its data has been validated.
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Not started | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
-| SH-10 Bounded local HTTP service | P2 | Partial: connection bounds and deadlines | SH-02, SH-06 |
+| SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
 | SH-12 Hosted-edition architecture | Deferred | Not started | All local P0 items; separate authorization |
 
@@ -64,7 +64,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | Order | Work item | Effort | Remaining scope |
 | --- | --- | --- | --- |
 | 1 | SH-11 Privacy UX and operational guidance (remaining) | M | Shared or synchronized storage detection and safe retention or deletion controls after SH-07; localized guidance and the visible ZIP warning shipped in Delivery 3. |
-| 2 | SH-10 Bounded local HTTP service (remainder) | S/M | Deadlines and connection bounds exist; add rate limits, queues, expensive-operation limits, and fingerprinting suppression. |
+| 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy deferred until playback capability identity (SH-02/SH-06); service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
 | 5 | SH-06 Playback content and lifecycle hardening | M | CORP, Fetch Metadata rejection, idle expiration, player limits, executable dependency rejection, and malicious fixtures; depends on SH-02. |
@@ -192,6 +192,31 @@ retention or deletion controls remain pending; the former depends on the
 filesystem and permission work in SH-07, and data-only sharing copy depends on
 SH-01 and SH-09. [Privacy validation](validation.md#privacy-and-sharing-guidance)
 records the executed checks and platform limits.
+
+### Delivery 4: local HTTP service bounds, 2026-12-01
+
+Implemented as a subset of SH-10:
+
+- Omit the `Server` fingerprint from all local HTTP responses and replace
+  unexpected handler tracebacks with a fixed diagnostic that contains no local
+  paths.
+- Keep the existing 32-connection, backlog-16, and 10-second header/body bounds;
+  add slow-header, idle, flood, broken-pipe, and responsive-shutdown tests.
+- Coalesce concurrent playback verification per recording and limit it to two
+  concurrent slots, outside the state lock. Busy requests fail with HTTP 503,
+  `Retry-After: 1`, and a localized `playbackBusy` key; `/api/status` remains
+  responsive while verification is blocked.
+- Reuse an already verified playback server without rehashing its inventory.
+  This does not claim TOCTOU protection; SH-07 remains open. Library scans and
+  per-client failure accounting remain outside this slice. An in-flight
+  verification during application close remains a lifecycle edge case for SH-06.
+
+SH-10 remains Partial. Per-client rate limiting and repeated-failure penalties
+are not implemented because loopback clients share one address; a global bucket
+would allow a local process to deny service to the user and could break polling
+or media ranges. Those controls remain tied to SH-02/SH-06 capability and
+lifecycle work. [Validation evidence](validation.md#local-http-service-bounds)
+records the executed checks.
 
 ## Target architecture decisions
 

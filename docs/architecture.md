@@ -165,6 +165,26 @@ a later job from a stale tab. State remains running until the worker acknowledge
 the stop. ZIP exports verify with budget checks, stream stored members, account
 for directory/header overhead, and delete a new partial ZIP on failure.
 
+## Local HTTP service bounds
+
+Both loopback listeners accept at most 32 active connections with a backlog of
+16. Request headers and authenticated command bodies have absolute ten-second
+deadlines; media responses may continue beyond that deadline, subject only to
+the socket inactivity timeout. The handlers use HTTP/1.0, so there is no
+persistent keep-alive connection. Responses omit the `Server` header, and
+unexpected handler failures emit a fixed diagnostic without tracebacks or local
+paths. Handler threads are daemons, so closing a listener does not wait for a
+slow media reader.
+
+GUI playback creation coalesces concurrent requests for the same recording and
+allows at most two concurrent inventory verifications. A request that cannot
+obtain a verification slot returns HTTP 503 with a localized `playbackBusy`
+error and `Retry-After: 1`. Reusing an existing server avoids repeated hashing
+but does not close the verify-to-serve TOCTOU window; SH-07 remains open.
+Loopback peers share `127.0.0.1`; the application does not claim per-client rate
+limiting or failure isolation. Those controls remain part of SH-02/SH-06, where
+playback capability and lifecycle provide a stronger identity and expiry model.
+
 ## Interface status updates
 
 The browser schedules each status check after the preceding request completes:

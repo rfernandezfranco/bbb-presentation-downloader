@@ -1,11 +1,25 @@
+import io
+import socket
+import struct
+from contextlib import redirect_stderr
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from bbb_presentation_downloader.server import create_server
+
+
+def wait_until(predicate, timeout=2):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
 
 
 class ServerTests(unittest.TestCase):
@@ -63,6 +77,34 @@ class ServerTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(Request(self.url + "/index.html", headers={"Host": "foreign.example.org"}))
         self.assertEqual(caught.exception.code, 403)
+
+    def test_broken_pipe_during_media_stream_keeps_server_available(self):
+        large = self.root / "large.webm"
+        large.write_bytes(b"x" * (16 * 1024 * 1024))
+        server = create_server(self.root, {"index.html", "large.webm"})
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        stderr = io.StringIO()
+        try:
+            with redirect_stderr(stderr):
+                client = socket.create_connection(("127.0.0.1", server.server_port))
+                client.settimeout(2)
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+                client.sendall(b"GET /large.webm HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n\r\n" % server.server_port)
+                self.assertTrue(client.recv(1024))
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                client.close()
+                self.assertTrue(wait_until(lambda: server.active_connections == 0, timeout=5))
+                with urlopen("http://127.0.0.1:%d/index.html" % server.server_port, timeout=2) as response:
+                    self.assertEqual(response.read(), b"<html>Example</html>")
+                time.sleep(0.1)
+            output = stderr.getvalue()
+            self.assertNotIn("Traceback", output)
+            self.assertNotIn(str(self.root), output)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
 
 
 if __name__ == "__main__":

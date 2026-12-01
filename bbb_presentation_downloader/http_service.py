@@ -2,6 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import socket
+import sys
 from threading import BoundedSemaphore, Lock, Timer
 
 
@@ -39,8 +40,18 @@ class LocalHTTPServer(ThreadingHTTPServer):
         finally:
             self._release_slot()
 
+    def handle_error(self, request, client_address):
+        print("Local HTTP request failed.", file=sys.stderr, flush=True)
+
 
 class LocalRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.0'
+
+    def send_response(self, code, message=None):
+        self.log_request(code)
+        self.send_response_only(code, message)
+        self.send_header('Date', self.date_time_string())
+
     def _deadline(self):
         def expire():
             try:

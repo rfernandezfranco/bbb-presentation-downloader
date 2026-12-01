@@ -124,7 +124,19 @@ later work item and must not be reported as implemented.
 Both listeners limit concurrent connections to 32 and the accept backlog to 16.
 Request headers and authenticated command bodies have absolute 10-second
 deadlines. Media response duration is not subject to that request deadline, but
-stalled socket reads/writes time out after 10 seconds of inactivity.
+stalled socket reads/writes time out after 10 seconds of inactivity. The
+services speak HTTP/1.0, so there is no persistent keep-alive connection to
+expire between requests. Responses omit the `Server` header, and unexpected
+handler failures produce a fixed diagnostic without tracebacks or local paths.
+Handler threads are daemons; `server_close()` returns promptly while an active
+media stream or blocked handler finishes or is terminated with the process.
+
+GUI playback creation coalesces concurrent requests for the same recording and
+allows at most two concurrent inventory verifications. A request that cannot
+acquire a verification slot within five seconds returns HTTP 503 with
+`Retry-After: 1` and the localized `playbackBusy` key. Loopback clients share
+one address, so the service does not claim per-client rate limiting or failure
+isolation; that policy remains tied to SH-02/SH-06.
 
 The bundled player is verified before extraction. Cache entries are checked
 against the trusted bundle on reuse; unexpected cache contents are preserved

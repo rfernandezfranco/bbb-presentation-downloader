@@ -13,8 +13,6 @@ from .transfer import confined
 
 
 class _Handler(LocalRequestHandler):
-    server_version = "BBBLocal"
-
     def do_GET(self):
         self._serve(False)
 

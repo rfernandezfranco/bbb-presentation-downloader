@@ -11,6 +11,10 @@ Notable changes are recorded following Keep a Changelog.
   versus signatures and authenticity, the executable legacy ZIP format, and
   manual cleanup. Associate ZIP actions with the visible metadata warning.
   Detection of shared storage and automatic retention remain pending.
+- Omit the local HTTP `Server` fingerprint, replace unexpected handler
+  tracebacks with a path-free diagnostic, and coalesce and bound playback
+  verification with a localized busy response. Per-client rate limiting remains
+  pending because loopback clients share one address.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.
