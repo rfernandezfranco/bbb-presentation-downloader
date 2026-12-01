@@ -53,6 +53,37 @@ This table is the canonical durable status tracker. Update it only when an item
 has implementation and validation evidence; do not use the changelog as a task
 tracker.
 
+## Effort-ordered view
+
+This derived, non-canonical view orders the remaining work by estimated
+implementation effort. The status overview above remains the canonical tracker.
+Sizes are relative estimates for the remaining work only (S: days, M: one to
+two weeks, L: several weeks, XL: months) and exclude ongoing operational cost.
+SH-12 is excluded because it requires a separate architecture and authorization.
+
+| Order | Work item | Effort | Remaining scope |
+| --- | --- | --- | --- |
+| 1 | SH-11 Privacy UX and operational guidance | S | Copy, warnings, and documentation in English, Spanish, and Portuguese with translation-key tests; no architectural change. |
+| 2 | SH-10 Bounded local HTTP service (remainder) | S/M | Deadlines and connection bounds exist; add rate limits, queues, expensive-operation limits, and fingerprinting suppression. |
+| 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
+| 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
+| 5 | SH-06 Playback content and lifecycle hardening | M | CORP, Fetch Metadata rejection, idle expiration, player limits, executable dependency rejection, and malicious fixtures; depends on SH-02. |
+| 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
+| 7 | SH-02 Playback capability (remainder) | L | Per-instance capability, player URL adaptation, lifecycle, native local-attacker tests, and browser recovery cases; the GUI API is already protected. |
+| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
+| 9 | SH-01 Data-only archive format and trusted opener | XL | Format v2, legacy importer that never executes embedded code, pre-extraction validation, UX, BBB 2.3-4.0 matrix, and independent review. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
+| 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
+
+Notes:
+
+- Items 1-2 are quick wins but remain P2; they do not unblock secure distribution.
+- The critical path is SH-01 + SH-02/SH-06 + SH-07 + SH-09 -> SH-05.
+- SH-09 is the trust foundation consumed by SH-05; SH-01 default activation
+  depends on both.
+- Effort order is not execution order; the P0 release-blocking gate governs
+  priority.
+
 ### Delivery 1: localized hardening, 2026-12-01
 
 Implemented and regression-tested:
