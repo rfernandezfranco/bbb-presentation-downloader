@@ -93,6 +93,13 @@ when repairing an entry. Cache and download locks are owned by the operating
 system and are released automatically when a process exits, including after
 an abrupt termination. Lock files themselves can remain on disk harmlessly.
 
+The current controls do not resolve every local-process, archive-authenticity,
+SSRF, or resource-exhaustion risk. Treat the [security assessment](security-audit.md)
+and [security hardening plan](security-hardening-plan.md) as required context for
+changes to archives, networking, local APIs, playback, storage, runtimes, or
+packaging. Security-sensitive work must add abuse-case tests and receive an
+independent read-only review before completion.
+
 ## Interface translations
 
 `resources/i18n.js` contains the English, Spanish, and Portuguese catalogs.

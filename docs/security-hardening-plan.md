@@ -1,0 +1,610 @@
+# Security hardening plan
+
+Plan created: 2026-12-01
+Source assessment: [Security assessment](security-audit.md)
+
+## Objective
+
+Resolve the confirmed security findings without losing the product's core
+promise: a non-technical user can save a BBB 2.3 through 4.0 recording, play it
+offline, and share a clearly identified local copy. Security changes must keep
+normal use simple and must not require Git, npm, a manually created workspace,
+or a player build.
+
+The recommended target is a trusted application that opens a data-only recording
+package. A recording received from another person must never need to execute
+Python, shell, batch, or JavaScript tooling outside the browser sandbox before
+its data has been validated.
+
+## Working rules
+
+- Implement each independently deployable item as one logical change with its
+  tests, documentation, changelog entry when user-visible, and commit.
+- Start every behavior change with a regression or abuse-case test where
+  practical.
+- Preserve the current protections for Host, Origin, CSP, path confinement,
+  symlinks, inventory verification, TLS, ranges, and exclusive exports.
+- Treat recording servers, recording files, shared ZIPs, local HTTP clients,
+  and build inputs as untrusted.
+- Do not claim the plan complete while any P0 exit criterion is unmet.
+- Record measured limits and compatibility evidence; do not choose thresholds
+  solely from synthetic fixtures.
+- Keep maintained project documentation in English and agent-only investigation
+  material outside commits.
+
+## Status overview
+
+| Work item | Priority | Status | Depends on |
+| --- | --- | --- | --- |
+| SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-02 Loopback capabilities and local-client isolation | P0 | Not started | None |
+| SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Not started | None |
+| SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Not started | Measurements from authorized samples |
+| SH-05 Supported and packaged runtime policy | P0 | Not started | SH-01 format contract, not default activation |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Not started | None |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Not started | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-06 Playback content and lifecycle hardening | P1 | Not started | SH-02 |
+| SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Not started | SH-04 shared budget primitives |
+| SH-10 Bounded local HTTP service | P2 | Not started | SH-02, SH-06 |
+| SH-11 Privacy UX and operational guidance | P2 | Not started | SH-01, SH-07 |
+| SH-12 Hosted-edition architecture | Deferred | Not started | All local P0 items; separate authorization |
+
+This table is the canonical durable status tracker. Update it only when an item
+has implementation and validation evidence; do not use the changelog as a task
+tracker.
+
+## Target architecture decisions
+
+### Recording package version 2
+
+The recommended package is data-only:
+
+```text
+recording-package/
+  manifest.json
+  recording/
+    metadata.xml, shapes.svg, cursor.xml, ...
+    presentation/, video/, deskshare/, ...
+```
+
+Version 2 must not contain `play.py`, `runtime/`, `Play.bat`, `Play.command`, or
+`Play.sh`. It also must not carry `index.html`, application JavaScript, the
+compiled player, player source, or player assets. The manifest records observed
+source metadata, required capabilities, the exporter version, and a versioned
+playback data-contract identifier without supplying player code or claiming an
+unverified compatibility range. The trusted application opens either an
+extracted package or the ZIP itself and supplies the player, local server, and
+runtime.
+
+Recording data can still contain active formats such as SVG and notes HTML.
+They remain untrusted data, are accepted only at defined BBB paths and types,
+and are rendered through the trusted player's restricted data-handling paths.
+They are never treated as application code or a top-level executable document.
+
+Legacy version 1 packages remain readable as data. The trusted application must
+ignore their embedded launchers, runtime, and player bundle; validate their
+manifest and paths; select only known recording data members; and use its own
+trusted player. Existing version 1 ZIPs do not gain authenticity retroactively.
+
+Manifest hashes continue to mean integrity only. Application release signatures
+establish application provenance; sender or institutional signatures for a
+recording package may be added separately and must use keys trusted outside the
+package.
+
+The data-contract identifier is derived from the validated resource schema and
+observed capabilities, never from the playback URL, recording year, or an
+invented BBB version. An unknown server version remains unknown. The application
+maintains a release-controlled catalog mapping those contracts and capabilities
+to bundled, trusted player profiles. Only mappings backed by compatibility
+evidence may be added. A conservative fallback for an unknown server version is
+allowed only when its actual resource contract matches a tested profile;
+otherwise the package is reported as unsupported.
+
+A future application must keep every still-supported historical profile bundled
+locally, including any required SVG, TLdraw v1, or TLdraw v2 player variant. It
+must never download a player merely to open an archived package and must never
+execute one supplied by the package. The catalog is covered by the application's
+external release signature and provenance from SH-09.
+
+### Local capability model
+
+The GUI has a 256-bit launch capability. Public static assets may load without
+it, but every API response containing state or data requires it. The launcher
+passes it in the URL fragment; trusted GUI JavaScript validates it, copies it to
+origin-and-port-scoped `sessionStorage`, and immediately removes it from visible
+history with `history.replaceState`. API requests send it in a custom header.
+Refresh and language changes recover it from `sessionStorage`; exiting clears it.
+No authentication cookie is used because cookies do not isolate loopback ports.
+The capability is never returned by a public endpoint or persisted as a reusable
+long-term browser secret.
+
+Each playback server gets a separate 256-bit capability passed in a URL fragment.
+The trusted player copies it to that playback origin's `sessionStorage`, clears
+the fragment, and constructs an unguessable capability-prefixed base path for all
+recording data. Fetch, image, media, caption, and other URLs use that base; nested
+relative recording references must remain below the same prefix. Trusted static
+player assets may load without it, but recording data may not. The player page
+itself therefore has no capability in its visible path after bootstrap. The
+playback capability is not the GUI capability, has no API privileges, and expires
+on shutdown, idle timeout, or explicit release. `Referrer-Policy: no-referrer`,
+logs, errors, and diagnostics must prevent disclosure. This requires a reviewed
+local adaptation of the official player and tests for every resource-loading
+path.
+
+This model protects against port scanning and unauthenticated native HTTP
+clients. It does not claim to defeat a process that can inspect the owning
+user's browser memory or fully control that user's session. Abuse tests cover a
+different loopback port, cross-site navigation, browser refresh, back/forward,
+tab duplication, session restoration, playback resource variants, expiration,
+and a second OS user.
+
+### Network policy
+
+HTTPS and same-origin resource retrieval are the default. The policy classifies
+the initial origin and every resolved connection using canonical IPv4 and IPv6
+addresses. Cross-origin redirects are rejected by default. Cleartext or private
+initial origins require a specific user confirmation that names the origin and
+applies only to that download.
+
+Confirmation of one private origin does not authorize another origin, a
+redirect, a changed port, or a public hostname that later resolves to a private
+address. Validation must apply to the address actually used for the connection,
+including proxy behavior, rather than only to a preliminary DNS lookup.
+Environment proxy settings are disabled by default. A future explicit proxy mode
+must identify and authorize the proxy separately and demonstrate that destination
+and redirect policy cannot be bypassed by proxy-side DNS resolution.
+
+## P0 work
+
+### SH-01: data-only archives and trusted opening
+
+Addresses: SEC-01.
+
+Implementation:
+
+1. Define manifest schema version 2 and document its trust semantics.
+2. Stop copying runtime, platform launchers, and bundled player code/assets into
+   newly saved library entries and exported recording ZIPs; record playback
+   contract and capabilities as data instead.
+3. Add trusted-application actions to open or import a recording ZIP and an
+   extracted recording directory.
+4. Validate all entries before extraction or serving: count, sizes, canonical
+   paths, types, duplicates, symlinks, and aggregate extracted size.
+5. Read version 1 archives as data while ignoring their executable runtime and
+   bundled player and accepting only known recording data members.
+6. Add clear UX for corrupted, unsupported, unsigned, and legacy packages.
+7. Update sharing instructions so recipients obtain the application separately.
+8. Implement the format and legacy importer before SH-05/SH-09 if useful, but do
+   not switch the default export or call the opener trusted until the packaged
+   runtime and externally verifiable application artifact are available.
+
+Acceptance criteria:
+
+- Opening a modified `play.py`, launcher, or runtime member from a legacy archive
+  never executes it.
+- A version 2 export contains no native, Python, or JavaScript application/player
+  code; active recording formats are confined to approved data paths and uses.
+- A newly saved local recording also contains data only; playback maps the
+  application's verified player without copying it into the recording folder.
+- An archive with traversal, aliases, symlinks, duplicate canonical paths, or an
+  exceeded extraction budget is rejected before writing outside a controlled
+  staging directory.
+- Existing authorized version 1 recordings play through the trusted application
+  without executing their embedded runtime or player code.
+- Moving a version 2 ZIP and opening it with a separately installed application
+  works offline.
+- A package created by the previous supported application release opens offline
+  in the new release using an evidence-backed catalog entry, or receives an
+  explicit unsupported-contract error without fetching or executing package code.
+- The offline cross-version matrix covers SVG, TLdraw v1, and TLdraw v2 contracts
+  and every BBB 2.3–4.0 branch for which the project claims evidence. Unknown
+  versions are selected only by a matching tested resource contract.
+
+Validation:
+
+- Unit tests for format versions, malicious ZIP entries, ignored legacy runtime,
+  and integrity failures.
+- Legacy tests in which the manifest relabels player or JavaScript as recording
+  data, uses double extensions, case or Unicode aliases, lists unexpected HTML
+  or script paths, omits members, or supplies duplicate canonical paths. Import
+  decisions must not trust the manifest `kind` field.
+- Distribution test using a package built independently from the recording.
+- Windows, macOS, and Linux opening and path tests.
+- Independent security review before changing the default export format.
+
+Migration and rollback:
+
+- Continue reading version 1; never generate it by default after the migration.
+- If a temporary compatibility export remains, label it executable and unsafe
+  for untrusted distribution. Do not silently downgrade version 2.
+
+### SH-02: protect loopback APIs and playback with capabilities
+
+Addresses: SEC-02 and part of SEC-07.
+
+Implementation:
+
+1. Remove the token from unauthenticated `/api/session` responses.
+2. Require the launch capability for session, status, library, and every mutation.
+3. Keep Host, exact Origin, Fetch Metadata, JSON, and body-size checks as
+   independent layers.
+4. Add a distinct capability path to every playback server.
+5. Redact capabilities from logs, diagnostics, referrers, browser history, and
+   persisted application state.
+6. Implement and test the fragment-to-`sessionStorage` handoff, renewal, and
+   cleanup without a public token endpoint or authentication cookie.
+7. Define safe `--no-browser` handoff and recovery behavior without publishing a
+   reusable token to other local users.
+8. Document that loopback alone is not an authentication guarantee.
+9. Before capability validation, apply short request-header/body deadlines and
+   a basic bound on unauthenticated concurrent connections.
+
+Acceptance criteria:
+
+- A native client that only knows the port cannot read session, status, library,
+  or playback content and cannot invoke any action.
+- Wrong, missing, expired, GUI-for-playback, and playback-for-GUI capabilities
+  all fail closed.
+- Browser refresh and supported language changes retain normal operation without
+  persisting the secret beyond the running session.
+- Another service on a different loopback port cannot receive or reuse the
+  browser credential, including through cookie scoping or forced navigation.
+- Existing CSRF, Host, Origin, CSP, and isolation tests continue to pass.
+- Slow or parallel unauthenticated clients cannot allocate unbounded request
+  threads while attempting to discover a valid capability.
+
+Validation:
+
+- Tests that simulate a native local attacker with arbitrary headers.
+- Cross-site browser tests, including missing Fetch Metadata.
+- Multi-user or separately sandboxed process test on supported platforms.
+- Capability-redaction review of stdout, errors, URLs, history, and reports.
+- Back/forward, duplicated-tab, restored-session, and expired-session behavior.
+
+### SH-03: SSRF-safe download networking
+
+Addresses: SEC-03 and SEC-06.
+
+Implementation:
+
+1. Introduce a single network-policy component used by initial URLs, redirects,
+   retries, and resumed transfers.
+2. Canonicalize and classify IPv4, IPv6, IPv4-mapped IPv6, link-local, private,
+   loopback, multicast, unspecified, NAT64, and metadata destinations.
+3. Reject cross-origin redirects by default and validate every allowed redirect.
+4. Bind validation to the actual connection address and TLS server name.
+5. Disable environment proxies by default. Any future explicit proxy mode must
+   authorize the proxy separately and prove that it cannot silently bypass
+   destination policy.
+6. Require HTTPS by default. Add a GUI and CLI confirmation mechanism for an
+   explicitly chosen private or HTTP origin.
+7. Ensure retries and resume cannot change the authorized origin or network
+   class without new confirmation.
+
+Acceptance criteria:
+
+- Direct, redirected, DNS-rebound, proxy-routed, and IPv6 representations of
+  prohibited destinations fail before an HTTP request reaches them.
+- A confirmed internal BBB origin works, but cannot redirect to a different host
+  or port.
+- Public HTTPS BBB downloads and current authorized samples continue to work.
+- TLS verification and HTTPS-to-HTTP downgrade rejection remain enabled.
+
+Validation:
+
+- Deterministic fake-resolver and fake-connection tests for all address classes.
+- Redirect chains crossing scheme, host, port, and address class.
+- DNS rebinding and proxy simulations without contacting real internal services.
+- Browser UX tests for private and cleartext confirmation.
+
+### SH-04: aggregate budgets, cancellation, and disk protection
+
+Addresses: SEC-04 and complexity portions of SEC-11.
+
+Implementation:
+
+1. Measure file counts, total bytes, largest resources, dependency depth, and
+   duration across authorized recordings and synthetic edge fixtures.
+2. Define documented defaults for aggregate bytes, files, dependency depth,
+   references per document, document structures, wall-clock duration, and
+   concurrent requests. Keep an advanced override within an absolute hard cap.
+3. Share one atomic budget across all worker threads and enforce it before and
+   during streaming, including responses without `Content-Length`.
+4. Preserve a documented free-space reserve and recheck it during transfer and
+   ZIP creation.
+5. Add a cancel operation that stops discovery and network reads, closes work
+   promptly, and leaves a safe resumable state.
+6. Replace per-resource full owned-list rewrites with bounded or incremental
+   state management.
+7. Bound export entry count, uncompressed size, and compression behavior.
+8. Treat limits as a documented product contract, not as proof that every
+   possible BBB 2.3–4.0 recording size is supported. Collect additional
+   authorized large and long legitimate recordings before choosing defaults.
+9. Make an override specific to one confirmed download, visibly preserve the
+   absolute hard cap and free-space reserve, and never offer a global
+   "disable limits" switch.
+
+Acceptance criteria:
+
+- Boundary tests stop at exactly the documented budget without overshoot beyond
+  one bounded in-memory block.
+- Fan-out, chain, slow-drip, missing-length, and highly compressible payloads
+  cannot exhaust the configured disk or run indefinitely.
+- Cancellation completes within a documented short interval and a later resume
+  does not adopt unverified data.
+- Defaults accept all authorized samples used to derive them and show a clear,
+  actionable error when a legitimate larger recording needs an override.
+- Compatibility documentation separates validated content formats from validated
+  recording-size envelopes and does not extrapolate from the current five samples.
+
+Validation:
+
+- Fake-server tests for each budget independently and in combination.
+- Concurrent budget accounting under four workers.
+- Low-disk and ZIP expansion simulations.
+- End-to-end cancel/resume browser test.
+
+### SH-05: supported runtime and simple secure distribution
+
+Addresses: SEC-05 and supports SEC-01/SEC-13.
+
+Implementation:
+
+1. Define a support policy based on active upstream security support, not syntax
+   compatibility alone.
+2. Reject end-of-life runtimes with a clear, localized message.
+3. Deliver signed application packages containing a maintained runtime for
+   Windows and macOS, plus a concrete self-contained and externally verifiable
+   Linux package. P0 cannot complete while any documented end-user platform still
+   requires the user to choose or maintain an unsupported Python runtime.
+4. Record exact runtime, TLS, XML, ZIP, and browser versions in release evidence.
+5. Define an update path for urgent runtime and bundled-player security fixes.
+6. Define and test a browser support policy requiring a vendor-supported,
+   security-updated browser for untrusted media, SVG, and player content.
+
+Acceptance criteria:
+
+- Python 3.8 and other end-of-life versions cannot silently run network and XML
+  processing in a supported release.
+- A non-technical user can install or open the supported application without
+  choosing a Python version manually.
+- Runtime security updates can be shipped without changing recording packages.
+- Source users receive an explicit supported-version error and upgrade path.
+
+Validation:
+
+- Version-boundary tests and execution on each supported runtime/platform.
+- Signed-package verification and clean-machine installation tests.
+- Clean-machine installation and update tests on Windows, macOS, and Linux.
+- Release checklist exercise for a simulated urgent dependency update.
+
+## Additional P0 and P1 work
+
+### SH-06: playback content and lifecycle hardening
+
+Priority: P1.
+Addresses: SEC-07 and SEC-08.
+
+Implementation:
+
+- Retain the playback capability from SH-02 and add idle expiration, explicit
+  release, and a bounded number of concurrent players.
+- Reject cross-site Fetch Metadata where compatible and send CORP, CSP,
+  `nosniff`, `no-referrer`, and appropriate opener policy.
+- Retain inventory-only serving, but distinguish trusted player code from
+  recording data and reject unexpected executable dependency types.
+- Prevent downloaded HTML from executing when directly navigated.
+- Evaluate Trusted Types and stricter sanitized-content policies, including
+  removal or scoping of styles and safe external-link behavior.
+- Maintain current DOMPurify and browser security review with malicious notes,
+  chat, SVG, TLdraw, captions, polls, links, images, and media fixtures.
+
+Acceptance criteria:
+
+- A page from another site cannot embed or read playback resources.
+- A recording cannot introduce an executable script dependency or globally
+  restyle the trusted player UI.
+- Closing or abandoning playback releases its listener within the documented
+  timeout.
+- BBB 2.3 through 4.0 player capabilities remain covered by compatibility tests.
+
+### SH-07: private storage and race-resistant filesystem access
+
+Priority: P0.
+Addresses: SEC-09 and SEC-10.
+
+Implementation:
+
+- Create new application-controlled directories and files with owner-only
+  permissions and appropriate Windows ACLs.
+- Do not silently alter permissions on an existing user-selected library;
+  inspect and warn instead.
+- Replace check-then-open sequences with descriptor-relative no-follow operations
+  where supported, with a fail-closed platform abstraction elsewhere.
+- Hold locks across verify-to-serve and verify-to-pack transitions.
+- Hash bytes while adding them to an export and verify the completed archive.
+- Use `fstat()` for served descriptors instead of a later path stat.
+- Detect filesystems that cannot provide required private permissions, locking,
+  canonical identity, or no-follow behavior, including removable and network
+  filesystems; warn clearly or fail closed for sensitive operations.
+
+Acceptance criteria:
+
+- Supported platforms prevent new recording content from being readable by an
+  unrelated local user under normal filesystem semantics.
+- Symlink swaps and file replacement during download, playback, and export fail
+  without reading or writing outside the library.
+- Exported bytes match the manifest that accompanies them.
+- FAT/exFAT, network-share, and other weak-semantics behavior is explicitly
+  tested, rejected, or documented as unsupported rather than assumed safe.
+
+### SH-08: strict schemas, canonical path identity, and parser limits
+
+Priority: P1.
+Addresses: SEC-11.
+
+Implementation:
+
+- Define complete manifest schemas for every supported version and reject
+  unexpected types, missing invariants, excessive cardinality, and duplicate
+  logical paths.
+- Create a canonical path identity using platform-neutral normalization,
+  Unicode normalization, case folding, and control/bidirectional-character
+  policy before scheduling or writing.
+- Bound XML depth/elements/attributes/text, JSON depth/nodes/strings, TLdraw
+  shapes, events, messages, captions, and polls under the shared budget.
+- Strengthen media and image type validation where it can be done without
+  decoding untrusted media outside a sandbox.
+- Fuzz URL, XML, JSON, HTML reference extraction, manifests, paths, Range, and
+  player data ingestion.
+
+Acceptance criteria:
+
+- Malformed types cannot break library listing, sorting, verification, or error
+  reporting.
+- NFC/NFD, case-only, reserved, encoded, and bidirectional aliases cannot create
+  two logical entries for one physical path.
+- Parser work remains bounded for documents at the byte limit.
+
+### SH-09: reproducible and attestable supply chain
+
+Priority: P0.
+Addresses: SEC-13.
+
+Implementation:
+
+- Package from an explicit tracked-file inventory and fail on unexpected source
+  or resource files.
+- Compare player revision, lockfile digest, asset integrities, inner metadata,
+  and bundle digest against one canonical reviewed lock.
+- Build in an isolated environment with no production secrets and restricted
+  network access.
+- Generate SPDX or CycloneDX SBOMs for application, runtime, player, and assets.
+- Run vulnerability and license scans on every release and periodically between
+  releases, with documented exception ownership and expiry.
+- Make application and player builds reproducible and compare independent build
+  digests.
+- Sign release artifacts and publish checksums, provenance, and verification
+  instructions over an authenticated channel.
+- Add a security policy and private vulnerability reporting instructions.
+
+SH-09 is a P0 trust foundation. The minimum clean-build inventory, dependency
+scan, SBOM, externally verifiable signature, and provenance must exist before
+SH-01 becomes the default sharing flow. Further reproducibility breadth and
+continuous monitoring may continue after that gate, but cannot replace the P0
+trust anchor.
+
+Acceptance criteria:
+
+- An untracked file placed under application source or resources cannot enter an
+  artifact.
+- A coordinated modification of player ZIP and adjacent metadata that does not
+  match the canonical lock fails packaging.
+- A clean independent build reproduces the reviewed artifact or records an
+  explained, bounded source of nondeterminism.
+- Users and automation can verify artifact signatures without trusting files
+  inside the artifact itself.
+
+## P2 work
+
+### SH-10: bound the local HTTP services
+
+Addresses: SEC-12.
+
+- Set request-header, body-read, and idle connection deadlines.
+- Bound active request threads and expensive verification operations.
+- Limit the listener backlog and repeated failures per client.
+- Suppress version fingerprinting and avoid tracebacks containing local paths.
+- Preserve media Range behavior and responsive shutdown.
+
+Acceptance criteria include slow-header, stalled-body, connection-flood,
+concurrent-play, broken-pipe, and clean-shutdown tests.
+
+SH-02 must deliver a P0 subset before authentication: short request-header and
+body-read deadlines plus a basic bound on unauthenticated concurrent
+connections. SH-10 completes broader rate, queue, fingerprinting, and expensive
+operation controls.
+
+### SH-11: privacy UX and operational guidance
+
+Addresses: SEC-09 and residual user risk.
+
+- Explain that recordings may contain names, chat, links, voices, video, and
+  institutional data.
+- Warn when the chosen library appears shared or synchronized.
+- Explain that room/date/time ZIP names disclose metadata.
+- Distinguish integrity, application signature, recording authenticity, and
+  sender trust in user-facing language.
+- Provide safe cleanup and retention controls without deleting data implicitly.
+
+All new text must be available in English, Spanish, and Portuguese and covered
+by translation-key tests.
+
+## Deferred hosted edition
+
+### SH-12: separate hosted-service architecture
+
+Addresses the deployment warning in the assessment. This is not an incremental
+bind-address change and is not authorized by this plan alone.
+
+A future hosted edition requires its own threat model and at least:
+
+- Authenticated users, authorization, session management, and CSRF protection.
+- Tenant-isolated storage and cryptographic object identifiers.
+- Quotas, worker queues, cancellation, retention, and audit logs.
+- Restricted egress and the full SH-03 network policy at the hosting boundary.
+- TLS termination, production HTTP infrastructure, rate limits, and monitoring.
+- A local companion or browser filesystem workflow if downloads and library
+  discovery must remain on the user's computer.
+- A design for end-to-end privacy and deletion of server-side temporary data.
+
+Do not expose the current loopback server through a reverse proxy.
+
+## Cross-cutting validation matrix
+
+Every completed work item must identify and run the applicable checks:
+
+| Area | Minimum evidence |
+| --- | --- |
+| Python behavior | Targeted unit tests, then the full suite |
+| Browser contract | Node contract tests and real-browser smoke test |
+| Local attack surface | Native HTTP client abuse tests, not browser-only tests |
+| Filesystems | Linux plus actual Windows and macOS behavior |
+| Recording compatibility | Synthetic SVG/TLdraw v1/TLdraw v2 and authorized real samples |
+| Package compatibility | Legacy version 1 read path and version 2 export/open |
+| Network policy | Fake DNS, redirect, proxy, IPv4, IPv6, and rebinding cases |
+| Resource budgets | Boundary, concurrency, low-space, cancellation, and resume |
+| Supply chain | SBOM, SCA, reproducibility, signature, and clean-build evidence |
+| Review | Independent read-only review for each P0 item and security-sensitive P1 item |
+
+No real private recording should be copied into Git, logs, screenshots, reports,
+or test fixtures. Use authorized samples read-only and record only non-sensitive
+technical evidence.
+
+## P0 release-blocking gate
+
+No new broadly distributed build may claim the priority findings resolved until:
+
+- New shared recordings are data-only and legacy embedded code is never run.
+- Ports alone provide no access to API state, actions, or playback content.
+- Unauthenticated slow or concurrent connections are bounded before capability
+  validation, even though the broader SH-10 service work remains open.
+- Direct, redirected, rebound, and proxied SSRF cases are controlled while an
+  explicitly confirmed internal BBB remains usable.
+- Downloads and exports have enforced aggregate budgets, free-space protection,
+  and cancellation.
+- Supported distributions use a security-supported runtime with a practical
+  update path for non-technical users.
+- New private recording data is owner-only by default, and verified content
+  cannot be swapped between validation and playback or export.
+- Application artifacts are built from an explicit inventory, scanned, given an
+  SBOM, reproducible or have bounded documented nondeterminism, and signed by a
+  trust anchor that is not contained only inside the artifact.
+- Full tests, required platform checks, compatibility samples, documentation,
+  release evidence, and independent review have no unresolved blocking finding.
+
+Completing P0 does not mark P1 or P2 complete and does not by itself establish
+suitability for every sensitive environment. Before distribution, open P1/P2
+items must be assessed against the intended threat model. Any accepted residual
+risk must be documented with an owner, rationale, affected environments,
+mitigation, and review date.

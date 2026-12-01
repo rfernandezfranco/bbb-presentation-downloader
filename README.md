@@ -88,6 +88,12 @@ until the missing resources are saved.
 
 ## Open a shared recording
 
+> **Security warning:** the current recording ZIP format contains Python code and
+> platform launchers. Open it only when you trust both the sender and the delivery
+> channel. Manifest integrity detects changed files but does not authenticate the
+> archive or make an untrusted ZIP safe to execute. A data-only replacement is
+> tracked in the [security hardening plan](docs/security-hardening-plan.md).
+
 Extract the recording ZIP and open `Play.bat` on Windows, `Play.command` on macOS,
 or `Play.sh` on Linux. Recipients need only Python and a browser; they do not
 need this project, the downloader application, or an Internet connection.
@@ -117,6 +123,12 @@ Integrity checks detect missing or changed files; they do not prove source
 authenticity or full functional parity. The archive manifest records these
 states separately. See [architecture](docs/architecture.md) and
 [validation](docs/validation.md) for details and test coverage.
+
+The current security assessment identifies important trust, local-access,
+network, resource-limit, and distribution risks. Before using the application
+for sensitive material or distributing it broadly, review the
+[security findings](docs/security-audit.md) and the maintained
+[hardening plan](docs/security-hardening-plan.md).
 
 ## Optional command line
 
