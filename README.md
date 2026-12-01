@@ -145,6 +145,8 @@ python3 play.py
 ```
 
 Do not open the player's `index.html` directly: use the included launcher.
+Standalone playback prints an owner-private local access file and opens it.
+Share neither that file nor any URL containing its access fragment.
 
 ## Limits and privacy
 

@@ -15,6 +15,10 @@ Notable changes are recorded following Keep a Changelog.
   tracebacks with a path-free diagnostic, and coalesce and bound playback
   verification with a localized busy response. Per-client rate limiting remains
   pending because loopback clients share one address.
+- Add per-playback 256-bit capabilities with a fragment-to-sessionStorage
+  bootstrap, capability-prefixed recording data and runtime assets, known public
+  player assets, and owner-private CLI access files. Idle/release lifecycle and
+  CORP/Fetch Metadata remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

@@ -67,7 +67,7 @@ async function interfaceContext(options = {}) {
         return new Promise(resolve => {resolveQuit = () => resolve({ok: true, json: async () => ({ok: true})});});
       }
       const data = route === '/api/session' ? {folder: '/downloads'}
-        : route === '/api/play' ? {url: 'http://127.0.0.1:54321/'}
+        : route === '/api/play' ? {url: 'http://127.0.0.1:54321/#access=' + 'P'.repeat(43)}
         : ['/api/download', '/api/export', '/api/cancel'].includes(route) ? (options.status || {job_id: 'a'.repeat(32)})
         : route === '/api/status' ? (options.status || {state: 'idle', message: 'Ready'}) : {recordings: options.recordings || []};
       return {ok: true, json: async () => data};
@@ -278,7 +278,9 @@ test('Watch passes the selected language to the official player without translat
     const card = app.element('recordings').children[0];
     assert.equal(card.children[1].children[0].textContent, 'Original lesson title');
     await card.children[2].children[0].handlers.click();
-    assert.equal(new URL(app.tabs[0].location.href).searchParams.get('locale'), expected);
+    const playback = new URL(app.tabs[0].location.href);
+    assert.equal(playback.searchParams.get('locale'), expected);
+    assert.equal(playback.hash, '#access=' + 'P'.repeat(43));
     assert.equal(app.tabs[0].opener, null);
   }
 });

@@ -26,7 +26,7 @@ from .http_service import LocalHTTPServer, LocalRequestHandler
 from .network import NetworkPolicy
 from .paths import default_library, recording_folder
 from .recording import parse_document
-from .server import create_server
+from .server import create_server, playback_public_assets
 from .storage import mkdir_private, write_private
 from .transfer import confined
 
@@ -86,6 +86,7 @@ class _Verification:
     def __init__(self):
         self.event = Event()
         self.error = None
+        self.waiters = 0
 
 
 class AppState:
@@ -226,7 +227,7 @@ class AppState:
 
     def _playback_url(self, identifier):
         server = self.playbacks[identifier][0]
-        return "http://127.0.0.1:%d/" % server.server_port
+        return "http://127.0.0.1:%d/#access=%s" % (server.server_port, server.capability)
 
     def playback(self, identifier):
         folder = self.archive(identifier)
@@ -242,14 +243,20 @@ class AppState:
                 owner = False
 
         if not owner:
-            if not flight.event.wait(self.verification_wait):
-                raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
             with self.lock:
-                if identifier in self.playbacks:
-                    return self._playback_url(identifier)
-            if flight.error is not None:
-                raise flight.error
-            raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+                flight.waiters += 1
+            try:
+                if not flight.event.wait(self.verification_wait):
+                    raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+                with self.lock:
+                    if identifier in self.playbacks:
+                        return self._playback_url(identifier)
+                if flight.error is not None:
+                    raise flight.error
+                raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+            finally:
+                with self.lock:
+                    flight.waiters -= 1
 
         try:
             if not self.verification_slots.acquire(timeout=self.verification_acquire):
@@ -263,9 +270,10 @@ class AppState:
             if manifest.get("status") != "complete":
                 raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
             inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
+            public_assets = playback_public_assets(manifest)
             with self.lock:
                 if identifier not in self.playbacks:
-                    server = create_server(folder / "recording", inventory)
+                    server = create_server(folder / "recording", inventory, public_assets=public_assets)
                     thread = Thread(target=server.serve_forever, daemon=True)
                     thread.start()
                     self.playbacks[identifier] = (server, thread)

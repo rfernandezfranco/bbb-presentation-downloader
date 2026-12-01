@@ -10,7 +10,7 @@ const options = Object.fromEntries(process.argv.slice(2).reduce((pairs, item, in
   return pairs;
 }, []));
 if (!options.archive || !options.profile || !options.output) {
-  throw new Error('Usage: node tools/browser_smoke.mjs --archive DIR --profile NEW_DIR --output REPORT.json [--chrome google-chrome]');
+  throw new Error('Usage: node tools/browser_smoke.mjs --archive DIR --profile NEW_DIR --output REPORT.json [--python python3.11] [--chrome google-chrome]');
 }
 const root = path.resolve(options.archive);
 const profile = path.resolve(options.profile);
@@ -20,17 +20,18 @@ for (const target of [profile, reportPath]) {
 }
 await mkdir(profile, { recursive: false });
 const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
-const expectedAbsent = new Set(manifest.absent.map(name => '/' + name));
 let server, chrome, socket;
+let redact = value => String(value);
 const report = { playerRevision: manifest.player.revision, serverVersion: manifest.server_version,
-  checks: [], exceptions: [], externalRequests: 0, failedResources: [], loadingFailures: [], securityErrors: 0, passed: false };
+  checks: [], exceptions: [], externalRequests: 0, failedResources: [], loadingFailures: [],
+  securityErrors: 0, securityMessages: [], passed: false };
 
 function waitForOutput(child, pattern, timeout = 20000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Process startup timeout')), timeout);
     const onData = data => {
       const match = data.toString().match(pattern);
-      if (match) { clearTimeout(timer); resolve(match[0]); }
+      if (match) { clearTimeout(timer); resolve(match); }
     };
     child.stdout?.on('data', onData);
     child.stderr?.on('data', onData);
@@ -42,25 +43,36 @@ function waitForOutput(child, pattern, timeout = 20000) {
 try {
   // Use the distributed launcher from a different cwd, rather than repository imports.
   server = spawn(options.python || 'python3', ['-B', path.join(root, 'play.py'), '--no-browser'], { cwd: profile });
-  const url = await waitForOutput(server, /http:\/\/127\.0\.0\.1:\d+\//);
+  const accessLine = await waitForOutput(server, /Local access file: ([^\r\n]+)/);
+  const accessHtml = await readFile(accessLine[1].trim(), 'utf8');
+  const accessMatch = accessHtml.match(/content="0;url=([^"]+)"/);
+  if (!accessMatch) throw new Error('No access URL in playback access file');
+  const url = accessMatch[1].replaceAll('&amp;', '&');
   const origin = new URL(url).origin;
+  const capability = new URL(url).hash.match(/^#access=([A-Za-z0-9_-]{43})$/)?.[1];
+  if (!capability) throw new Error('Playback access URL is missing a capability');
+  const dataPrefix = '/' + capability + '/';
+  const expectedAbsent = new Set(manifest.absent.map(name => dataPrefix + name));
+  redact = value => String(value).split(capability).join('[redacted]');
   chrome = spawn(options.chrome || 'google-chrome', [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-component-update',
     '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
   ]);
   const browserSocket = await waitForOutput(chrome, /ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+/);
-  const debugOrigin = new URL(browserSocket).origin.replace('ws:', 'http:');
+  const debugOrigin = new URL(browserSocket[0]).origin.replace('ws:', 'http:');
   const pages = await (await fetch(debugOrigin + '/json/list')).json();
   const page = pages.find(item => item.type === 'page');
   if (!page) throw new Error('Chrome did not create a page');
   socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
   let sequence = 0;
+  let loadEvents = 0;
+  const loadWaiters = [];
   const pending = new Map();
-  const call = (method, params = {}) => new Promise((resolve, reject) => {
+  const call = (method, params = {}, timeout = 20000) => new Promise((resolve, reject) => {
     const id = ++sequence;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 20000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, timeout);
     pending.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params }));
   });
@@ -73,27 +85,33 @@ try {
       pending.delete(message.id);
       if (message.error) request.reject(new Error(message.error.message));
       else request.resolve(message.result);
-    } else if (message.method === 'Fetch.requestPaused') {
-      const { requestId, request } = message.params;
-      const allowed = request.url.startsWith(origin + '/') || /^(data:|blob:|about:)/.test(request.url);
-      if (!allowed) report.externalRequests++;
-      call(allowed ? 'Fetch.continueRequest' : 'Fetch.failRequest', allowed ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
     } else if (message.method === 'Runtime.exceptionThrown') {
-      report.exceptions.push(message.params.exceptionDetails.text);
+      report.exceptions.push(redact(message.params.exceptionDetails.text));
+    } else if (message.method === 'Network.requestWillBeSent') {
+      const request = message.params.request;
+      if (!request.url.startsWith(origin + '/') && !/^(data:|blob:|about:)/.test(request.url)) {
+        report.externalRequests++;
+      }
     } else if (message.method === 'Network.responseReceived') {
       const response = message.params.response;
       const resource = new URL(response.url);
       if (response.status >= 400 && !expectedAbsent.has(resource.pathname)) {
-        report.failedResources.push({ path: resource.pathname, status: response.status });
+        report.failedResources.push({ path: redact(resource.pathname), status: response.status });
       }
     } else if (message.method === 'Network.loadingFailed') {
       const event = message.params;
       if (!event.canceled && event.errorText !== 'net::ERR_ABORTED') {
-        report.loadingFailures.push({ type: event.type, reason: event.blockedReason || event.errorText });
+        report.loadingFailures.push({ type: event.type, reason: redact(event.blockedReason || event.errorText) });
       }
+    } else if (message.method === 'Page.loadEventFired') {
+      loadEvents++;
+      for (const resolve of loadWaiters.splice(0)) resolve();
     } else if (message.method === 'Log.entryAdded') {
       const entry = message.params.entry;
-      if (entry.source === 'security' && entry.level === 'error') report.securityErrors++;
+      if (entry.source === 'security' && entry.level === 'error') {
+        report.securityErrors++;
+        report.securityMessages.push(redact(entry.text));
+      }
     }
   });
   const evaluate = async expression => {
@@ -113,10 +131,39 @@ try {
   await call('Page.enable');
   await call('Network.enable');
   await call('Log.enable');
-  await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
-  await call('Page.navigate', { url });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await call('Page.navigate', { url }, 60000);
+      break;
+    } catch (error) {
+      if (attempt > 0) throw error;
+      await delay(250);
+    }
+  }
   await until("!!document.querySelector('#webcams video') && document.querySelector('#webcams video').readyState >= 2");
+  const bootstrap = await evaluate(`({
+    hash: location.hash,
+    base: document.baseURI,
+    stored: sessionStorage.getItem('bbb-playback-access'),
+  })`);
+  if (bootstrap.hash || bootstrap.base !== origin + dataPrefix || bootstrap.stored !== capability) {
+    throw new Error('Playback bootstrap did not establish the capability base');
+  }
+  report.checks.push('playback capability captured, fragment cleared, and data base established');
+  const reloaded = new Promise(resolve => loadWaiters.push(resolve));
+  await call('Page.reload', { ignoreCache: true }, 60000);
+  await reloaded;
+  await until("!!document.querySelector('#webcams video') && document.querySelector('#webcams video').readyState >= 2");
+  const refreshed = await evaluate(`({
+    hash: location.hash,
+    base: document.baseURI,
+    stored: sessionStorage.getItem('bbb-playback-access'),
+  })`);
+  if (refreshed.hash || refreshed.base !== origin + dataPrefix || refreshed.stored !== capability) {
+    throw new Error('Playback refresh did not restore the capability base: ' + JSON.stringify(refreshed));
+  }
+  report.checks.push('refresh restored the capability from sessionStorage');
   report.checks.push('standalone launcher and main media loaded');
   const progress = await evaluate(`(async () => {
     const video = document.querySelector('#webcams video');
@@ -189,7 +236,7 @@ try {
   report.passed = report.exceptions.length === 0 && report.externalRequests === 0 && report.failedResources.length === 0
     && report.loadingFailures.length === 0 && report.securityErrors === 0;
 } catch (error) {
-  report.failure = error.message;
+  report.failure = redact(error.message);
 } finally {
   socket?.close();
   chrome?.kill('SIGTERM');

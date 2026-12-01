@@ -34,7 +34,8 @@ watch, or export recordings. The CLI remains available for advanced use.
 7. `player.py` verifies and extracts the included player into a user cache.
    No repository checkout, build tools, or network access is needed for this step.
 8. `app.py` provides the browser interface and managed library. Its API is bound
-   to loopback and playback uses a separate origin for each open recording.
+   to loopback and playback uses a separate origin and capability for each open
+   recording.
 
 ## Archive format (schema 1)
 
@@ -80,8 +81,17 @@ The GUI launch capability is delivered in a fragment through an owner-private
 temporary HTML access file. The browser launcher receives only its file URI.
 The GUI stores the capability in sessionStorage for that origin and port, clears
 the fragment, and authenticates all API reads and writes via a header. No public
-endpoint discloses the capability. Standalone playback remains inventory-limited
-but does not yet have a playback capability.
+endpoint discloses the capability.
+
+Each standalone playback server has a distinct 256-bit capability. The public
+player shell at `/` runs a synchronous bootstrap that moves the capability from
+the URL fragment to origin/port-scoped sessionStorage, clears the fragment, and
+sets a capability-prefixed base for recording data. Inventory entries marked
+`kind == "player"` are also served publicly at `/`; recording-kind entries and
+archive runtime assets require the prefix. The classifier trusts the archive
+manifest's `kind`; malicious relabeling remains an SH-01 archive-trust issue.
+The CLI writes an owner-private access file and prints only the base URL and file
+path. Idle and release lifecycle remains SH-06.
 
 ## Decisions and current limitations
 

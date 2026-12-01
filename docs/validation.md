@@ -1,5 +1,48 @@
 # Validation
 
+## Playback capability
+
+Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
+151.0.7922.108.
+
+- Full Python suite: **139 tests passed**, with no skips.
+- Direct frontend and i18n runs: **30 contracts passed**.
+- Server tests cover a public `/` shell without the capability, a public
+  bootstrap script, exact-capability data access, missing and wrong credentials,
+  non-ASCII capability paths, public player-kind assets with and without the
+  prefix, the shared `playback_public_assets` classifier, the CLI `play()`
+  selecting only player-kind assets, distinct capabilities per server, Range/HEAD,
+  traversal and symlink rejection, path-free errors, private access-file
+  permissions, and a real media disconnect.
+- App tests cover a fragment-bearing `/api/play` URL, a capability distinct from
+  the GUI launch capability, data refusal without the prefix, bootstrap and data
+  access with it, a recording file under `offline-assets/` remaining private,
+  two recordings receiving different capabilities, and reuse of an existing
+  playback.
+- Chrome loaded SVG, TLdraw v1, and TLdraw v2 synthetic archives through the
+  private access file. The smoke verified that the fragment was cleared, the
+  capability was in playback-origin sessionStorage, refresh restored it,
+  `document.baseURI` used the capability prefix, and media, screenshare, seeks,
+  SVG/TLdraw annotations, and fonts rendered with zero external requests, failed
+  resources, or security errors. This run preceded the final public-asset
+  classification fix; afterward, this host's headless Chrome began timing out
+  even on a trivial static page, so the final classification was validated with
+  server, app, and CLI `play()` tests and not re-run in a browser. The independent
+  reviewer reproduced the browser smoke before that final classification change.
+- The CLI printed only the base URL and access-file path; the access file was
+  owner-only on POSIX. Capabilities were redacted from smoke failures and
+  security diagnostics.
+
+Not covered: idle expiration, explicit release, concurrent-player limits,
+CORP/Fetch Metadata, malicious player or recording HTML, Firefox/Safari,
+Windows/macOS ACL behavior, tab duplication or session restore, and a real local
+attacker. The capability appears in data URLs and the DOM base, so it is visible
+to browser developer tools; a local native client that only knows the port
+cannot obtain it. The public/private classification trusts the archive
+manifest's `kind`; a malicious unauthenticated archive could relabel recording
+data as player. That remains an SH-01 archive-trust issue; app and CLI use the
+same classifier. SH-02 remains Partial.
+
 ## Local HTTP service bounds
 
 Date: 2026-12-01. Linux, CPython 3.11.13, and Node.js 22.23.2.
@@ -204,9 +247,9 @@ exposure through browser-launch arguments during development. Both were fixed
 and regression-tested. The reviewer independently passed targeted Python and
 Node checks. Native Windows/macOS execution, Windows ACLs, network/removable
 filesystem semantics, full parser fuzzing, and multiple-OS-user testing remain
-unverified. Playback capabilities, SSRF restrictions, aggregate download budgets,
-data-only archives, signed runtimes, and external release authentication remain
-open in the [hardening plan](security-hardening-plan.md).
+unverified. At that checkpoint, playback capabilities, SSRF restrictions,
+aggregate download budgets, data-only archives, signed runtimes, and external
+release authentication remained open in the [hardening plan](security-hardening-plan.md).
 
 ## Earlier validation history
 

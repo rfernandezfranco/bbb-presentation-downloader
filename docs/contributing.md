@@ -89,7 +89,7 @@ their media requires local FFmpeg; the smoke test requires Node.js >=22 and Chro
 ```bash
 python3 -m tests.make_browser_fixtures --output build/browser-fixtures
 mkdir -p build/profiles build/browser-results
-node tools/browser_smoke.mjs --archive build/browser-fixtures/tldraw-v2 --profile build/profiles/v2 --output build/browser-results/v2.json --expected-text 'Offline annotation'
+node tools/browser_smoke.mjs --archive build/browser-fixtures/tldraw-v2 --profile build/profiles/v2 --output build/browser-results/v2.json --python python3.11 --expected-text 'Offline annotation'
 ```
 
 Use new fixture, profile, and report directories for each run. Never commit real
@@ -118,8 +118,14 @@ expected Host, exact Origin, JSON content type, and bounded Content-Length with
 no Transfer-Encoding. The bootstrap fragment is removed from browser history and
 stored in origin/port-scoped sessionStorage for reloads. No authentication cookie
 is used. The API accepts recording identifiers rather than arbitrary paths.
-Each player still runs on a separate local origin; playback capabilities are a
-later work item and must not be reported as implemented.
+Each player runs on a separate local origin with its own 256-bit capability.
+The public `/` shell bootstraps the capability from the URL fragment into
+sessionStorage, clears the fragment, and sets a capability-prefixed base for
+recording data. Inventory entries marked `kind == "player"` are public;
+recording-kind entries and runtime assets require the prefix. The CLI writes an
+owner-private access file and never prints the capability; the browser smoke
+reads that file and redacts the capability from reports. Idle, release, and
+concurrent-player lifecycle remain SH-06.
 
 Both listeners limit concurrent connections to 32 and the accept backlog to 16.
 Request headers and authenticated command bodies have absolute 10-second

@@ -160,6 +160,10 @@ class AppTests(unittest.TestCase):
             time.sleep(0.01)
         return False
 
+    def wait_for_verification_waiter(self, identifier):
+        return self.wait_until(
+            lambda: (getattr(self.server.state.verifications.get(identifier), 'waiters', 0) > 0))
+
     def download_fixture(self, files=None):
         with recording_server(files) as (origin, _), patch("bbb_presentation_downloader.player.ensure_player", return_value=self.player):
             self.post("/api/download", {"url": origin + "/presentation/" + MEETING, 'approved_origin': origin, 'approved_reason': 'networkBoth'})
@@ -265,11 +269,12 @@ class AppTests(unittest.TestCase):
         self.assertEqual(items[0]["id"], identifier)
         self.assertEqual(items[0]["title"], "Example")
         playback = self.post("/api/play", {"id": identifier})
-        self.assertNotEqual(playback["url"].rstrip("/"), self.url)
+        self.assertNotEqual(playback["url"].split("#")[0].rstrip("/"), self.url)
         with urlopen(playback["url"]) as response:
             self.assertIn(b"Player", response.read())
+        playback_base = playback["url"].split("#", 1)[0]
         with self.assertRaises(HTTPError):
-            urlopen(playback["url"] + "api/session")
+            urlopen(playback_base + "api/session")
         self.post("/api/export", {"id": identifier})
         status = self.wait_job()
         self.assertEqual(status["state"], "done", status)
@@ -294,6 +299,55 @@ class AppTests(unittest.TestCase):
                 self.post("/api/play", data)
         with self.assertRaises(HTTPError):
             self.post("/api/download", {"url": "https://bbb.example.org/presentation/" + MEETING, "output": "/outside"})
+
+    def test_playback_capability_is_distinct_and_required(self):
+        identifier = self.download_fixture()
+        playback = self.post('/api/play', {'id': identifier})
+        self.assertRegex(playback['url'], r'^http://127\.0\.0\.1:\d+/#access=[A-Za-z0-9_-]{43}$')
+        base, capability = playback['url'].split('#access=', 1)
+        self.assertNotEqual(capability, self.server.state.token)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + 'metadata.xml')
+        self.assertEqual(caught.exception.code, 404)
+        with urlopen(base + capability + '/metadata.xml') as response:
+            self.assertIn(b'<recording>', response.read())
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + 'api/session')
+        self.assertEqual(caught.exception.code, 404)
+        with urlopen(base) as response:
+            body = response.read()
+            self.assertIn(b'/__bbb_bootstrap.js', body)
+            self.assertNotIn(capability.encode(), body)
+        with urlopen(base + '__bbb_bootstrap.js') as response:
+            body = response.read()
+            self.assertIn(b'sessionStorage', body)
+            self.assertNotIn(capability.encode(), body)
+
+    def test_playback_does_not_publish_recording_files_under_player_prefixes(self):
+        files = dict(FILES)
+        files["notes.html"] = b'<html><body><img src="offline-assets/private.txt"></body></html>'
+        files["offline-assets/private.txt"] = b"private recording data"
+        identifier = self.download_fixture(files)
+        playback = self.post('/api/play', {'id': identifier})
+        base, capability = playback['url'].split('#access=', 1)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + 'offline-assets/private.txt')
+        self.assertEqual(caught.exception.code, 404)
+        with urlopen(base + capability + '/offline-assets/private.txt') as response:
+            self.assertEqual(response.read(), b"private recording data")
+
+    def test_playback_capabilities_are_distinct_per_server(self):
+        identifier = self.download_fixture()
+        second_identifier = 'c' * 16
+        copytree(self.library / ('Recording-' + identifier), self.library / ('Recording-' + second_identifier))
+        first = self.post('/api/play', {'id': identifier})
+        second = self.post('/api/play', {'id': second_identifier})
+        first_cap = first['url'].split('#access=', 1)[1]
+        second_cap = second['url'].split('#access=', 1)[1]
+        self.assertNotEqual(first_cap, second_cap)
+        self.assertNotEqual(first_cap, self.server.state.token)
+        self.assertNotEqual(second_cap, self.server.state.token)
+        self.assertEqual(self.post('/api/play', {'id': identifier}), first)
 
     def test_playback_reuses_a_verified_server_without_rehashing(self):
         identifier = self.download_fixture()
@@ -330,8 +384,8 @@ class AppTests(unittest.TestCase):
             second.start()
             try:
                 self.assertTrue(self.wait_until(lambda: self.server.active_connections >= 2))
+                self.assertTrue(self.wait_for_verification_waiter(identifier))
                 self.assertEqual(self.get('/api/status')['state'], 'done')
-                time.sleep(0.1)
                 self.assertEqual(len(calls), 1)
             finally:
                 release.set()
@@ -446,7 +500,7 @@ class AppTests(unittest.TestCase):
             self.assertTrue(entered.wait(2))
             second = Thread(target=play, daemon=True)
             second.start()
-            self.assertTrue(self.wait_until(lambda: self.server.active_connections >= 2))
+            self.assertTrue(self.wait_for_verification_waiter(identifier))
             release.set()
             first.join(3)
             second.join(3)

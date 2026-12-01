@@ -37,7 +37,7 @@ its data has been validated.
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
 | SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
-| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI API protected | None |
+| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; SH-06 lifecycle pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
@@ -69,7 +69,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
 | 5 | SH-06 Playback content and lifecycle hardening | M | CORP, Fetch Metadata rejection, idle expiration, player limits, executable dependency rejection, and malicious fixtures; depends on SH-02. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
-| 7 | SH-02 Playback capability (remainder) | L | Per-instance capability, player URL adaptation, lifecycle, native local-attacker tests, and browser recovery cases; the GUI API is already protected. |
+| 7 | SH-02 Playback capability (remaining) | M | Idle, release, and concurrent-player lifecycle is SH-06; capability, fragment/sessionStorage handoff, exact public assets, data-prefix isolation, and private CLI access file shipped in Delivery 5. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
 | 9 | SH-01 Data-only archive format and trusted opener | XL | Format v2, legacy importer that never executes embedded code, pre-extraction validation, UX, BBB 2.3-4.0 matrix, and independent review. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
@@ -107,8 +107,8 @@ Implemented and regression-tested:
   and browser process arguments. A private temporary HTML file transfers it in a
   fragment, and origin/port-scoped sessionStorage supports browser refresh.
 
-These subsets do not complete their parent work items. Playback still lacks a
-capability; SSRF policy, aggregate download budgets, cancellation, data-only ZIPs,
+These subsets do not complete their parent work items. At that checkpoint,
+playback still lacked a capability; SSRF policy, aggregate download budgets, cancellation, data-only ZIPs,
 native signed runtimes, Windows ACL validation, filesystem race protection,
 recording parser complexity limits, signatures, SBOMs, and provenance remain open.
 The baseline assessment continues to describe its reviewed revision; use this
@@ -217,6 +217,40 @@ would allow a local process to deny service to the user and could break polling
 or media ranges. Those controls remain tied to SH-02/SH-06 capability and
 lifecycle work. [Validation evidence](validation.md#local-http-service-bounds)
 records the executed checks.
+
+### Delivery 5: playback capability, 2026-12-01
+
+Implemented as a subset of SH-02:
+
+- Each playback server gets a distinct 256-bit capability. The page at `/` is a
+  public player shell; a synchronous bootstrap reads `#access=`, moves the
+  capability to origin/port-scoped sessionStorage, clears the fragment with
+  `history.replaceState`, and sets `<base href="/<capability>/">`.
+- Recording data and runtime assets are served only under the capability prefix.
+  Inventory entries marked `kind == "player"` are also served publicly at `/` so
+  the browser preload scanner cannot request them before the base exists.
+  Recording-kind entries are never public, even under player-looking prefixes.
+  `/CAP/index.html` is not served. Responses use `base-uri 'self'`,
+  `no-referrer`, `no-store`, and no cookie; errors do not echo the capability.
+  The classifier trusts the archive manifest's `kind`; malicious relabeling
+  remains an SH-01 archive-trust issue.
+- The CLI writes an owner-private access file and prints only the base URL and
+  file path. The GUI returns the capability URL in the fragment from the
+  authenticated `/api/play` response. The browser smoke reads the private access
+  file and redacts the capability from its report.
+- Tests cover bootstrap and data isolation, missing/wrong capability, the shared
+  player/recording classifier, public assets, Range/HEAD, distinct per-server
+  capabilities, access-file permissions, GUI fragment handoff, and refresh.
+  Chrome playback was exercised for SVG, TLdraw v1, and TLdraw v2 before the
+  final classifier fix; the validation record documents the later host
+  limitation.
+
+SH-02 remains Partial. Idle expiration, explicit release, concurrent-player
+limits, CORP/Fetch Metadata, and malicious HTML fixtures belong to SH-06.
+Untrusted archive player HTML and authenticity remain SH-01; Windows ACL and
+TOCTOU behavior remain SH-07. Firefox/Safari, tab duplication or restore, and
+native local-attacker tests were not executed.
+[Playback validation](validation.md#playback-capability) records the evidence.
 
 ## Target architecture decisions
 
