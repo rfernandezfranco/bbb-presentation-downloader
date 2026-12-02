@@ -241,9 +241,8 @@ Implemented as a subset of SH-02:
 - Tests cover bootstrap and data isolation, missing/wrong capability, the shared
   player/recording classifier, public assets, Range/HEAD, distinct per-server
   capabilities, access-file permissions, GUI fragment handoff, and refresh.
-  Chrome playback was exercised for SVG, TLdraw v1, and TLdraw v2 before the
-  final classifier fix; the validation record documents the later host
-  limitation.
+  Chrome playback passed for SVG, TLdraw v1, and TLdraw v2 with the final
+  classifier.
 
 SH-02 remains Partial. Idle expiration, explicit release, concurrent-player
 limits, CORP/Fetch Metadata, and malicious HTML fixtures belong to SH-06.

@@ -2,8 +2,8 @@
 
 ## Playback capability
 
-Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
-151.0.7922.108.
+Date: 2026-12-01; revalidated 2026-12-02. Linux, CPython 3.11.13, Node.js
+22.23.2, and Google Chrome 151.0.7922.108.
 
 - Full Python suite: **139 tests passed**, with no skips.
 - Direct frontend and i18n runs: **30 contracts passed**.
@@ -20,15 +20,13 @@ Date: 2026-12-01. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
   two recordings receiving different capabilities, and reuse of an existing
   playback.
 - Chrome loaded SVG, TLdraw v1, and TLdraw v2 synthetic archives through the
-  private access file. The smoke verified that the fragment was cleared, the
-  capability was in playback-origin sessionStorage, refresh restored it,
-  `document.baseURI` used the capability prefix, and media, screenshare, seeks,
-  SVG/TLdraw annotations, and fonts rendered with zero external requests, failed
-  resources, or security errors. This run preceded the final public-asset
-  classification fix; afterward, this host's headless Chrome began timing out
-  even on a trivial static page, so the final classification was validated with
-  server, app, and CLI `play()` tests and not re-run in a browser. The independent
-  reviewer reproduced the browser smoke before that final classification change.
+  private access file with the final public/private classifier. The smoke
+  verified that the fragment was cleared, the capability was in playback-origin
+  sessionStorage, refresh restored it, `document.baseURI` used the capability
+  prefix, and media, screenshare, seeks, SVG/TLdraw annotations, and fonts
+  rendered with zero external requests, failed resources, or security errors.
+  The browser run was repeated successfully after the host recovered from disk
+  exhaustion and an unrelated memory-leaking process.
 - The CLI printed only the base URL and access-file path; the access file was
   owner-only on POSIX. Capabilities were redacted from smoke failures and
   security diagnostics.
