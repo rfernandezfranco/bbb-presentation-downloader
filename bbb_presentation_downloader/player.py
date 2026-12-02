@@ -4,6 +4,7 @@ import hashlib
 import io
 from importlib import resources
 import json
+import os
 from pathlib import Path
 import stat
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from .errors import ArchiveError
 from .locking import file_lock
 from .paths import default_cache
 from .recording import safe_relative
-from .storage import mkdir_private, write_private
+from .storage import file_identity, mkdir_private, open_beneath, write_private
 from .transfer import confined, file_hash
 
 
@@ -70,6 +71,32 @@ def player_inventory(root):
             files.add(path.relative_to(root).as_posix())
     return frozenset(files)
 
+
+def player_hashes(root):
+    root = Path(root)
+    _, expected_files = _bundle()
+    expected = {name: (len(body), hashlib.sha256(body).hexdigest())
+                for name, body in expected_files.items()}
+    if set(player_inventory(root)) != set(expected):
+        raise ArchiveError("The player cache does not match the pinned bundle.")
+    result = {}
+    for name in sorted(expected):
+        stream, info = open_beneath(root, name)
+        if info.st_size != expected[name][0]:
+            stream.close()
+            raise ArchiveError("The player cache does not match the pinned bundle.")
+        digest = hashlib.sha256()
+        with stream:
+            body = stream.read(expected[name][0] + 1)
+            digest.update(body)
+            after = os.fstat(stream.fileno())
+        if (len(body) != expected[name][0]
+                or file_identity(info) != file_identity(after)):
+            raise ArchiveError("The player cache changed while it was being verified.")
+        result[name] = (info.st_size, digest.hexdigest())
+        if result[name] != expected[name]:
+            raise ArchiveError("The player cache does not match the pinned bundle.")
+    return result
 
 def _matches(root, files, budget=None):
     if not root.is_dir() or root.is_symlink():

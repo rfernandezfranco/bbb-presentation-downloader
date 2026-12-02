@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.player import ensure_player, player_inventory
+from bbb_presentation_downloader.player import ensure_player, player_hashes, player_inventory
 
 
 class PlayerTests(unittest.TestCase):
@@ -47,6 +47,19 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual((player / "index.html").read_bytes(), b"<html>Offline player</html>")
         self.assertEqual((player / "index.html").stat().st_mtime_ns, before)
         self.assertEqual(player_inventory(player), frozenset({"index.html", "player.json", "static/player.js"}))
+
+    def test_hashes_match_the_pinned_bundle_and_reject_tampering(self):
+        payload, metadata = self.bundle()
+        def resource(package, name):
+            return payload if name == "player.zip" else json.dumps(metadata).encode()
+        with patch("bbb_presentation_downloader.player.resources.read_binary", side_effect=resource), \
+                patch('bbb_presentation_downloader.player.BUNDLE_PIN', {key: metadata[key] for key in ('revision', 'version', 'size', 'sha256')}):
+            player = ensure_player(self.root / "cache")
+            hashes = player_hashes(player)
+            self.assertEqual(set(hashes), {"index.html", "player.json", "static/player.js"})
+            (player / "static/player.js").write_text("evil")
+            with self.assertRaises(ArchiveError):
+                player_hashes(player)
 
     def test_rejects_bundle_tampering_before_extracting(self):
         payload, metadata = self.bundle()

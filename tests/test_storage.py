@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.storage import mkdir_private, open_private
+from bbb_presentation_downloader.storage import mkdir_private, open_beneath, open_private, open_regular
 
 
 @unittest.skipUnless(os.name == 'posix', 'POSIX permission semantics')
@@ -22,6 +22,33 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
             self.assertEqual(directory.parent.stat().st_mode & 0o777, 0o700)
             self.assertEqual((directory / 'clip').stat().st_mode & 0o777, 0o600)
+
+    def test_regular_reader_rejects_fifo_and_symlink(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            fifo = root / "fifo"
+            os.mkfifo(fifo)
+            with self.assertRaises(ArchiveError):
+                open_regular(fifo)
+            target = root / "target"
+            target.write_bytes(b"data")
+            link = root / "link"
+            link.symlink_to(target)
+            with self.assertRaises(ArchiveError):
+                open_regular(link)
+
+    def test_descriptor_walk_rejects_a_symlinked_component(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "inside").mkdir()
+            (root / "inside" / "file").write_bytes(b"data")
+            (root / "link").symlink_to(root / "inside")
+            with self.assertRaises(ArchiveError):
+                open_beneath(root, "link/file")
+            stream, info = open_beneath(root, "inside/file")
+            with stream:
+                self.assertEqual(stream.read(), b"data")
+                self.assertEqual(info.st_size, 4)
 
     def test_existing_folder_permissions_are_preserved_and_symlinks_rejected(self):
         with TemporaryDirectory() as temp:

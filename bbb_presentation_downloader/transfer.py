@@ -3,8 +3,10 @@
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import re
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
@@ -14,12 +16,14 @@ from .errors import ArchiveError
 from .network import NetworkPolicy
 from .limits import Budget, CHUNK
 from .recording import MAX_DOCUMENT_BYTES, safe_relative
-from .storage import mkdir_private, open_private
+from .storage import (fsync_directory, fsync_file, mkdir_private, open_private,
+                      open_regular)
 
 
 def file_hash(path, control=None):
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    stream, _ = open_regular(path)
+    with stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             if control:
                 control.check()
@@ -44,23 +48,26 @@ def confined(root, relative):
 
 
 def write_json(path, value, control=None):
-    temporary = path.with_name(path.name + ".tmp")
-    if temporary.is_symlink():
-        raise ArchiveError("Archivo temporal inseguro.")
+    path = Path(path)
     body = (json.dumps(value, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
     if len(body) > 32 * 1024 ** 2:
         from .errors import LimitExceeded
         raise LimitExceeded('metadata')
     if control:
         control.check()
-    stream = open_private(temporary, 'wb')
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    temporary = Path(temporary_name)
     try:
-        with stream:
+        with os.fdopen(descriptor, 'wb') as stream:
             if control:
                 control.write(stream, body, temporary, count=False)
             else:
                 stream.write(body)
+            stream.flush()
+            os.fsync(stream.fileno())
         temporary.replace(path)
+        fsync_directory(path.parent)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
@@ -170,9 +177,11 @@ class Transfer:
                     raise ArchiveError("El servidor devolvió un recurso vacío.")
                 mkdir_private(target.parent)
                 budget.check()
+                fsync_file(part)
                 state.update(size=part.stat().st_size, sha256=file_hash(part, budget))
                 write_json(state_path, state, budget)
                 part.replace(target)
+                fsync_directory(target.parent)
                 return target
             except HTTPError as error:
                 error.close()

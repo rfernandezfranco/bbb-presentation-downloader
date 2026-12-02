@@ -6,17 +6,21 @@ from datetime import datetime, timezone
 import hashlib
 from importlib import resources
 import json
+import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import zipfile
+import zlib
 
 from .errors import ArchiveError, OperationStopped
 from .limits import Budget, STANDARD, CHUNK, MiB
 from .locking import file_lock
 from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
-from .storage import mkdir_private, open_private, write_private
+from .storage import (file_identity, fsync_directory, mkdir_private, open_beneath,
+                      open_private, open_regular, write_private)
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
 from .transfer import Transfer, confined, file_hash, write_json
 
@@ -223,6 +227,8 @@ def _download(source, output, player, player_files, state, progress, network_pol
                     budget.fail('resources')
                 with open_private(journal, 'ab') as stream:
                     budget.write(stream, body, journal, count=False)
+                    stream.flush()
+                    os.fsync(stream.fileno())
             if staged:
                 staged.replace(confined(output, name))
             state['owned_files'].add(name)
@@ -434,17 +440,22 @@ def _download(source, output, player, player_files, state, progress, network_pol
     return manifest
 
 
-def load_manifest(root):
-    path = confined(root, "manifest.json")
+def load_manifest_snapshot(root):
     try:
-        with path.open('rb') as stream:
+        stream, info = open_beneath(root, "manifest.json")
+        with stream:
             body = stream.read(MAX_MANIFEST_BYTES + 1)
-        if len(body) > MAX_MANIFEST_BYTES:
+            after = os.fstat(stream.fileno())
+        if len(body) > MAX_MANIFEST_BYTES or file_identity(info) != file_identity(after):
             raise ValueError()
-        manifest = json.loads(body, object_pairs_hook=unique_object)
-        return validate_manifest(manifest)
-    except (OSError, ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
+        manifest = validate_manifest(json.loads(body, object_pairs_hook=unique_object))
+        return manifest, body
+    except (ArchiveError, OSError, ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
         raise ArchiveError("Manifiesto ausente, inválido o con versión no soportada.") from None
+
+
+def load_manifest(root):
+    return load_manifest_snapshot(root)[0]
 
 
 def playback_data(manifest):
@@ -456,8 +467,30 @@ def playback_data(manifest):
     )
 
 
-def verify_playback_data(root, manifest):
-    root = Path(root)
+def playback_hashes(manifest):
+    return {
+        entry["path"][len("recording/"):]: (entry["size"], entry["sha256"])
+        for entry in manifest["files"]
+        if entry["path"].startswith("recording/")
+        and recording_data_name(entry["path"][len("recording/"):])
+    }
+
+
+def _hash_beneath(root, name, control=None):
+    stream, info = open_beneath(root, name)
+    with stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(CHUNK), b""):
+            if control:
+                control.check()
+            digest.update(block)
+        after = os.fstat(stream.fileno())
+    if file_identity(info) != file_identity(after):
+        raise ArchiveError("El archivo cambió mientras se verificaba.")
+    return info, digest.hexdigest()
+
+
+def verify_playback_data(root, manifest, snapshots=None):
     errors = []
     for entry in manifest["files"]:
         if not entry["path"].startswith("recording/"):
@@ -466,33 +499,34 @@ def verify_playback_data(root, manifest):
         if not recording_data_name(name):
             continue
         try:
-            path = confined(root, entry["path"])
-            if (path.is_symlink() or not path.is_file()
-                    or path.stat().st_size != entry["size"]
-                    or file_hash(path) != entry["sha256"]):
+            info, digest = _hash_beneath(root, entry["path"])
+            if info.st_size != entry["size"] or digest != entry["sha256"]:
                 errors.append(name + ": contenido ausente o modificado")
+            elif snapshots is not None:
+                snapshots[name] = file_identity(info)
         except (ArchiveError, OSError):
             errors.append(name + ": contenido ausente o modificado")
     return errors
 
 
-def verify(root, budget=None):
+def verify(root, budget=None, manifest=None):
     root = Path(root)
     errors = []
     try:
-        manifest = load_manifest(root)
+        if manifest is None:
+            manifest = load_manifest(root)
         listed = set()
         for entry in manifest["files"]:
             if budget:
                 budget.check()
             try:
                 name = entry["path"]
-                path = confined(root, name)
                 if (name in listed or not isinstance(entry["size"], int) or entry["size"] < 0
                         or not re.fullmatch(r"[a-f0-9]{64}", entry["sha256"])):
                     raise ArchiveError("Entrada de inventario inválida.")
                 listed.add(name)
-                if not path.is_file() or path.stat().st_size != entry["size"] or file_hash(path, budget) != entry["sha256"]:
+                info, digest = _hash_beneath(root, name, budget)
+                if info.st_size != entry["size"] or digest != entry["sha256"]:
                     errors.append(name + ": contenido ausente o modificado")
             except OperationStopped:
                 raise
@@ -515,13 +549,51 @@ def verify(root, budget=None):
     return errors
 
 
+def _verify_archive(path, manifest, manifest_body, budget=None):
+    expected = {"manifest.json"} | {entry["path"] for entry in manifest["files"]}
+    try:
+        stream, _ = open_regular(path)
+        with stream, zipfile.ZipFile(stream) as archive:
+            infos = archive.infolist()
+            names = [info.filename for info in infos]
+            if len(names) != len(expected) or set(names) != expected or len(set(names)) != len(names):
+                raise ValueError()
+            if archive.read("manifest.json") != manifest_body:
+                raise ValueError()
+            by_name = {info.filename: info for info in infos}
+            for entry in manifest["files"]:
+                if budget:
+                    budget.check()
+                info = by_name[entry["path"]]
+                if (info.is_dir() or info.flag_bits & 1
+                        or info.compress_type != zipfile.ZIP_STORED
+                        or info.file_size != entry["size"]):
+                    raise ValueError()
+                digest = hashlib.sha256()
+                with archive.open(info) as member:
+                    for block in iter(lambda: member.read(CHUNK), b""):
+                        if budget:
+                            budget.check()
+                        digest.update(block)
+                if digest.hexdigest() != entry["sha256"]:
+                    raise ValueError()
+    except OperationStopped:
+        raise
+    except (ArchiveError, OSError, ValueError, KeyError, zipfile.BadZipFile,
+            zlib.error, EOFError, RuntimeError):
+        raise ArchiveError("El ZIP exportado no supera la verificación de integridad.") from None
+
 def pack(root, target, limits=STANDARD, budget=None):
     if budget is None:
         with Budget(limits) as operation:
             return pack(root, target, limits, operation)
     budget.check()
     root, target = Path(root).resolve(), Path(target).absolute()
-    manifest = load_manifest(root)
+    return _pack_locked(root, target, budget)
+
+
+def _pack_locked(root, target, budget):
+    manifest, manifest_body = load_manifest_snapshot(root)
     # Check the declared footprint before hashing untrusted archives. Actual
     # bytes are counted again while streaming the ZIP.
     if len(manifest['files']) > budget.limits.max_resources + 10000 + len(RUNTIME_MODULES) + 5:
@@ -536,7 +608,7 @@ def pack(root, target, limits=STANDARD, budget=None):
     # end records. Use actual names: legacy manifests may have longer paths
     # than new recording downloads permit.
     zip_overhead = 4096 + sum(256 + 2 * len(name.encode('utf-8')) for name in members)
-    errors = verify(root, budget)
+    errors = verify(root, budget, manifest)
     if errors:
         raise ArchiveError("El respaldo no supera la verificación de integridad.")
     if manifest.get("status") != "complete":
@@ -547,25 +619,41 @@ def pack(root, target, limits=STANDARD, budget=None):
         pass
     else:
         raise ArchiveError("El ZIP debe guardarse fuera del respaldo.")
+    temporary = target.with_name(target.name + "." + secrets.token_hex(8) + ".tmp")
     try:
-        with open_private(target, "xb") as stream:
-            try:
-                # Stored members bound CPU and avoid turning attacker-controlled
-                # documents into highly compressed distribution bombs.
-                with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
-                    for name in members:
-                        budget.check()
-                        path = confined(root, name)
-                        # Leave room for headers and the central directory.
-                        budget.space(target, zip_overhead)
-                        with path.open('rb') as source, archive.open(name, 'w', force_zip64=True) as member:
-                            for block in iter(lambda: source.read(CHUNK), b''):
-                                budget.space(target, len(block) + zip_overhead)
-                                budget.write(member, block, target)
+        with open_private(temporary, "xb") as stream:
+            budget.space(temporary, zip_overhead)
+            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
+                with archive.open("manifest.json", "w", force_zip64=True) as member:
+                    budget.write(member, manifest_body, temporary)
+                for entry in manifest["files"]:
                     budget.check()
-            except BaseException:
-                stream.close()
-                target.unlink()
-                raise
-    except FileExistsError:
-        raise ArchiveError("El archivo de salida ya existe.") from None
+                    name = entry["path"]
+                    source, info = open_beneath(root, name)
+                    with source, archive.open(name, "w", force_zip64=True) as member:
+                        if info.st_size != entry["size"]:
+                            raise ArchiveError("El contenido cambió antes de exportarlo.")
+                        digest = hashlib.sha256()
+                        written = 0
+                        for block in iter(lambda: source.read(CHUNK), b""):
+                            budget.space(temporary, len(block) + zip_overhead)
+                            budget.write(member, block, temporary)
+                            digest.update(block)
+                            written += len(block)
+                        after = os.fstat(source.fileno())
+                    if (written != entry["size"] or digest.hexdigest() != entry["sha256"]
+                            or file_identity(info) != file_identity(after)):
+                        raise ArchiveError("El contenido cambió durante la exportación.")
+            budget.check()
+            stream.flush()
+            os.fsync(stream.fileno())
+        _verify_archive(temporary, manifest, manifest_body, budget)
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            raise ArchiveError("El archivo de salida ya existe.") from None
+        except OSError:
+            raise ArchiveError("No se pudo publicar el ZIP de forma segura.") from None
+        fsync_directory(target.parent)
+    finally:
+        temporary.unlink(missing_ok=True)

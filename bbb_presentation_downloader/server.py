@@ -1,5 +1,6 @@
 """Loopback-only, inventory-limited static HTTP server with media seeking."""
 
+import hashlib
 import hmac
 import html
 import json
@@ -16,7 +17,7 @@ import webbrowser
 
 from .errors import ArchiveError
 from .http_service import LocalHTTPServer, LocalRequestHandler
-from .storage import write_private
+from .storage import file_identity, open_beneath, write_private
 from .transfer import confined
 
 
@@ -229,15 +230,20 @@ class _Handler(LocalRequestHandler):
             self._error(404, head)
             return
         try:
-            path = confined(root, name)
-            if not path.is_file():
-                raise ArchiveError("Not a file")
-            stream = path.open("rb")
+            stream, info = open_beneath(root, name)
         except (ArchiveError, OSError):
             self._error(404, head)
             return
         with stream:
-            size = os.fstat(stream.fileno()).st_size
+            if not public and not self._current_verified(
+                    self.server.data_snapshots, self.server.data_hashes, name, stream, info):
+                self._error(404, head)
+                return
+            if public and not self._current_verified(
+                    self.server.player_snapshots, self.server.player_hashes, name, stream, info):
+                self._error(404, head)
+                return
+            size = info.st_size
             start, end = 0, size - 1
             range_value = self.headers.get("Range")
             if range_value:
@@ -300,6 +306,28 @@ class _Handler(LocalRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+    def _current_verified(self, snapshots, hashes, name, stream, info):
+        if not snapshots and not hashes:
+            return True
+        snapshot = snapshots.get(name)
+        if snapshot is not None:
+            return file_identity(info) == snapshot
+        expected = hashes.get(name)
+        if expected is None:
+            return False
+        size, digest = expected
+        if info.st_size != size:
+            return False
+        hasher = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(block)
+        after = os.fstat(stream.fileno())
+        if file_identity(info) != file_identity(after) or hasher.hexdigest() != digest:
+            return False
+        stream.seek(0)
+        snapshots[name] = file_identity(after)
+        return True
+
     def _send(self, body, content_type, head, code=200, extra_headers=(), csp=PLAYBACK_CSP):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
@@ -359,7 +387,8 @@ def playback_public_assets(manifest):
 
 
 def create_server(data_root, data_inventory, player_root=None, player_inventory=None, port=0,
-                  idle_timeout=PLAYBACK_IDLE_TIMEOUT, release_grace=PLAYBACK_RELEASE_GRACE):
+                  idle_timeout=PLAYBACK_IDLE_TIMEOUT, release_grace=PLAYBACK_RELEASE_GRACE,
+                  data_snapshot=None, data_hashes=None, player_hashes=None):
     data_root = Path(data_root).resolve()
     player_root = Path(player_root).resolve() if player_root is not None else data_root
     player_inventory = frozenset(player_inventory or ())
@@ -367,6 +396,10 @@ def create_server(data_root, data_inventory, player_root=None, player_inventory=
     server.daemon_threads = True
     server.data_root = data_root
     server.data_inventory = frozenset(data_inventory)
+    server.data_snapshots = dict(data_snapshot or {})
+    server.data_hashes = dict(data_hashes or {})
+    server.player_snapshots = {}
+    server.player_hashes = dict(player_hashes or {})
     server.player_root = player_root
     server.player_inventory = player_inventory
     server.public_assets = player_inventory - {"index.html"}
@@ -378,11 +411,19 @@ def create_server(data_root, data_inventory, player_root=None, player_inventory=
     server.release_at = None
     server.activity_lock = Lock()
     server.closed = False
-    index = server.player_root / "index.html"
-    try:
-        body = index.read_bytes() if index.is_file() and not index.is_symlink() else b""
-    except OSError:
+    expected_index = server.player_hashes.get("index.html")
+    if server.player_hashes and expected_index is None:
         body = b""
+    else:
+        try:
+            index, _ = open_beneath(server.player_root, "index.html")
+            with index:
+                body = index.read(expected_index[0] + 1) if expected_index is not None else index.read()
+            if expected_index is not None and (
+                    (len(body), hashlib.sha256(body).hexdigest()) != expected_index):
+                body = b""
+        except (ArchiveError, OSError):
+            body = b""
     server.bootstrap_html = _prepare_index(body, server.public_assets)
     server.allowed_hosts = {"127.0.0.1:%d" % server.server_port, "localhost:%d" % server.server_port}
     return server
@@ -397,17 +438,28 @@ def play(root, port=0, browser=True):
     from .archive import load_manifest, verify
 
     root = Path(root)
-    errors = verify(root)
+    manifest = load_manifest(root)
+    errors = verify(root, manifest=manifest)
     if errors:
         raise ArchiveError("El respaldo no supera la verificación de integridad.")
-    manifest = load_manifest(root)
     if manifest.get("schema_version") != 1:
         raise ArchiveError("This archive requires the installed application to open schema-2 recordings.")
     if manifest.get("status") != "complete":
         raise ArchiveError("El respaldo está incompleto; consultar manifest.json.")
-    inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
+    from .archive import playback_hashes
+    data_hashes = playback_hashes(manifest)
+    inventory = set(data_hashes)
+    public = playback_public_assets(manifest)
+    public_hashes = {
+        entry["path"][len("recording/"):]: (entry["size"], entry["sha256"])
+        for entry in manifest["files"]
+        if (entry["path"].startswith("recording/")
+            and entry["path"][len("recording/"):] in public
+            and "size" in entry and "sha256" in entry)
+    }
     with create_server(root / "recording", inventory, player_root=root / "recording",
-                       player_inventory=playback_public_assets(manifest), port=port) as server, \
+                       player_inventory=public, port=port, data_hashes=data_hashes,
+                       player_hashes=public_hashes) as server, \
             TemporaryDirectory(prefix="bbb-playback-") as temporary:
         base = "http://127.0.0.1:%d/" % server.server_port
         access_file = _write_access_file(temporary, base + "#access=" + server.capability)

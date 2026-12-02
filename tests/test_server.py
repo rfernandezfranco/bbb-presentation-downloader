@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -15,6 +16,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from bbb_presentation_downloader.errors import ArchiveError
+from bbb_presentation_downloader.storage import file_identity
 from bbb_presentation_downloader.server import (
     PLAYBACK_CSP, _write_access_file, create_server, play, playback_public_assets, serve,
 )
@@ -353,6 +355,80 @@ class ServerTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as caught:
                 urlopen(Request(self.data + "clip.webm", headers={"Range": value}))
             self.assertEqual(caught.exception.code, 416)
+
+    def test_verified_data_replacement_is_not_served(self):
+        digest = hashlib.sha256(b"0123456789").hexdigest()
+        server, _ = self.start_server(data_hashes={"clip.webm": (10, digest)})
+        data = "http://127.0.0.1:%d/%s/" % (server.server_port, server.capability)
+        with urlopen(data + "clip.webm") as response:
+            self.assertEqual(response.read(), b"0123456789")
+        (self.root / "clip.webm").write_bytes(b"abcdefghij")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(data + "clip.webm")
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_snapshot_identity_rejects_a_real_replacement(self):
+        path = self.root / "clip.webm"
+        snapshot = {"clip.webm": file_identity(os.stat(path))}
+        server, _ = self.start_server(data_snapshot=snapshot)
+        data = "http://127.0.0.1:%d/%s/" % (server.server_port, server.capability)
+        with urlopen(data + "clip.webm") as response:
+            self.assertEqual(response.read(), b"0123456789")
+        replacement = self.root / "replacement.webm"
+        replacement.write_bytes(b"abcdefghij")
+        os.replace(replacement, path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(data + "clip.webm")
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_inventory_entries_without_expected_hashes_are_not_served(self):
+        digest = hashlib.sha256(b"0123456789").hexdigest()
+        server, _ = self.start_server(data_hashes={"clip.webm": (10, digest)})
+        data = "http://127.0.0.1:%d/%s/" % (server.server_port, server.capability)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(data + "notes.html")
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_bootstrap_index_is_bound_to_the_expected_hash(self):
+        good = (self.root / "index.html").read_bytes()
+        expected = (len(good), hashlib.sha256(good).hexdigest())
+        (self.root / "index.html").write_text("<html>evil bootstrap</html>")
+        server = create_server(self.root, {"clip.webm"}, self.root, {"index.html"},
+                               player_hashes={"index.html": expected})
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join()))
+        with urlopen("http://127.0.0.1:%d/" % server.server_port) as response:
+            self.assertNotIn(b"evil bootstrap", response.read())
+
+    def test_verified_player_asset_replacement_is_not_served(self):
+        digest = hashlib.sha256(b"body{}").hexdigest()
+        server, _ = self.start_server(player_hashes={"styles/player.css": (6, digest)})
+        url = "http://127.0.0.1:%d/styles/player.css" % server.server_port
+        with urlopen(url) as response:
+            self.assertEqual(response.read(), b"body{}")
+        (self.root / "styles/player.css").write_text("changed")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(url)
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_non_regular_and_symlink_data_is_rejected(self):
+        digest = hashlib.sha256(b"0123456789").hexdigest()
+        server, _ = self.start_server(data_hashes={"clip.webm": (10, digest)})
+        data = "http://127.0.0.1:%d/%s/" % (server.server_port, server.capability)
+        (self.root / "clip.webm").unlink()
+        (self.root / "clip.webm").symlink_to(self.root / "private.txt")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(data + "clip.webm", timeout=2)
+        self.assertEqual(caught.exception.code, 404)
+        if os.name == "posix":
+            (self.root / "clip.webm").unlink()
+            os.mkfifo(self.root / "clip.webm")
+            started = time.monotonic()
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(data + "clip.webm", timeout=2)
+            self.assertEqual(caught.exception.code, 404)
+            self.assertLess(time.monotonic() - started, 2)
 
     def test_unlisted_traversal_and_symlink_resources_are_not_served(self):
         (self.root / "escape").symlink_to(self.root / "private.txt")

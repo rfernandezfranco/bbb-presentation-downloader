@@ -1,5 +1,48 @@
 # Validation
 
+## Verified consumption and durable metadata
+
+Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **191 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- `open_beneath` traverses POSIX directory descriptors with `O_NOFOLLOW`, opens
+  leaves non-blocking, and rejects symlinked components, FIFOs and non-regular
+  files. Tests cover descriptor traversal and special files; `load_manifest` on
+  a FIFO is exercised in a subprocess with a timeout.
+- `pack` uses one validated manifest snapshot, hashes every member while writing,
+  writes the snapshot bytes as `manifest.json`, verifies the completed stored ZIP,
+  and publishes a synced unique temporary with a no-overwrite hard link. Tests
+  mutate a member after verification, replace the on-disk manifest after the
+  snapshot, force a final verification failure, and assert no destination or
+  temporary survives a failed export. `pack` no longer requires the source tree
+  to be writable; shared cross-process locks remain SH-07.
+- Playback data and player assets are bound to verified identities/hashes. Tests
+  cover the GUI snapshot branch with a real `os.replace` inode replacement, the
+  hash fallback branch, missing expected hashes, a tampered bootstrap index, and
+  data/player replacement with symlinks and FIFOs; requests return 404 without
+  serving external or changed bytes and without blocking a handler. Hashes are
+  checked on first access, not per Range. The player cache is checked against the
+  pinned bundle before use.
+- Import opens ZIP/folder sources through the descriptor-safe readers, copies and
+  hashes under the shared budget, syncs staged files and the normalized manifest,
+  and publishes under a library lock with existing-target refusal. JSON metadata
+  uses unique synced temporaries; transfer receipts and ownership journal
+  entries are synced before publication.
+- Tests cover import special files, existing-target refusal, synced temporary
+  cleanup, lock symlink rejection, pinned player-cache hashes, final ZIP
+  verification failure and the full suite above.
+
+Not covered: native Windows ACL/reparse-point/junction semantics, descriptor-
+relative write paths, shared/exclusive playback and import locks, hardlink and
+in-place writer races, weak/removable/network filesystems, power-loss injection
+at every filesystem boundary, and real cross-user contention. An actor with write
+access to the same user's library can still modify data in place while a
+descriptor is open; the implementation detects replacement/identity changes and
+fails closed for covered paths but does not claim authenticity (SH-05/SH-09).
+Directory sync is best-effort on platforms/filesystems that do not support it.
+SH-07 remains Partial.
+
 ## Experimental CLI importer
 
 Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.
@@ -196,8 +239,9 @@ Date: 2026-12-01. Linux, CPython 3.11.13, and Node.js 22.23.2.
 - No browser run was required for this backend-only change; the localized error
   key is covered by the JavaScript contracts.
 
-Reusing an existing playback server avoids repeated hashing but does not close
-the verify-to-serve TOCTOU window; SH-07 remains open. Library scanning and
+Reusing an existing playback server avoids repeated hashing; the later SH-07b
+slice binds served data/player descriptors to verified identities and pins the
+player cache. Library scanning and
 per-client rate limiting are outside this slice. Exact kernel backlog behavior,
 Windows/macOS execution, real local-attacker contention, and a long-running
 media reader after listener shutdown were not exercised. Handler threads are

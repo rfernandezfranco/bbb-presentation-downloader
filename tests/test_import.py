@@ -57,7 +57,8 @@ class ImportTests(unittest.TestCase):
         _, source = self.fixture()
         identifier = import_recording(source, self.library)
         self.assert_imported_data_only(identifier)
-        with patch("bbb_presentation_downloader.app.ensure_player", return_value=self.player):
+        with patch("bbb_presentation_downloader.app.ensure_player", return_value=self.player), \
+                patch("bbb_presentation_downloader.app.player_hashes", return_value={}):
             state = AppState(self.library)
             try:
                 playback = state.playback(identifier)
@@ -110,6 +111,25 @@ class ImportTests(unittest.TestCase):
         _, source = self.fixture(data_only=True)
         with self.assertRaises(ArchiveError):
             import_recording(source, self.library, limits=Limits(max_resources=1))
+        self.assertEqual(list(self.library.glob("Recording-*")), [])
+
+    def test_publish_does_not_replace_an_existing_recording(self):
+        source, _ = self.fixture(data_only=True)
+        target = self.library / ("Recording-" + "a" * 16)
+        target.mkdir(parents=True)
+        with patch("bbb_presentation_downloader.importer.secrets.token_hex", return_value="a" * 16):
+            with self.assertRaises(ArchiveError):
+                import_recording(source, self.library)
+        self.assertEqual(list(target.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX special-file semantics")
+    def test_rejects_folder_special_data(self):
+        source, _ = self.fixture(data_only=True)
+        data = source / "recording/presentation/demo/slide-1.png"
+        data.unlink()
+        os.mkfifo(data)
+        with self.assertRaises(ArchiveError):
+            import_recording(source, self.library)
         self.assertEqual(list(self.library.glob("Recording-*")), [])
 
     @unittest.skipUnless(os.name == "posix", "POSIX special-file semantics")

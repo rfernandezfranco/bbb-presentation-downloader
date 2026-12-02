@@ -7,12 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 from bbb_presentation_downloader.errors import ArchiveError
 from bbb_presentation_downloader.errors import LimitExceeded
 from bbb_presentation_downloader.limits import Budget, STANDARD
 from bbb_presentation_downloader.recording import RecordingSource
-from bbb_presentation_downloader.transfer import Transfer
+from bbb_presentation_downloader.transfer import Transfer, write_json
 from bbb_presentation_downloader.network import origin_url
 
 
@@ -44,6 +45,14 @@ def response_server(status, headers, body):
 
 
 class TransferTests(unittest.TestCase):
+    def test_write_json_syncs_and_cleans_its_temporary(self):
+        path = Path(self.temp.name) / "metadata.json"
+        with patch("bbb_presentation_downloader.transfer.os.fsync") as sync:
+            write_json(path, {"ok": True})
+        self.assertTrue(sync.called)
+        self.assertEqual(json.loads(path.read_text()), {"ok": True})
+        self.assertEqual(list(path.parent.glob("metadata.json.*.tmp")), [])
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

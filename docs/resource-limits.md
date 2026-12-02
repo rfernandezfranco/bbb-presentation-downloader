@@ -99,10 +99,10 @@ written into the work area, hashed, recorded in an append-only ownership journal
 then atomically published. Recovery accepts an unlisted final file only when its
 receipt/journal hash and size match. Unknown or modified unowned files are
 preserved and cause refusal rather than being silently adopted.
-Handled JSON-write errors remove their own temporary file.
+Handled JSON-write errors remove their own unique `name.<random>.tmp` file.
 
 A process kill or power failure during a JSON snapshot can still leave a root
-.json.tmp file which causes safe refusal on resume. Preserve such a directory
+`name.<random>.tmp` file which causes safe refusal on resume. Preserve such a directory
 for investigation rather than deleting unrelated files. Full power-loss recovery
 and race-resistant filesystem transactions remain part of SH-07.
 

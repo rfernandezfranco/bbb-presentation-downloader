@@ -19,14 +19,15 @@ from urllib.parse import urlsplit
 import unicodedata
 import webbrowser
 
-from .archive import download, load_manifest, pack, playback_data, verify_playback_data
+from .archive import (download, load_manifest, pack, playback_data, playback_hashes,
+                      verify_playback_data)
 from .errors import ArchiveError, LimitExceeded, OperationCancelled
 from .limits import Budget, STANDARD, EXTENDED
 from .http_service import LocalHTTPServer, LocalRequestHandler
 from .manifest import SUPPORTED_DATA_CONTRACTS
 from .network import NetworkPolicy
 from .paths import default_library, recording_folder
-from .player import ensure_player, player_inventory
+from .player import ensure_player, player_hashes, player_inventory
 from .recording import parse_document
 from .server import PLAYBACK_IDLE_TIMEOUT, create_server, serve
 from .storage import mkdir_private, write_private
@@ -296,11 +297,13 @@ class AppState:
                 if (manifest.get("schema_version") == 2
                         and manifest.get("data_contract") not in SUPPORTED_DATA_CONTRACTS):
                     raise AppError("This recording uses an unsupported playback data contract.", "unsupportedContract")
-                if verify_playback_data(folder, manifest):
+                snapshots = {}
+                if verify_playback_data(folder, manifest, snapshots):
                     raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
                 data_inventory = playback_data(manifest)
                 player_root = ensure_player()
                 player_assets = player_inventory(player_root)
+                player_checks = player_hashes(player_root)
             finally:
                 self.verification_slots.release()
             with self.lock:
@@ -310,7 +313,9 @@ class AppState:
                     if len(self.playbacks) >= self.playback_limit:
                         raise AppError("Too many players are open. Close one and try again.", "playbackLimit", status=503)
                     server = create_server(folder / "recording", data_inventory, player_root, player_assets,
-                                           idle_timeout=self.playback_idle_timeout)
+                                           idle_timeout=self.playback_idle_timeout,
+                                           data_snapshot=snapshots, data_hashes=playback_hashes(manifest),
+                                           player_hashes=player_checks)
                     thread = Thread(target=serve, args=(server,), daemon=True)
                     thread.start()
                     self.playbacks[identifier] = (server, thread)

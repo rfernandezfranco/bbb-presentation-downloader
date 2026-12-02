@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from bbb_presentation_downloader.archive import download, pack, verify
+from bbb_presentation_downloader.archive import (_verify_archive, download, load_manifest_snapshot, pack, verify)
 from bbb_presentation_downloader.errors import LimitExceeded, OperationCancelled
 from bbb_presentation_downloader.limits import Budget, STANDARD
 from bbb_presentation_downloader.recording import dependencies
@@ -141,30 +141,42 @@ class OperationLimitTests(unittest.TestCase):
         with recording_server() as (origin, _), Budget() as budget:
             original = budget.write
             def stop(stream, block, path, count=True):
-                if path.name == '.download-state.json.tmp':
+                if path.name.startswith('.download-state.json.') and path.name.endswith('.tmp'):
                     budget.cancel()
                 return original(stream, block, path, count)
             with patch.object(budget, 'write', side_effect=stop), self.assertRaises(OperationCancelled):
                 self.fetch(origin, budget=budget)
-            self.assertFalse((self.output / '.download-state.json.tmp').exists())
+            self.assertEqual(list(self.output.glob('.download-state.json.*.tmp')), [])
             self.assertEqual(self.fetch(origin, resume=True)['status'], 'complete')
 
     def test_stop_during_manifest_write_removes_only_its_temporary_file(self):
         with recording_server() as (origin, _), Budget() as budget:
             original = budget.write
             def stop(stream, block, path, count=True):
-                if path.name == 'manifest.json.tmp':
+                if path.name.startswith('manifest.json.') and path.name.endswith('.tmp'):
                     budget.cancel()
                 return original(stream, block, path, count)
             with patch.object(budget, 'write', side_effect=stop), self.assertRaises(OperationCancelled):
                 self.fetch(origin, budget=budget)
-            self.assertFalse((self.output / 'manifest.json.tmp').exists())
+            self.assertEqual(list(self.output.glob('manifest.json.*.tmp')), [])
             self.assertEqual(self.fetch(origin, resume=True)['status'], 'complete')
+
+    def test_export_cancellation_during_final_archive_verification_propagates(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        target = self.root / "final-check.zip"
+        pack(self.output, target)
+        manifest, manifest_body = load_manifest_snapshot(self.output)
+        with Budget() as budget:
+            budget.cancel()
+            with self.assertRaises(OperationCancelled):
+                _verify_archive(target, manifest, manifest_body, budget)
 
     def test_export_counts_non_recording_entries_before_hashing_untrusted_archive(self):
         manifest = {'files': [{'path': 'recording/asset-%d.png' % n, 'kind': 'player', 'size': 0}
                               for n in range(21000)]}
-        with patch('bbb_presentation_downloader.archive.load_manifest', return_value=manifest):
+        self.output.mkdir()
+        with patch('bbb_presentation_downloader.archive.load_manifest_snapshot', return_value=(manifest, b'')):
             with patch('bbb_presentation_downloader.archive.verify') as check:
                 with self.assertRaises(LimitExceeded):
                     pack(self.output, self.root / 'many.zip', limits=replace(STANDARD, max_resources=1))

@@ -33,6 +33,13 @@ Notable changes are recorded following Keep a Changelog.
   folders, with pre-extraction validation, allowlisted data-only normalization,
   private staging and atomic publication. GUI upload/path selection, trusted
   signatures and migration remain pending.
+- Bind verified recording and player data to the descriptors served, exported or
+  imported: hash bytes while copying, verify completed ZIPs, reject changed or
+  symlinked members, use no-overwrite export publication, validate the player
+  cache against its pinned bundle and make metadata, journal and
+  transfer-receipt writes durable. Native Windows ACL/junction semantics, real
+  no-replace import publication and full cross-process playback/import locks
+  remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

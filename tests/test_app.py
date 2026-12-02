@@ -30,6 +30,9 @@ class AppTests(unittest.TestCase):
         self.player_patch = patch('bbb_presentation_downloader.app.ensure_player', return_value=self.player)
         self.player_patch.start()
         self.addCleanup(self.player_patch.stop)
+        self.player_hashes_patch = patch('bbb_presentation_downloader.app.player_hashes', return_value={})
+        self.player_hashes_patch.start()
+        self.addCleanup(self.player_hashes_patch.stop)
         self.server = create_app_server(self.library)
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -451,6 +454,15 @@ class AppTests(unittest.TestCase):
         self.assertNotEqual(second_cap, self.server.state.token)
         self.assertEqual(self.post('/api/play', {'id': identifier}), first)
 
+    def test_playback_passes_verified_player_hashes_to_the_server(self):
+        identifier = self.download_fixture()
+        index = (self.player / "index.html").read_bytes()
+        hashes = {"index.html": (len(index), hashlib.sha256(index).hexdigest())}
+        with patch('bbb_presentation_downloader.app.player_hashes', return_value=hashes):
+            self.post('/api/play', {'id': identifier})
+        server = self.server.state.playbacks[identifier][0]
+        self.assertEqual(server.player_hashes, hashes)
+
     def test_playback_reuses_a_verified_server_without_rehashing(self):
         identifier = self.download_fixture()
         with patch('bbb_presentation_downloader.app.verify_playback_data', return_value=[]) as hashed:
@@ -464,7 +476,7 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder, manifest):
+        def blocked(folder, manifest, snapshots=None):
             calls.append(folder)
             entered.set()
             release.wait(5)
@@ -505,7 +517,7 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder, manifest):
+        def blocked(folder, manifest, snapshots=None):
             calls.append(folder)
             entered.set()
             release.wait(5)
@@ -545,7 +557,7 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder, manifest):
+        def blocked(folder, manifest, snapshots=None):
             calls.append(folder)
             entered.set()
             release.wait(5)
@@ -582,7 +594,7 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def failing(folder, manifest):
+        def failing(folder, manifest, snapshots=None):
             calls.append(folder)
             entered.set()
             release.wait(5)

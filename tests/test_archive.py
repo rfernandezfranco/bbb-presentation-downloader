@@ -258,6 +258,65 @@ class ArchiveTests(unittest.TestCase):
                 download(origin + "/playback/presentation/2.3/" + MEETING, other,
                          player_dir=self.player, approved_origin=origin, resume=True)
 
+    def test_pack_detects_member_changed_after_verification(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        target = self.root / "changed.zip"
+        media = self.output / "recording/video/webcams.webm"
+        original_bytes = media.read_bytes()
+        original_verify = verify
+
+        def mutate(root, budget=None, manifest=None):
+            result = original_verify(root, budget, manifest)
+            media.write_bytes(b"X" * len(original_bytes))
+            return result
+
+        with patch("bbb_presentation_downloader.archive.verify", side_effect=mutate), \
+                self.assertRaises(ArchiveError):
+            pack(self.output, target)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(self.root.glob("changed.zip.*.tmp")), [])
+
+    def test_pack_final_verification_failure_leaves_no_archive(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        target = self.root / "failed.zip"
+        with patch("bbb_presentation_downloader.archive._verify_archive",
+                   side_effect=ArchiveError("synthetic verification failure")), \
+                self.assertRaises(ArchiveError):
+            pack(self.output, target)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(self.root.glob("failed.zip.*.tmp")), [])
+
+    def test_pack_writes_the_validated_manifest_snapshot(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        manifest = self.output / "manifest.json"
+        original_bytes = manifest.read_bytes()
+        target = self.root / "snapshot.zip"
+        original_verify = verify
+
+        def replace_manifest(root, budget=None, manifest_data=None):
+            result = original_verify(root, budget, manifest_data)
+            manifest.write_bytes(b'{"schema_version": 99}')
+            return result
+
+        with patch("bbb_presentation_downloader.archive.verify", side_effect=replace_manifest):
+            pack(self.output, target)
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(archive.read("manifest.json"), original_bytes)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX special-file semantics")
+    def test_manifest_fifo_is_rejected_without_blocking(self):
+        source = self.root / "fifo-source"
+        source.mkdir()
+        os.mkfifo(source / "manifest.json")
+        script = ("from bbb_presentation_downloader.archive import load_manifest\n"
+                  "import sys\nload_manifest(sys.argv[1])\n")
+        result = subprocess.run([sys.executable, "-B", "-c", script, str(source)],
+                                capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+
     def test_pack_contains_only_verified_files_and_does_not_overwrite(self):
         with recording_server() as (origin, _):
             self.fetch(origin)

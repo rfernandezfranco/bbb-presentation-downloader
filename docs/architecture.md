@@ -189,11 +189,21 @@ slow media reader.
 GUI playback creation coalesces concurrent requests for the same recording and
 allows at most two concurrent inventory verifications. A request that cannot
 obtain a verification slot returns HTTP 503 with a localized `playbackBusy`
-error and `Retry-After: 1`. Reusing an existing server avoids repeated hashing
-but does not close the verify-to-serve TOCTOU window; SH-07 remains open.
+error and `Retry-After: 1`. Reusing an existing server avoids repeated hashing.
+SH-07b binds every served recording/player asset to the verified descriptor
+identity (and hashes it on first access when no snapshot is supplied); path
+replacement, symlinked components and special files fail closed. Native Windows
+ACLs/junctions, shared playback/import locks, in-place writers and weak
+filesystems remain open in SH-07.
 Loopback peers share `127.0.0.1`; the application does not claim per-client rate
 limiting or failure isolation. Those controls remain in SH-10; loopback peers
 share one address.
+
+Archives are exported from one validated manifest snapshot. Members are hashed
+while written, the completed stored ZIP is reopened and checked, and publication
+uses a synced unique temporary plus a no-overwrite link. Metadata, ownership
+journal and transfer receipts use synced temporaries/append writes; see the
+SH-07b validation evidence.
 
 ## Playback lifecycle and content
 

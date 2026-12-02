@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content; player content/Trusted Types pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -70,7 +70,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | SH-06b rebuild/adapt the pinned player for strict DOMPurify, style/link scoping, Trusted Types and malicious-content fixtures, plus Firefox/Safari and real BBB; lifecycle, headers, inert content and player limit shipped in Delivery 6. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
-| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
+| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
@@ -207,7 +207,11 @@ Implemented as a subset of SH-10:
   `Retry-After: 1`, and a localized `playbackBusy` key; `/api/status` remains
   responsive while verification is blocked.
 - Reuse an already verified playback server without rehashing its inventory.
-  This does not claim TOCTOU protection; SH-07 remains open. Library scans and
+  This did not yet claim TOCTOU protection; the later SH-07b slice binds served
+  data/player descriptors to verified identities. The player cache is hashed
+  against the pinned bundle and the bootstrap index is checked before serving.
+  Remaining SH-07 work covers
+  writes, locks, Windows and weak filesystems. Library scans and
   per-client failure accounting remain outside this slice. An in-flight
   verification during application close remains a lifecycle edge case for SH-06.
 
@@ -280,7 +284,7 @@ SH-06 remains Partial. SH-06b must adapt or rebuild the pinned player for strict
 DOMPurify configuration, style and external-link scoping, Trusted Types, and
 malicious notes/chat/SVG/TLdraw/captions/polls/media fixtures, plus Firefox,
 Safari, real BBB and native platform coverage. SH-01 archive/player trust,
-SH-07 TOCTOU and SH-10 per-client rate limiting remain open.
+remaining SH-07 filesystem work and SH-10 per-client rate limiting remain open.
 
 ### Delivery 7: data-only playback read path, 2026-12-02
 
@@ -376,8 +380,40 @@ Implemented as SH-01c, an experimental CLI action:
   for this CLI-only slice.
 
 SH-01 remains Partial. A GUI/upload opener, migration, default data-only
-activation, signatures/provenance (SH-05/SH-09), TOCTOU hardening (SH-07) and
-the full BBB matrix remain pending.
+activation, signatures/provenance (SH-05/SH-09), remaining TOCTOU/platform
+hardening (SH-07) and the full BBB matrix remain pending.
+
+### Delivery 10: verified consumption and durable metadata, 2026-12-02
+
+Implemented as SH-07b, a bounded filesystem-integrity slice:
+
+- Reads under a recording use descriptor-relative no-follow traversal on POSIX
+  (`open_beneath`), reject non-regular files and support bounded revalidation.
+  `file_hash` uses a safe final-component open; manifest loading, playback
+  verification, import and server reads use `open_beneath`. Symlinked components
+  and FIFOs fail closed instead of blocking.
+- `load_manifest_snapshot` reads and validates the manifest bytes once. Export
+  copies exactly those bytes, verifies every member while streaming, checks the
+  completed stored ZIP, writes a unique temporary file, syncs it, publishes with
+  a no-overwrite hard link and syncs the destination directory.
+- Playback receives verified file identities and hashes. Each data or player
+  request opens the live path safely, compares the descriptor identity, and
+  verifies the hash only on the first access; replacements, symlinks and special
+  files are rejected without rehashing every Range request.
+- Import opens ZIP and folder sources safely, copies and hashes through the
+  shared budget, syncs staged files and the normalized manifest, and publishes
+  under a library lock. Metadata and journal writes use unique temporaries,
+  `fsync` and directory sync; transfer receipts are durable before publication.
+- Tests cover member replacement after verification, manifest snapshot use,
+  final ZIP verification, player/data replacement, symlink and FIFO rejection,
+  descriptor traversal, lock symlinks, import special files and durable JSON
+  temporary cleanup. Windows/macOS and weak filesystem behavior are not claimed.
+
+SH-07 remains Partial. Windows ACL/junction and descriptor-based write
+primitives, shared/exclusive playback/import locks, hardlink and in-place writer
+semantics, weak/removable/network filesystems, and broader crash-injection
+coverage remain for later SH-07 slices. SH-01/SH-05/SH-09 gate default activation
+and trusted signatures.
 
 ## Target architecture decisions
 

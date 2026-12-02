@@ -9,6 +9,17 @@ from bbb_presentation_downloader.locking import file_lock
 
 
 class LockingTests(unittest.TestCase):
+    def test_lock_rejects_a_symbolic_link(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "target"
+            target.write_bytes(b"")
+            link = root / "lock"
+            link.symlink_to(target)
+            with self.assertRaises(ArchiveError):
+                with file_lock(link):
+                    self.fail("A symlinked lock must not be acquired")
+
     def test_lock_is_released_after_the_owner_process_is_terminated(self):
         with TemporaryDirectory() as temporary:
             path = Path(temporary) / "download.lock"
