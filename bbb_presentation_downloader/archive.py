@@ -24,7 +24,7 @@ from .transfer import Transfer, confined, file_hash, write_json
 EXPORTER_VERSION = 'bbb-presentation-downloader-1'
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
-                   'errors.py', 'http_service.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
+                   'errors.py', 'http_service.py', 'importer.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
                    'paths.py', 'player.py', 'recording.py', 'runtime.py', 'server.py',
                    'storage.py', 'transfer.py')
 

@@ -36,7 +36,7 @@ its data has been validated.
 
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
-| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer and trusted app-player playback; GUI opt-in/opener/default pending | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer and trusted app-player playback; GUI opener/upload/default pending | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
@@ -71,7 +71,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
-| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | Trusted opener/import, GUI opt-in, migration/UX, BBB matrix and independent review; V2 read path, app-player playback and CLI data-only producer shipped in Deliveries 7-8. |
+| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
@@ -309,7 +309,7 @@ Implemented as SH-01a, the read path and trusted-player playback:
   and Node contracts pass.
 
 SH-01 remains Partial. It does not yet produce data-only packages by default,
-does not provide a trusted opener/import flow, and does not authenticate the
+does not provide a trusted GUI opener/upload flow, and does not authenticate the
 archive or player bundle. V1 playback uses the current application player; a
 historical player-profile catalog is not implemented. Those remain for the next
 SH-01 slices and SH-05/SH-09. [Read-path validation](validation.md#data-only-playback-read-path)
@@ -340,10 +340,44 @@ Implemented as SH-01b, an experimental CLI opt-in:
   Chrome run for the new V2 producer was not completed on this host; the GUI
   read path is covered by Python/Node and the independent basic browser check.
 
-SH-01 remains Partial. The GUI opt-in, trusted ZIP/folder opener, migration,
+SH-01 remains Partial. The GUI opt-in, trusted GUI ZIP/folder opener, migration,
 default data-only activation, historical player-profile catalog and real BBB
 matrix remain pending. Download/export still default to V1 and legacy launchers
 remain executable if run directly.
+
+### Delivery 9: experimental CLI importer, 2026-12-02
+
+Implemented as SH-01c, an experimental CLI action:
+
+- `import PATH [--library-dir DIR]` accepts a recording ZIP or an extracted
+  folder, validates its manifest and entries before publishing, and imports only
+  allowlisted recording data. V1 packages are normalized to a schema-2 data-only
+  library entry; embedded player, runtime, launchers, LICENSE and index files are
+  ignored and never executed.
+- ZIP import rejects traversal, aliases, duplicate canonical paths, symlinks,
+  special files, encryption, unsupported compression, unsafe compression ratios,
+  excessive entry counts or sizes, missing/extra data members, invalid hashes,
+  unsupported V2 contracts and incomplete packages. It never uses `extractall`.
+- Folder import rejects symbolic links anywhere in the source, copies only
+  selected data with hashing, and verifies size/hash while copying.
+- Imports use a private staging directory, a bounded `Budget`, free-space
+  reserve, and atomic publication to a new random `Recording-<16 hex>`. Existing
+  recordings are never overwritten; failures clean staging and leave no partial
+  library entry.
+- The GUI/upload opener, path picker, duplicate-import policy, historical player
+  profiles and trusted signature are not implemented. The CLI action is
+  experimental and does not authenticate the package.
+- Tests cover V1 and V2 ZIP/folder import, V1 embedded code non-execution,
+  traversal, symlink, duplicate, extra data, unsupported compression, incomplete
+  and unsupported-contract cases, resource/path budgets, special manifests,
+  generated V1 runtime startup, CLI forwarding and GUI playback of imported
+  data. Encryption rejection is implemented but has no automated encrypted
+  fixture. The full Python suite and Node contracts pass. Chrome is not required
+  for this CLI-only slice.
+
+SH-01 remains Partial. A GUI/upload opener, migration, default data-only
+activation, signatures/provenance (SH-05/SH-09), TOCTOU hardening (SH-07) and
+the full BBB matrix remain pending.
 
 ## Target architecture decisions
 

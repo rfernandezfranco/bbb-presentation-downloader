@@ -159,9 +159,19 @@ folder is not available yet; the standalone launchers above still execute code
 embedded in the ZIP.
 
 The optional CLI `download --data-only` creates an experimental data-only
-recording that requires this application to watch and cannot be imported from a
-shared ZIP yet. The default download and export formats remain the legacy,
-self-contained format until the packaging and signing work is complete.
+recording that requires this application to watch. A shared ZIP or extracted
+folder can be imported with the experimental CLI command:
+
+```bash
+python3 -m bbb_presentation_downloader import "My recording.zip"
+```
+
+The importer validates only allowlisted data, ignores embedded launchers/player
+code and is **not** a trusted or authenticated opener. These CLI commands require
+the source or installed package; the portable zipapp currently opens the
+graphical interface only. The GUI import/upload and the default download/export
+remain the legacy, self-contained format until the packaging and signing work is
+complete.
 
 ## Limits and privacy
 

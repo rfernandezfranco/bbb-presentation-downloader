@@ -1,6 +1,8 @@
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -193,6 +195,14 @@ class ArchiveTests(unittest.TestCase):
             names = set(archive.namelist())
         self.assertEqual(names, {"manifest.json"} | {entry["path"] for entry in result["files"]})
         self.assertFalse(any(name.startswith(("runtime/", "recording/static/")) for name in names))
+
+    def test_generated_v1_runtime_includes_import_module(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        result = subprocess.run([sys.executable, "-B", str(self.output / "play.py"), "--help"],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("ModuleNotFoundError", result.stderr)
 
     def test_data_only_inventories_allowed_orphans_on_resume(self):
         with recording_server() as (origin, _):

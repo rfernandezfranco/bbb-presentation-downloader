@@ -1,0 +1,263 @@
+"""Experimental data-only import for shared ZIPs and extracted folders."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import stat
+import tempfile
+import unicodedata
+import zipfile
+import zlib
+
+from .archive import EXPORTER_VERSION
+from .errors import ArchiveError
+from .limits import Budget, CHUNK, STANDARD
+from .manifest import DATA_CONTRACT, MAX_ENTRIES, MAX_MANIFEST_BYTES, SUPPORTED_DATA_CONTRACTS, unique_object, validate_manifest
+from .paths import default_library
+from .recording import recording_data_name, safe_relative
+from .storage import mkdir_private, open_private
+from .transfer import confined, write_json
+
+
+def _identity(name):
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _selected(manifest):
+    if manifest.get("status") != "complete":
+        raise ArchiveError("The recording package is incomplete.")
+    if (manifest.get("schema_version") == 2
+            and manifest.get("data_contract") not in SUPPORTED_DATA_CONTRACTS):
+        raise ArchiveError("This recording uses an unsupported playback data contract.")
+    entries = [
+        entry for entry in manifest["files"]
+        if entry["path"].startswith("recording/")
+        and recording_data_name(entry["path"][len("recording/"):])
+    ]
+    if not entries:
+        raise ArchiveError("The recording package contains no supported data.")
+    return entries
+
+
+def _normalized(manifest, entries):
+    normalized = {
+        "schema_version": 2,
+        "recording_id": manifest["recording_id"],
+        "created_at": manifest["created_at"],
+        "server_version": manifest.get("server_version"),
+        "compatibility": "unverified",
+        "status": "complete",
+        "offline_audit": "unverified",
+        "exporter_version": EXPORTER_VERSION,
+        "data_contract": DATA_CONTRACT,
+        "capabilities": manifest.get("capabilities", []),
+        "absent": manifest.get("absent", []),
+        "issues": manifest.get("issues", []),
+        "files": sorted(entries, key=lambda entry: entry["path"]),
+    }
+    try:
+        validate_manifest(normalized)
+    except ValueError:
+        raise ArchiveError("The imported recording manifest is invalid.") from None
+    return normalized
+
+
+def _copy(source, destination, entry, budget):
+    if source.is_symlink() or not source.is_file():
+        raise ArchiveError("The recording contains an unsafe data file.")
+    if source.stat().st_size != entry["size"]:
+        raise ArchiveError("The recording data size does not match its manifest.")
+    mkdir_private(destination.parent)
+    digest = hashlib.sha256()
+    written = 0
+    try:
+        with source.open("rb") as stream, open_private(destination, "xb") as target:
+            for block in iter(lambda: stream.read(CHUNK), b""):
+                budget.write(target, block, destination)
+                digest.update(block)
+                written += len(block)
+    except BaseException:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise
+    if written != entry["size"] or digest.hexdigest() != entry["sha256"]:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise ArchiveError("The recording data does not match its manifest.")
+
+
+def _folder(source, staging, budget):
+    for path in source.rglob("*"):
+        budget.check()
+        if path.is_symlink():
+            raise ArchiveError("The recording folder contains a symbolic link.")
+    manifest = _load(source)
+    entries = _selected(manifest)
+    budget.discover([entry["path"][len("recording/"):] for entry in entries], 0)
+    for entry in entries:
+        budget.check()
+        path = confined(source, entry["path"])
+        _copy(path, confined(staging, entry["path"]), entry, budget)
+    normalized = _normalized(manifest, entries)
+    write_json(confined(staging, "manifest.json"), normalized, budget)
+    return normalized
+
+
+def _load(root):
+    path = confined(root, "manifest.json")
+    try:
+        regular = path.is_file() and stat.S_ISREG(path.stat().st_mode)
+    except OSError:
+        regular = False
+    if path.is_symlink() or not regular:
+        raise ArchiveError("The recording manifest must be a regular file.")
+    try:
+        with path.open("rb") as stream:
+            body = stream.read(MAX_MANIFEST_BYTES + 1)
+        if len(body) > MAX_MANIFEST_BYTES:
+            raise ValueError()
+        return validate_manifest(json.loads(body, object_pairs_hook=unique_object))
+    except (OSError, ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
+        raise ArchiveError("The recording manifest is missing or invalid.") from None
+
+
+def _zip(source, staging, budget):
+    try:
+        if source.stat().st_size > budget.limits.max_bytes:
+            raise ArchiveError("The recording ZIP exceeds the input budget.")
+        with zipfile.ZipFile(source) as archive:
+            infos = archive.infolist()
+            if not infos or len(infos) > MAX_ENTRIES:
+                raise ArchiveError("The recording archive has too many entries.")
+            seen, directories, info_by_name = set(), set(), {}
+            manifest_info = None
+            total = 0
+            for info in infos:
+                budget.check()
+                raw = info.filename[:-1] if info.is_dir() else info.filename
+                if not raw:
+                    continue
+                safe_relative(raw)
+                identity = _identity(raw)
+                parents = {identity[:index] for index, char in enumerate(identity) if char == "/"}
+                if identity in seen or identity in directories or parents & seen:
+                    raise ArchiveError("The recording archive contains unsafe or duplicate paths.")
+                seen.add(identity)
+                if info.is_dir():
+                    directories.update(parents | {identity})
+                    continue
+                mode = info.external_attr >> 16
+                file_type = stat.S_IFMT(mode)
+                if stat.S_ISLNK(mode) or file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+                    raise ArchiveError("The recording archive contains a symbolic link or special file.")
+                if info.flag_bits & 1:
+                    raise ArchiveError("Encrypted recording archives are not supported.")
+                if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise ArchiveError("The recording archive uses an unsupported compression method.")
+                if info.file_size < 0 or info.compress_size < 0:
+                    raise ArchiveError("The recording archive has invalid sizes.")
+                if info.compress_size and info.file_size > info.compress_size * 1000:
+                    raise ArchiveError("The recording archive has an unsafe compression ratio.")
+                total += info.file_size
+                if total > budget.limits.max_bytes:
+                    raise ArchiveError("The recording archive exceeds the extraction budget.")
+                if raw == "manifest.json":
+                    if manifest_info is not None or info.is_dir():
+                        raise ArchiveError("The recording archive must contain one manifest.")
+                    manifest_info = info
+                info_by_name[raw] = info
+            if manifest_info is None or manifest_info.file_size > MAX_MANIFEST_BYTES:
+                raise ArchiveError("The recording archive has no valid manifest.")
+            with archive.open(manifest_info) as stream:
+                body = stream.read(MAX_MANIFEST_BYTES + 1)
+            if len(body) > MAX_MANIFEST_BYTES:
+                raise ArchiveError("The recording manifest is too large.")
+            try:
+                manifest = validate_manifest(json.loads(body, object_pairs_hook=unique_object))
+            except (ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
+                raise ArchiveError("The recording manifest is invalid.") from None
+            entries = _selected(manifest)
+            budget.discover([entry["path"][len("recording/"):] for entry in entries], 0)
+            selected = {entry["path"] for entry in entries}
+            for name in info_by_name:
+                if name.startswith("recording/"):
+                    relative = name[len("recording/"):]
+                    if recording_data_name(relative) and name not in selected:
+                        raise ArchiveError("The recording archive contains data outside its manifest.")
+            budget.expect(total)
+            for entry in entries:
+                budget.check()
+                info = info_by_name.get(entry["path"])
+                if info is None or info.is_dir():
+                    raise ArchiveError("A declared recording file is missing from the archive.")
+                if info.file_size != entry["size"]:
+                    raise ArchiveError("A declared recording file has an invalid size.")
+                destination = confined(staging, entry["path"])
+                mkdir_private(destination.parent)
+                digest = hashlib.sha256()
+                written = 0
+                try:
+                    with archive.open(info) as stream, open_private(destination, "xb") as target:
+                        for block in iter(lambda: stream.read(CHUNK), b""):
+                            budget.write(target, block, destination)
+                            digest.update(block)
+                            written += len(block)
+                except BaseException:
+                    try:
+                        destination.unlink()
+                    except OSError:
+                        pass
+                    raise
+                if written != entry["size"] or digest.hexdigest() != entry["sha256"]:
+                    try:
+                        destination.unlink()
+                    except OSError:
+                        pass
+                    raise ArchiveError("The recording data does not match its manifest.")
+            normalized = _normalized(manifest, entries)
+            write_json(confined(staging, "manifest.json"), normalized, budget)
+            return normalized
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, UnicodeError, NotImplementedError, RuntimeError):
+        raise ArchiveError("The recording ZIP is missing, damaged or unreadable.") from None
+
+
+def _publish(staging, library):
+    for _ in range(10):
+        identifier = secrets.token_hex(8)
+        target = library / ("Recording-" + identifier)
+        if target.exists() or target.is_symlink():
+            continue
+        staging.rename(target)
+        return identifier
+    raise ArchiveError("Could not allocate a recording identifier.")
+
+
+def import_recording(source, library=None, limits=STANDARD):
+    source = Path(source)
+    library = Path(library) if library is not None else default_library()
+    mkdir_private(library)
+    if source.is_symlink():
+        raise ArchiveError("The recording source must not be a symbolic link.")
+    if not source.exists():
+        raise ArchiveError("The recording source does not exist.")
+    with Budget(limits) as budget:
+        budget.space(library)
+        staging = Path(tempfile.mkdtemp(prefix=".import-", dir=str(library)))
+        try:
+            if source.is_dir():
+                _folder(source, staging, budget)
+            elif source.is_file():
+                _zip(source, staging, budget)
+            else:
+                raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
+            return _publish(staging, library)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)

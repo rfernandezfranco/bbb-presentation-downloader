@@ -3,6 +3,7 @@ import json
 import sys
 
 from .archive import download, pack, verify, load_manifest
+from .importer import import_recording
 from .errors import ArchiveError
 from .limits import STANDARD, EXTENDED
 from .server import play
@@ -25,6 +26,9 @@ def main(argv=None):
                        help="Create an experimental data-only schema-2 recording for this application; no player or launchers are included.")
     fetch.add_argument('--extended-limits', action='store_true', help='Use bounded larger limits for this operation only (128 GiB, 50,000 resources, 48 hours).')
     fetch.add_argument('--approve-origin', help='Authorize this exact HTTP or internal origin for this download only, e.g. http://bbb.internal:8080')
+    importer = commands.add_parser("import", help="Import an experimental data-only recording ZIP or extracted folder.")
+    importer.add_argument("path")
+    importer.add_argument("--library-dir")
     for command in ("verify", "info", "play", "pack"):
         sub = commands.add_parser(command)
         sub.add_argument("directory")
@@ -43,6 +47,10 @@ def main(argv=None):
                               data_only=args.data_only)
             print(json.dumps({"schema_version": result.get("schema_version", 1), **{key: result[key] for key in ("status", "server_version", "compatibility", "issues")}}, ensure_ascii=False, indent=2))
             return 0 if result["status"] == "complete" else 2
+        if args.command == "import":
+            identifier = import_recording(args.path, args.library_dir)
+            print("Imported recording: " + identifier)
+            return 0
         if args.command == "verify":
             errors = verify(args.directory)
             for error in errors:

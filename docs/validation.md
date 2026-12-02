@@ -1,5 +1,39 @@
 # Validation
 
+## Experimental CLI importer
+
+Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **172 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- V1 and V2 ZIPs and extracted folders import only allowlisted data; V1 is
+  normalized to schema 2 and its embedded player/runtime/launchers/LICENSE/index
+  are not copied or executed. An imported V1 recording plays through the GUI
+  application player.
+- ZIP validation rejects traversal, symbolic links, duplicate canonical names,
+  extra data outside the manifest, unsupported compression methods, unsafe
+  compression ratios, excessive sizes/counts, invalid hashes, incomplete
+  packages and unsupported V2 contracts. Automated tests cover traversal,
+  symlink, duplicate, extra data, unsupported method, resource/path budgets,
+  hash mismatch, manifest metadata errors, incomplete and unsupported contracts.
+  Encryption and ratio/size limits are implemented and were checked manually;
+  encryption has no automated fixture because the standard library cannot create
+  one.
+- Folder import rejects symbolic links and special manifests, and copies data
+  with size/hash verification. The shared budget enforces resource count and
+  path length/depth. Staging is private, entries are published atomically under a
+  new random identifier, and failures leave no `Recording-*` or `.import-*`
+  residue. Generated V1 runtimes are tested to include the importer module and
+  start without a `ModuleNotFoundError`.
+- The importer is CLI-only and experimental; GUI upload/path selection, trusted
+  signatures and migration policy are not covered. Chrome is not required for
+  this CLI-only slice.
+
+Not covered: GUI ZIP upload or folder picker, duplicate-import/dedup policy,
+historical player profiles, real BBB 2.3–4.0 archives, Firefox/Safari,
+Windows/macOS symlink/ACL semantics and archive authenticity. SH-01 remains
+Partial.
+
 ## Data-only CLI producer
 
 Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.

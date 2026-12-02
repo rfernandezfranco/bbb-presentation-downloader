@@ -31,6 +31,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.kwargs["player_dir"], "custom-player")
         self.assertTrue(fetch.call_args.kwargs["resume"])
 
+    def test_import_command_forwards_the_library(self):
+        with patch('bbb_presentation_downloader.cli.import_recording', return_value='a' * 16) as importer, redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['import', 'source.zip', '--library-dir', 'lib']), 0)
+        importer.assert_called_once_with('source.zip', 'lib')
+        self.assertIn('a' * 16, output.getvalue())
+
     def test_data_only_is_opt_in_and_forwarded(self):
         result = {'schema_version': 2, 'status': 'complete', 'server_version': None,
                   'compatibility': 'unverified', 'issues': []}

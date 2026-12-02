@@ -29,6 +29,10 @@ Notable changes are recorded following Keep a Changelog.
   `pack`, format-change resume guards, data-only library labeling, and disabled
   in-app ZIP export for data-only recordings. Schema-1 download/export defaults,
   the GUI opt-in, the trusted opener and migration remain pending.
+- Add an experimental CLI `import PATH` for recording ZIPs and extracted
+  folders, with pre-extraction validation, allowlisted data-only normalization,
+  private staging and atomic publication. GUI upload/path selection, trusted
+  signatures and migration remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

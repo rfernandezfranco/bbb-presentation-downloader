@@ -219,14 +219,15 @@ resources, verifies their hashes, and serves the application's verified player
 bundle from a separate root. V1 embedded player, runtime, launchers and
 `recording/index.html` are ignored and never served; V2 inventory must be
 recording data and match a supported data contract. Download and export defaults
-remain schema 1 until SH-05/SH-09. A trusted ZIP/folder opener and a GUI
-download opt-in are still pending, so legacy archive launchers remain executable
-if a user runs them directly. V1 playback always uses the current application
-player; a recording that requires a different historical player profile is not
-mapped by a catalog yet and may fail. `download --data-only` is an experimental
-CLI producer for the V2 read path; the GUI labels data-only recordings, refuses
-in-app ZIP export in both the button and `/api/export`, and keeps V1 as the
-default producer.
+remain schema 1 until SH-05/SH-09. A trusted GUI ZIP/folder opener and upload
+are still pending, so legacy archive launchers remain executable if a user runs
+them directly. V1 playback always uses the current application player; a
+recording that requires a different historical player profile is not mapped by a
+catalog yet and may fail. `download --data-only` is an experimental CLI producer
+for the V2 read path; `import PATH` is an experimental CLI importer for ZIPs and
+folders that publishes validated data-only library entries. The GUI labels
+data-only recordings, refuses in-app ZIP export in both the button and
+`/api/export`, and keeps V1 as the default producer.
 
 ## Interface status updates
 
