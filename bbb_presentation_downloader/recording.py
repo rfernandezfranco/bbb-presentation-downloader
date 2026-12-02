@@ -29,6 +29,8 @@ MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
 
 
 def recording_data_name(name):
+    if Path(name).name.lower() in ("index.html", "index.htm"):
+        return False
     if name in DOCUMENTS or name in MEDIA:
         return True
     if re.fullmatch(r"caption_[a-zA-Z0-9_-]{1,64}\.vtt", name) is not None:

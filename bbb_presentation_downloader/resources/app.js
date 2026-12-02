@@ -98,7 +98,8 @@ async function refreshLibrary() {
     const title = document.createElement('h3');
     title.textContent = item.title_is_default ? t('savedRecording') : item.title;
     const caption = document.createElement('p');
-    caption.textContent = t(item.complete ? 'savedCaption' : 'incompleteCaption');
+    const dataOnly = item.data_only === true;
+    caption.textContent = t(item.complete ? (dataOnly ? 'dataOnlyCaption' : 'savedCaption') : 'incompleteCaption');
     if (!item.complete) caption.className = 'incomplete';
     info.append(title, recordingTiming(item), caption);
     const buttons = document.createElement('div');
@@ -122,7 +123,8 @@ async function refreshLibrary() {
       await refreshStatus(true);
     });
     zipButton.setAttribute('aria-describedby', 'privacy-export-hint');
-    zipButton.disabled = !item.complete || busy;
+    zipButton.disabled = !item.complete || busy || dataOnly;
+    if (dataOnly) zipButton.title = t('dataOnlyZipUnavailable');
     buttons.append(playButton, zipButton);
     card.append(icon, info, buttons);
     byId('recordings').append(card);

@@ -35,7 +35,7 @@
     <section class="library-panel" aria-labelledby="library-heading">
       <div class="library-top"><div class="section-title"><h2 id="library-heading" data-i18n="libraryLabel">Library</h2><span id="recording-count" class="count">0</span></div><button id="open-folder" class="folder-button" type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7V4h7l3 3h8v13H3z"/></svg><span data-i18n="openFolder">Open recordings folder</span></button></div>
       <p class="storage-note"><span data-i18n="savedAutomatically">Saved automatically in</span> <span id="storage-folder">your Downloads folder</span></p>
-      <p id="privacy-export-hint" class="hint privacy-note" data-i18n="privacyExportHint">ZIP names include room, date, and time. Current ZIPs contain executable files; share them only with people you trust.</p>
+      <p id="privacy-export-hint" class="hint privacy-note" data-i18n="privacyExportHint">ZIP names include room, date, and time. Legacy ZIPs contain executable files; share them only with people you trust. Data-only recordings require this application.</p>
       <details id="privacy-panel" class="privacy-panel">
         <summary data-i18n="privacyHeading">Privacy and sharing</summary>
         <p data-i18n="privacyIntro">This app keeps recordings on your computer. Review these limits before sharing sensitive material.</p>
@@ -46,7 +46,7 @@
           <li data-i18n="privacyIntegrity">Integrity checks detect missing or changed files against the local manifest. They do not prove who created the recording or that it is authentic.</li>
           <li data-i18n="privacySignature">This version does not provide a verifiable application signature or a sender signature.</li>
           <li data-i18n="privacyAuthenticity">HTTPS protects the download connection. It does not prove that the recording came from the organizer or that later copies are authentic.</li>
-          <li data-i18n="privacySender">Current recording ZIPs contain executable code and launchers. Open a ZIP only when you trust both the sender and the delivery channel. A data-only format is still pending.</li>
+          <li data-i18n="privacySender">Legacy recording ZIPs contain executable code and launchers. Open a legacy ZIP only when you trust both the sender and the delivery channel. Data-only recordings require this application.</li>
           <li data-i18n="privacyCleanup">This app does not delete completed recordings or exports automatically and does not enforce retention. It may remove unfinished partial downloads or a failed new ZIP. Use your file manager to remove copies, and check backups or synchronization services separately.</li>
         </ul>
       </details>

@@ -285,6 +285,15 @@ test('Watch passes the selected language to the official player without translat
   }
 });
 
+test('data-only recordings are labeled and cannot be exported from the library', async () => {
+  const app = await interfaceContext({recordings: [{id: 'fixture', title: 'Data recording', complete: true, data_only: true}]});
+  const card = app.element('recordings').children[0];
+  assert.equal(card.children[1].children[2].textContent, 'Data-only recording · This application is required to watch');
+  const zipButton = card.children[2].children[1];
+  assert.equal(zipButton.disabled, true);
+  assert.equal(zipButton.title, 'Data-only recordings cannot be exported from this screen yet.');
+});
+
 test('library shows localized conference date, time, and playback duration without replacing titles', async () => {
   for (const [language, startLabel, durationLabel] of [['en', 'Started', 'Duration'], ['es', 'Inicio', 'Duración'], ['pt', 'Início', 'Duração']]) {
     const app = await interfaceContext({languages: [language], recordings: [{id: 'fixture', title: 'Same room', complete: true,

@@ -126,9 +126,11 @@ from a separate root and only selected recording data under the prefix; V1
 embedded player/runtime/launchers are ignored. Download/export defaults remain
 schema 1 until SH-05/SH-09, and the trusted ZIP/folder opener is still pending.
 The legacy archive `play.py` remains a self-contained executable path, not the
-trusted opener. The CLI writes an owner-private access file and never prints the
-capability; the browser smoke reads that file and redacts the capability from
-reports. Playback servers use
+trusted opener. `download --data-only` is an experimental CLI producer for
+schema 2; `pack` preserves the source schema. The GUI labels data-only
+recordings and does not export them from the library yet. The CLI writes an
+owner-private access file and never prints the capability; the browser smoke
+reads that file and redacts the capability from reports. Playback servers use
 per-tab heartbeat/release leases, expire after 120 seconds without activity,
 allow a 5-second release grace and are limited to four live servers. Recording
 HTML/CSS is served inert, executable recording types are refused, and data uses

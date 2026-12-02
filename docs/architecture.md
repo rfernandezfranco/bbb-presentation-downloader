@@ -219,11 +219,14 @@ resources, verifies their hashes, and serves the application's verified player
 bundle from a separate root. V1 embedded player, runtime, launchers and
 `recording/index.html` are ignored and never served; V2 inventory must be
 recording data and match a supported data contract. Download and export defaults
-remain schema 1 until SH-05/SH-09. A trusted ZIP/folder opener and an opt-in V2
-producer are still pending, so legacy archive launchers remain executable if a
-user runs them directly. V1 playback always uses the current application player;
-a recording that requires a different historical player profile is not mapped by
-a catalog yet and may fail.
+remain schema 1 until SH-05/SH-09. A trusted ZIP/folder opener and a GUI
+download opt-in are still pending, so legacy archive launchers remain executable
+if a user runs them directly. V1 playback always uses the current application
+player; a recording that requires a different historical player profile is not
+mapped by a catalog yet and may fail. `download --data-only` is an experimental
+CLI producer for the V2 read path; the GUI labels data-only recordings, refuses
+in-app ZIP export in both the button and `/api/export`, and keeps V1 as the
+default producer.
 
 ## Interface status updates
 
@@ -256,15 +259,15 @@ and parameters are inserted using text and attribute APIs, without HTML injectio
 The interface includes localized guidance on local storage, sharing, and
 authenticity. It states that recordings may contain sensitive content; the
 library may be shared, synchronized, or backed up; ZIP names disclose room,
-date, time, and UTC offset; and the current ZIP format contains executable code.
-It distinguishes local integrity checks from application signatures, recording
+date, time, and UTC offset; and legacy ZIPs contain executable code. It
+distinguishes local integrity checks from application signatures, recording
 authenticity, and sender trust. It also states that the application does not
 delete completed recordings or exports automatically or enforce retention,
 although it may remove unfinished partial downloads or a failed new export.
 
 This guidance is advisory. It does not detect shared or synchronized folders,
-enforce filesystem ACLs, sign recordings or releases, provide a data-only
-archive, or add deletion endpoints. Shared or synchronized storage detection
+enforce filesystem ACLs, sign recordings or releases, provide a trusted opener or
+default data-only export, or add deletion endpoints. Shared or synchronized storage detection
 and safe retention or deletion controls remain part of SH-11 after the
 filesystem work in SH-07; data-only sharing copy depends on SH-01, and
 application signatures depend on SH-09.

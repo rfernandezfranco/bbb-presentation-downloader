@@ -134,6 +134,8 @@ def _validate_v2(value):
         if any(unicodedata.category(char).startswith('C') for char in name):
             raise ValueError('Control character in path')
         relative = name[len('recording/'):]
+        if Path(relative).name.lower() in ('index.html', 'index.htm'):
+            raise ValueError('Index document in data inventory')
         if relative in FORBIDDEN_DATA_FILES or relative.startswith(FORBIDDEN_DATA_PREFIXES):
             raise ValueError('Player or application file in data inventory')
         if not recording_data_name(relative):

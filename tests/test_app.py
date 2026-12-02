@@ -355,6 +355,11 @@ class AppTests(unittest.TestCase):
             self.assertNotIn(b'MALICIOUS', body)
         with urlopen(base + capability + '/metadata.xml') as response:
             self.assertIn(b'<recording>', response.read())
+        self.assertTrue(next(item for item in self.get('/api/library')['recordings'] if item['id'] == identifier)['data_only'])
+        with self.assertRaises(HTTPError) as caught:
+            self.post('/api/export', {'id': identifier})
+        self.assertEqual(caught.exception.code, 409)
+        self.assertEqual(json.load(caught.exception)['error_key'], 'dataOnlyExport')
         unsupported = self.data_only_fixture(self.download_fixture(), contract='unsupported', suffix='2')
         with self.assertRaises(HTTPError) as caught:
             self.post('/api/play', {'id': unsupported})

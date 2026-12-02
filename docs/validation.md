@@ -1,5 +1,36 @@
 # Validation
 
+## Data-only CLI producer
+
+Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **161 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**, including data-only
+  library labels and the disabled export action.
+- `download --data-only` does not call `ensure_player`, does not write a player,
+  runtime, launchers or LICENSE, and produces a valid schema-2 manifest with
+  `exporter_version` and `data_contract`.
+- V2 packing contains only `manifest.json` and recording data; V1 packing
+  remains V1. Files outside the recording-data allowlist are removed and recorded
+  as an issue; the V2 result is incomplete rather than complete. Allowed data
+  files already present are added to the inventory. Failure to remove an
+  out-of-contract file, an unexpected root entry, or a symlink removal failure
+  aborts without writing a complete manifest. V1-to-V2 and V2-to-V1 resume
+  attempts fail without converting or relabeling the existing output.
+- CLI tests confirm `--data-only` is opt-in and the default remains V1. GUI tests
+  confirm data-only recordings are labeled, in-app ZIP export is refused by both
+  the button and `/api/export`, and playback continues through the application
+  player.
+- A full Chrome run for the new V2 producer was not completed on this host; the
+  GUI read path was independently loaded for V1/V2 in Chrome before this
+  producer change, and the current data-only library behavior is covered by
+  Python/Node contracts.
+
+Not covered: GUI download opt-in, trusted ZIP/folder opener, migration,
+default data-only activation, real BBB 2.3–4.0, historical player profiles,
+Firefox/Safari and native platforms. Download/export still default to V1 and
+legacy launchers remain executable if run directly. SH-01 remains Partial.
+
 ## Data-only playback read path
 
 Date: 2026-12-02. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome

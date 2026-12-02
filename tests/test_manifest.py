@@ -58,6 +58,7 @@ class ManifestTests(unittest.TestCase):
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'runtime/app.py'}),
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'play.py'}),
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/index.html'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/presentation/index.html'}),
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/static/main.js'}),
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/evil.wasm'}),
                 lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/presentation/evil.py'}),

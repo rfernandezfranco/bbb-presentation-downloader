@@ -36,7 +36,7 @@ its data has been validated.
 
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
-| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path and trusted app-player playback; producer/opener/default pending | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer and trusted app-player playback; GUI opt-in/opener/default pending | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
@@ -71,7 +71,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
-| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | Opt-in V2 producer/export, trusted opener/import, migration/UX, BBB matrix and independent review; V2 read path and app-player playback shipped in Delivery 7. |
+| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | Trusted opener/import, GUI opt-in, migration/UX, BBB matrix and independent review; V2 read path, app-player playback and CLI data-only producer shipped in Deliveries 7-8. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
@@ -314,6 +314,36 @@ archive or player bundle. V1 playback uses the current application player; a
 historical player-profile catalog is not implemented. Those remain for the next
 SH-01 slices and SH-05/SH-09. [Read-path validation](validation.md#data-only-playback-read-path)
 records the evidence.
+
+### Delivery 8: CLI data-only producer, 2026-12-02
+
+Implemented as SH-01b, an experimental CLI opt-in:
+
+- `download --data-only` produces schema 2 without installing or copying a
+  player, runtime, launchers or LICENSE. The manifest records the exporter,
+  supported data contract, observed capabilities and only recording data files.
+- The download state records the format. Resuming a V1 output as V2 or V2 as V1
+  fails without converting, deleting or relabeling the existing recording.
+- Data-only downloads remove resources outside the recording-data allowlist,
+  record an issue, mark the result incomplete and validate the V2 manifest before
+  writing it; they never return a complete package with out-of-contract files.
+  Allowed files already present are inventoried; a removal failure, unexpected
+  root entry or symlink failure aborts without a complete manifest.
+- `pack` preserves the source schema: V1 exports V1 and V2 exports V2. Data-only
+  ZIPs contain only `manifest.json` and recording data; no executable types.
+- The GUI lists data-only recordings with a localized label and refuses in-app
+  ZIP export in both the button and `/api/export`. The download default remains
+  V1, there is no GUI download opt-in, and no trusted opener is available yet.
+- Tests cover download without player access, V2 pack membership, allowlist
+  rejection, format-change resumption, CLI opt-in/default, library labeling and
+  app-player playback. The full Python suite and Node contracts pass. A full
+  Chrome run for the new V2 producer was not completed on this host; the GUI
+  read path is covered by Python/Node and the independent basic browser check.
+
+SH-01 remains Partial. The GUI opt-in, trusted ZIP/folder opener, migration,
+default data-only activation, historical player-profile catalog and real BBB
+matrix remain pending. Download/export still default to V1 and legacy launchers
+remain executable if run directly.
 
 ## Target architecture decisions
 

@@ -67,7 +67,9 @@ Saved recordings appear in the **Library**, below the save form:
   its local server alive while active; it stops after about two minutes without
   activity or when the tab closes. Click **Watch** again to reopen it. At most
   four playback servers can be open at once.
-- **Create ZIP** prepares a copy to share, including the player and launchers.
+- **Create ZIP** prepares a legacy copy to share, including the player and
+  launchers. Data-only recordings are labeled and cannot be exported from this
+  screen yet.
 - **Open recordings folder** opens the folder containing your recordings and ZIPs.
 
 Recording ZIP names include the room name and conference start time in the
@@ -80,7 +82,7 @@ of the backup creation date. The separate archive CLI keeps the output name you
 explicitly supply.
 
 ZIP names disclose the room, conference date, time, and UTC offset. Rename the
-file before sharing if that metadata matters. The current ZIP format also
+file before sharing if that metadata matters. The legacy ZIP format also
 contains executable code and launchers; only share it with people you trust and
 open only trusted copies. The in-app **Privacy and sharing** panel explains these
 limits.
@@ -131,7 +133,7 @@ instead of approving an unrelated destination.
 
 ## Open a shared recording
 
-> **Security warning:** the current recording ZIP format contains Python code and
+> **Security warning:** the legacy recording ZIP format contains Python code and
 > platform launchers. Open it only when you trust both the sender and the delivery
 > channel. Manifest integrity detects changed files but does not authenticate the
 > archive or make an untrusted ZIP safe to execute. A data-only replacement is
@@ -155,6 +157,11 @@ The application's **Watch** action uses its own bundled player and ignores the
 legacy player code inside saved recordings. A trusted way to open a shared ZIP or
 folder is not available yet; the standalone launchers above still execute code
 embedded in the ZIP.
+
+The optional CLI `download --data-only` creates an experimental data-only
+recording that requires this application to watch and cannot be imported from a
+shared ZIP yet. The default download and export formats remain the legacy,
+self-contained format until the packaging and signing work is complete.
 
 ## Limits and privacy
 

@@ -14,12 +14,14 @@ import zipfile
 from .errors import ArchiveError, OperationStopped
 from .limits import Budget, STANDARD, CHUNK, MiB
 from .locking import file_lock
-from .manifest import MAX_MANIFEST_BYTES, unique_object, validate_manifest
+from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
 from .storage import mkdir_private, open_private, write_private
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
 from .transfer import Transfer, confined, file_hash, write_json
 
+
+EXPORTER_VERSION = 'bbb-presentation-downloader-1'
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
                    'errors.py', 'http_service.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
@@ -61,11 +63,14 @@ def _player_files(player_dir, budget=None):
 
 
 def download(url, output=None, player_dir=None, resume=False, progress=None, approved_origin=None, network_policy=None,
-             limits=STANDARD, budget=None):
+             limits=STANDARD, budget=None, data_only=False):
     if budget is None:
         with Budget(limits) as operation:
-            return download(url, output, player_dir, resume, progress, approved_origin, network_policy, limits, operation)
+            return download(url, output, player_dir, resume, progress, approved_origin, network_policy,
+                            limits, operation, data_only)
     budget.check()
+    if data_only and player_dir is not None:
+        raise ArchiveError("--data-only cannot be combined with --player-dir.")
     source = RecordingSource.parse(url)
     network_policy = network_policy or NetworkPolicy.prepare(source.base_url, approved_origin, control=budget)
     network_policy.check_url(source.base_url)
@@ -73,10 +78,13 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         from .paths import recording_folder
         output = recording_folder(url)
         resume = resume or (output / ".download-state.json").is_file()
-    if player_dir is None:
-        from .player import ensure_player
-        player_dir = ensure_player(budget=budget)
-    player, player_files = _player_files(player_dir, budget)
+    if data_only:
+        player, player_files = None, ()
+    else:
+        if player_dir is None:
+            from .player import ensure_player
+            player_dir = ensure_player(budget=budget)
+        player, player_files = _player_files(player_dir, budget)
     output = Path(output).absolute()
     budget.space(output)
     budget.seed(output)
@@ -84,7 +92,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         raise ArchiveError("El directorio de salida no puede ser un enlace simbólico.")
     identity = hashlib.sha256(source.base_url.encode()).hexdigest()
     state_path = output / ".download-state.json"
-    state = {"identity": identity, "owned_files": []}
+    state = {"identity": identity, "format": 2 if data_only else 1, "owned_files": []}
     # A stop before the first state snapshot can leave only the OS lock marker;
     # it carries no recording data and is safe to reuse under the same lock.
     if output.exists() and any(path.name != '.download.lock' for path in output.iterdir()):
@@ -96,7 +104,10 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
             if len(body) > MAX_MANIFEST_BYTES:
                 raise ValueError()
             state = json.loads(body)
+            if isinstance(state, dict) and state.get("format", 1) != (2 if data_only else 1):
+                raise ArchiveError("La salida usa otro formato; usá una carpeta --output nueva.")
             if (not isinstance(state, dict) or state.get("identity") != identity
+                    or state.get("format", 1) != (2 if data_only else 1)
                     or not isinstance(state.get("owned_files"), list)
                     or len(state['owned_files']) > budget.limits.max_resources + 10000):
                 raise ValueError()
@@ -152,17 +163,32 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
     with file_lock(confined(output, ".download.lock")):
+        if state_path.is_symlink():
+            raise ArchiveError("La salida contiene un estado de descarga inseguro.")
+        if state_path.is_file():
+            try:
+                with state_path.open('rb') as stream:
+                    locked_state = json.loads(stream.read(MAX_MANIFEST_BYTES + 1))
+                if (not isinstance(locked_state, dict)
+                        or locked_state.get("format", 1) != (2 if data_only else 1)):
+                    raise ValueError()
+            except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+                raise ArchiveError("La salida cambió de formato o su estado no es válido; usá una carpeta --output nueva.") from None
+        old_manifest = confined(output, 'manifest.json')
+        if old_manifest.is_file():
+            existing = load_manifest(output)
+            if existing.get("schema_version") != (2 if data_only else 1):
+                raise ArchiveError("La salida cambió de formato; usá una carpeta --output nueva.")
         write_json(state_path, state, budget)
         journal = confined(output, '.download-ownership.jsonl')
         with open_private(journal, 'wb'):
             pass  # The state snapshot now includes all recovered journal entries.
-        old_manifest = confined(output, 'manifest.json')
         if old_manifest.is_file():
             manifest = load_manifest(output)
             manifest['status'] = 'incomplete'
             write_json(old_manifest, manifest, budget)
         try:
-            return _download(source, output, player, player_files, state, progress, network_policy, budget)
+            return _download(source, output, player, player_files, state, progress, network_policy, budget, data_only)
         finally:
             state['owned_files'] = sorted(state['owned_files'])
             # Receipts and the append-only journal remain the crash-recovery
@@ -174,7 +200,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
                     pass
 
 
-def _download(source, output, player, player_files, state, progress, network_policy, budget):
+def _download(source, output, player, player_files, state, progress, network_policy, budget, data_only=False):
     state['owned_files'] = set(state['owned_files'])
     scheduled = set()
     def own(names, staged=None):
@@ -306,6 +332,58 @@ def _download(source, output, player, player_files, state, progress, network_pol
     acquired = set(state["owned_files"])
     files = [_entry(output, confined(recording, name), "recording", budget)
              for name in sorted(scheduled) if "recording/" + name in acquired and confined(recording, name).is_file()]
+    if data_only:
+        recording_root = confined(output, "recording")
+        listed = {entry["path"] for entry in files}
+        for path in recording_root.rglob("*"):
+            relative = path.relative_to(recording_root).as_posix()
+            if path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    raise ArchiveError("No se pudo eliminar un enlace simbólico fuera del contrato data-only.") from None
+                state["owned_files"].discard("recording/" + relative)
+                issues.add(relative + ": enlace simbólico fuera del contrato data-only")
+                continue
+            if not path.is_file():
+                continue
+            if not recording_data_name(relative):
+                try:
+                    path.unlink()
+                except OSError:
+                    raise ArchiveError("No se pudo eliminar un archivo fuera del contrato data-only.") from None
+                state["owned_files"].discard("recording/" + relative)
+                issues.add(relative + ": recurso fuera del contrato data-only")
+                continue
+            name = "recording/" + relative
+            if name not in listed:
+                entry = _entry(output, path, "recording", budget)
+                files.append(entry)
+                listed.add(entry["path"])
+        allowed_root = {".download-state.json", ".download.lock", ".download-ownership.jsonl",
+                        ".transfer", "manifest.json", "recording"}
+        for child in output.iterdir():
+            if child.name not in allowed_root:
+                raise ArchiveError("La salida data-only contiene una entrada raíz inesperada.")
+        files = [entry for entry in files if confined(output, entry["path"]).is_file()]
+        if not files:
+            raise ArchiveError("No data-only recording resources were saved.")
+        manifest = {
+            "schema_version": 2, "recording_id": source.recording_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "server_version": version, "compatibility": "unverified",
+            "status": "complete" if not issues else "incomplete",
+            "offline_audit": "unverified", "exporter_version": EXPORTER_VERSION,
+            "data_contract": DATA_CONTRACT, "capabilities": sorted(capabilities),
+            "absent": sorted(absent), "issues": sorted(issues),
+            "files": sorted(files, key=lambda entry: entry["path"]),
+        }
+        try:
+            validate_manifest(manifest)
+        except ValueError:
+            raise ArchiveError("The data-only manifest is invalid.") from None
+        write_json(confined(output, "manifest.json"), manifest, budget)
+        return manifest
     for relative, original in player_files:
         budget.check()
         target = confined(recording, relative)

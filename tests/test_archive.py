@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import zipfile
 
 from bbb_presentation_downloader.archive import download, verify, pack
 from bbb_presentation_downloader.errors import ArchiveError
@@ -25,6 +26,10 @@ class ArchiveTests(unittest.TestCase):
     def fetch(self, origin, **kwargs):
         return download(origin + "/playback/presentation/2.3/" + MEETING,
                         self.output, player_dir=self.player, approved_origin=origin, **kwargs)
+
+    def data_fetch(self, origin, **kwargs):
+        return download(origin + "/playback/presentation/2.3/" + MEETING,
+                        self.output, approved_origin=origin, data_only=True, **kwargs)
 
     def test_downloads_dependencies_preserves_bytes_and_verifies(self):
         with recording_server() as (origin, requests):
@@ -170,6 +175,78 @@ class ArchiveTests(unittest.TestCase):
             with self.assertRaises(ArchiveError):
                 self.fetch(origin, resume=True)
         self.assertEqual(media.read_bytes(), b"different unowned data")
+
+    def test_data_only_download_has_no_player_and_packs_v2(self):
+        with recording_server() as (origin, _), patch(
+                "bbb_presentation_downloader.player.ensure_player",
+                side_effect=AssertionError("data-only must not install a player")):
+            result = self.data_fetch(origin)
+        self.assertEqual(result["schema_version"], 2)
+        self.assertEqual(result["data_contract"], "bbb-playback-data-v1")
+        self.assertNotIn("player", result)
+        for name in ("play.py", "Play.bat", "Play.command", "Play.sh", "runtime", "LICENSE"):
+            self.assertFalse((self.output / name).exists(), name)
+        self.assertEqual(verify(self.output), [])
+        target = self.root / "data-only.zip"
+        pack(self.output, target)
+        with zipfile.ZipFile(target) as archive:
+            names = set(archive.namelist())
+        self.assertEqual(names, {"manifest.json"} | {entry["path"] for entry in result["files"]})
+        self.assertFalse(any(name.startswith(("runtime/", "recording/static/")) for name in names))
+
+    def test_data_only_inventories_allowed_orphans_on_resume(self):
+        with recording_server() as (origin, _):
+            self.data_fetch(origin)
+            orphan = self.output / "recording/presentation/orphan.png"
+            orphan.write_bytes(b"orphan")
+            state_path = self.output / ".download-state.json"
+            state = json.loads(state_path.read_text())
+            state["owned_files"].append("recording/presentation/orphan.png")
+            state_path.write_text(json.dumps(state))
+            second = self.data_fetch(origin, resume=True)
+        self.assertEqual(second["status"], "complete")
+        self.assertTrue(any(entry["path"] == "recording/presentation/orphan.png" for entry in second["files"]))
+        self.assertEqual(verify(self.output), [])
+
+    def test_data_only_removes_nested_index_and_marks_incomplete(self):
+        files = dict(FILES)
+        files["notes.html"] = b'<html><body><img src="presentation/index.html"></body></html>'
+        files["presentation/index.html"] = b'<html>bad</html>'
+        with recording_server(files) as (origin, _):
+            result = self.data_fetch(origin)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertFalse((self.output / "recording/presentation/index.html").exists())
+        self.assertEqual(verify(self.output), [])
+        self.assertTrue(any("presentation/index.html" in issue for issue in result["issues"]))
+
+    def test_data_only_rejects_player_dir(self):
+        with recording_server() as (origin, _), self.assertRaises(ArchiveError):
+            self.data_fetch(origin, player_dir=self.player)
+
+    def test_data_only_rejects_resources_outside_contract(self):
+        files = dict(FILES)
+        files["notes.html"] = b'<html><body><img src="static/private.png"></body></html>'
+        files["static/private.png"] = b"private"
+        with recording_server(files) as (origin, _):
+            result = self.data_fetch(origin)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertFalse((self.output / "recording/static/private.png").exists())
+        self.assertEqual(verify(self.output), [])
+        self.assertTrue(any("static/private.png" in issue for issue in result["issues"]))
+
+    def test_data_only_resume_rejects_format_changes(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+            with self.assertRaises(ArchiveError):
+                self.data_fetch(origin, resume=True)
+            self.assertEqual(json.loads((self.output / "manifest.json").read_text())["schema_version"], 1)
+        other = self.root / "data"
+        with recording_server() as (origin, _):
+            download(origin + "/playback/presentation/2.3/" + MEETING, other,
+                     approved_origin=origin, data_only=True)
+            with self.assertRaises(ArchiveError):
+                download(origin + "/playback/presentation/2.3/" + MEETING, other,
+                         player_dir=self.player, approved_origin=origin, resume=True)
 
     def test_pack_contains_only_verified_files_and_does_not_overwrite(self):
         with recording_server() as (origin, _):

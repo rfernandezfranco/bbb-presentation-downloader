@@ -65,6 +65,12 @@ test('playback busy errors are localized', () => {
     assert.ok(i18n.messages[language].playbackLimit.trim(), language);
     assert.equal(typeof i18n.messages[language].unsupportedContract, 'string');
     assert.ok(i18n.messages[language].unsupportedContract.trim(), language);
+    assert.equal(typeof i18n.messages[language].dataOnlyCaption, 'string');
+    assert.ok(i18n.messages[language].dataOnlyCaption.trim(), language);
+    assert.equal(typeof i18n.messages[language].dataOnlyZipUnavailable, 'string');
+    assert.ok(i18n.messages[language].dataOnlyZipUnavailable.trim(), language);
+    assert.equal(typeof i18n.messages[language].dataOnlyExport, 'string');
+    assert.ok(i18n.messages[language].dataOnlyExport.trim(), language);
   }
 });
 

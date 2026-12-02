@@ -128,6 +128,7 @@ class AppState:
                 manifest = load_manifest(folder)
                 result.append({"id": folder.name[len("Recording-"):], **_recording_details(folder),
                                "complete": manifest.get("status") == "complete",
+                               "data_only": manifest.get("schema_version") == 2,
                                "created_at": manifest.get("created_at", "")})
             except (ArchiveError, OSError):
                 continue
@@ -151,6 +152,10 @@ class AppState:
             else:
                 destination = self.archive(value)
                 identifier = value
+                if action == "export":
+                    manifest = load_manifest(destination)
+                    if manifest.get("schema_version") == 2:
+                        raise AppError("Data-only recordings cannot be exported from the application yet. Use the CLI pack command.", "dataOnlyExport")
             with self.lock:
                 if self.job["state"] == "running":
                     raise AppError("Please wait for the current operation to finish.", "waitForOperation")
