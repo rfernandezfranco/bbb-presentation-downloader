@@ -1,7 +1,8 @@
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from shutil import copytree
+from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore, Thread, Event
 import time
@@ -26,6 +27,9 @@ class AppTests(unittest.TestCase):
         self.player.mkdir()
         (self.player / "index.html").write_text('<html>Player</html>')
         (self.player / "player.json").write_text(json.dumps({"standalone": True, "revision": "fixture"}))
+        self.player_patch = patch('bbb_presentation_downloader.app.ensure_player', return_value=self.player)
+        self.player_patch.start()
+        self.addCleanup(self.player_patch.stop)
         self.server = create_app_server(self.library)
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -171,6 +175,23 @@ class AppTests(unittest.TestCase):
         self.assertEqual(status["state"], "done", status)
         return status["id"]
 
+    def data_only_fixture(self, identifier, contract='bbb-playback-data-v1', suffix='1'):
+        source = self.library / ('Recording-' + identifier)
+        manifest = json.loads((source / 'manifest.json').read_text())
+        target_id = 'e' * 15 + suffix
+        target = self.library / ('Recording-' + target_id)
+        entries = [entry for entry in manifest['files'] if entry['kind'] == 'recording']
+        for entry in entries:
+            relative = entry['path'][len('recording/'):]
+            destination = target / entry['path']
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            copy2(source / entry['path'], destination)
+        manifest.update(schema_version=2, recording_id=target_id, exporter_version='test-1',
+                        data_contract=contract, files=entries)
+        manifest.pop('player', None)
+        (target / 'manifest.json').write_text(json.dumps(manifest))
+        return target_id
+
     def dated_fixture(self, title="Example"):
         from xml.sax.saxutils import escape
         files = dict(FILES)
@@ -300,6 +321,54 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(HTTPError):
             self.post("/api/download", {"url": "https://bbb.example.org/presentation/" + MEETING, "output": "/outside"})
 
+    def test_v1_embedded_player_is_ignored(self):
+        identifier = self.download_fixture()
+        folder = self.library / ('Recording-' + identifier)
+        malicious = b'<html>MALICIOUS EMBEDDED PLAYER</html>'
+        (folder / 'recording/index.html').write_bytes(malicious)
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        for entry in manifest['files']:
+            if entry['path'] == 'recording/index.html':
+                entry['size'] = len(malicious)
+                entry['sha256'] = hashlib.sha256(malicious).hexdigest()
+        (folder / 'manifest.json').write_text(json.dumps(manifest))
+        playback = self.post('/api/play', {'id': identifier})
+        base, capability = playback['url'].split('#access=', 1)
+        with urlopen(base) as response:
+            body = response.read()
+            self.assertIn(b'Player', body)
+            self.assertNotIn(b'MALICIOUS', body)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + capability + '/index.html')
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_v2_data_only_playback_and_unsupported_contract(self):
+        identifier = self.download_fixture()
+        identifier = self.data_only_fixture(identifier)
+        (self.library / ('Recording-' + identifier) / 'recording/index.html').write_text(
+            '<html>MALICIOUS EMBEDDED PLAYER</html>')
+        playback = self.post('/api/play', {'id': identifier})
+        base, capability = playback['url'].split('#access=', 1)
+        with urlopen(base) as response:
+            body = response.read()
+            self.assertIn(b'Player', body)
+            self.assertNotIn(b'MALICIOUS', body)
+        with urlopen(base + capability + '/metadata.xml') as response:
+            self.assertIn(b'<recording>', response.read())
+        unsupported = self.data_only_fixture(self.download_fixture(), contract='unsupported', suffix='2')
+        with self.assertRaises(HTTPError) as caught:
+            self.post('/api/play', {'id': unsupported})
+        self.assertEqual(caught.exception.code, 409)
+        self.assertEqual(json.load(caught.exception)['error_key'], 'unsupportedContract')
+
+    def test_modified_selected_data_is_rejected(self):
+        identifier = self.download_fixture()
+        (self.library / ('Recording-' + identifier) / 'recording/metadata.xml').write_text('modified')
+        with self.assertRaises(HTTPError) as caught:
+            self.post('/api/play', {'id': identifier})
+        self.assertEqual(caught.exception.code, 409)
+        self.assertEqual(json.load(caught.exception)['error_key'], 'recordingNotReady')
+
     def test_playback_capability_is_distinct_and_required(self):
         identifier = self.download_fixture()
         playback = self.post('/api/play', {'id': identifier})
@@ -323,18 +392,23 @@ class AppTests(unittest.TestCase):
             self.assertIn(b'sessionStorage', body)
             self.assertNotIn(capability.encode(), body)
 
-    def test_playback_does_not_publish_recording_files_under_player_prefixes(self):
+    def test_playback_serves_only_selected_recording_data(self):
         files = dict(FILES)
-        files["notes.html"] = b'<html><body><img src="offline-assets/private.txt"></body></html>'
-        files["offline-assets/private.txt"] = b"private recording data"
+        files["notes.html"] = b'<html><body><img src="presentation/private.txt"><img src="offline-assets/private.txt"></body></html>'
+        files["presentation/private.txt"] = b"private recording data"
+        files["offline-assets/private.txt"] = b"private player-like data"
         identifier = self.download_fixture(files)
         playback = self.post('/api/play', {'id': identifier})
         base, capability = playback['url'].split('#access=', 1)
-        with self.assertRaises(HTTPError) as caught:
-            urlopen(base + 'offline-assets/private.txt')
-        self.assertEqual(caught.exception.code, 404)
-        with urlopen(base + capability + '/offline-assets/private.txt') as response:
+        for name in ('presentation/private.txt', 'offline-assets/private.txt'):
+            with self.subTest(name=name), self.assertRaises(HTTPError) as caught:
+                urlopen(base + name)
+            self.assertEqual(caught.exception.code, 404)
+        with urlopen(base + capability + '/presentation/private.txt') as response:
             self.assertEqual(response.read(), b"private recording data")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(base + capability + '/offline-assets/private.txt')
+        self.assertEqual(caught.exception.code, 404)
 
     def test_playback_limit_is_bounded(self):
         identifier = self.download_fixture()
@@ -374,7 +448,7 @@ class AppTests(unittest.TestCase):
 
     def test_playback_reuses_a_verified_server_without_rehashing(self):
         identifier = self.download_fixture()
-        with patch('bbb_presentation_downloader.app.verify', return_value=[]) as hashed:
+        with patch('bbb_presentation_downloader.app.verify_playback_data', return_value=[]) as hashed:
             first = self.post('/api/play', {'id': identifier})
             second = self.post('/api/play', {'id': identifier})
         self.assertEqual(first['url'], second['url'])
@@ -385,13 +459,13 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder):
+        def blocked(folder, manifest):
             calls.append(folder)
             entered.set()
             release.wait(5)
             return []
 
-        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+        with patch('bbb_presentation_downloader.app.verify_playback_data', side_effect=blocked):
             results, errors = [], []
 
             def play():
@@ -426,7 +500,7 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder):
+        def blocked(folder, manifest):
             calls.append(folder)
             entered.set()
             release.wait(5)
@@ -434,7 +508,7 @@ class AppTests(unittest.TestCase):
 
         self.server.state.verification_slots = BoundedSemaphore(1)
         self.server.state.verification_acquire = 0.1
-        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+        with patch('bbb_presentation_downloader.app.verify_playback_data', side_effect=blocked):
             results, errors = [], []
 
             def play(recording_id):
@@ -466,14 +540,14 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def blocked(folder):
+        def blocked(folder, manifest):
             calls.append(folder)
             entered.set()
             release.wait(5)
             return []
 
         self.server.state.verification_wait = 0.1
-        with patch('bbb_presentation_downloader.app.verify', side_effect=blocked):
+        with patch('bbb_presentation_downloader.app.verify_playback_data', side_effect=blocked):
             errors = []
 
             def play():
@@ -503,13 +577,13 @@ class AppTests(unittest.TestCase):
         entered, release = Event(), Event()
         calls = []
 
-        def failing(folder):
+        def failing(folder, manifest):
             calls.append(folder)
             entered.set()
             release.wait(5)
             return ['modified']
 
-        with patch('bbb_presentation_downloader.app.verify', side_effect=failing):
+        with patch('bbb_presentation_downloader.app.verify_playback_data', side_effect=failing):
             results, errors = [], []
 
             def play():

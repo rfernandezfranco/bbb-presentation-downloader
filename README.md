@@ -151,6 +151,11 @@ Do not open the player's `index.html` directly: use the included launcher.
 Standalone playback prints an owner-private local access file and opens it.
 Share neither that file nor any URL containing its access fragment.
 
+The application's **Watch** action uses its own bundled player and ignores the
+legacy player code inside saved recordings. A trusted way to open a shared ZIP or
+folder is not available yet; the standalone launchers above still execute code
+embedded in the ZIP.
+
 ## Limits and privacy
 
 - Recording resources must be publicly accessible through an authorized link.

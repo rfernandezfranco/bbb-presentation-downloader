@@ -36,7 +36,7 @@ its data has been validated.
 
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
-| SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path and trusted app-player playback; producer/opener/default pending | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
@@ -71,7 +71,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
-| 9 | SH-01 Data-only archive format and trusted opener | XL | Format v2, legacy importer that never executes embedded code, pre-extraction validation, UX, BBB 2.3-4.0 matrix, and independent review. |
+| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | Opt-in V2 producer/export, trusted opener/import, migration/UX, BBB matrix and independent review; V2 read path and app-player playback shipped in Delivery 7. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
@@ -281,6 +281,39 @@ DOMPurify configuration, style and external-link scoping, Trusted Types, and
 malicious notes/chat/SVG/TLdraw/captions/polls/media fixtures, plus Firefox,
 Safari, real BBB and native platform coverage. SH-01 archive/player trust,
 SH-07 TOCTOU and SH-10 per-client rate limiting remain open.
+
+### Delivery 7: data-only playback read path, 2026-12-02
+
+Implemented as SH-01a, the read path and trusted-player playback:
+
+- Schema version 2 validation accepts only `recording/` data entries with
+  `kind == "recording"`, an exporter version and a versioned data contract. It
+  rejects player metadata, runtime, launchers, `index.html`, player assets and
+  executable recording types. Schema 1 remains unchanged.
+- V1 and V2 playback select only known recording data resources. V1 embedded
+  player files, runtime, launchers and `recording/index.html` are ignored and
+  never served; data hashes are verified. A V2 data contract outside the
+  supported set fails explicitly with `unsupportedContract`.
+- GUI playback serves the application's verified player bundle from a separate
+  root and the selected recording data under the capability prefix. A modified
+  or malicious V1 embedded player cannot replace the application player.
+- Download and export defaults remain schema 1. The opt-in V2 producer, trusted
+  ZIP/folder opener, migration UX and default activation remain pending behind
+  the SH-05/SH-09 gate. Legacy archive launchers and `server.play()` remain the
+  old self-contained path and are not the trusted opener.
+- Tests cover V2 manifests, V1/V2 data selection, modified embedded V1 players,
+  V2 playback, unsupported contracts and the multi-root server. The Chrome
+  smoke for the new multi-root path could not be completed because the host's
+  headless Chrome timed out at `Page.navigate` before any check, although `/`
+  was served correctly over HTTP; the prior SH-06 smoke passed. The Python suite
+  and Node contracts pass.
+
+SH-01 remains Partial. It does not yet produce data-only packages by default,
+does not provide a trusted opener/import flow, and does not authenticate the
+archive or player bundle. V1 playback uses the current application player; a
+historical player-profile catalog is not implemented. Those remain for the next
+SH-01 slices and SH-05/SH-09. [Read-path validation](validation.md#data-only-playback-read-path)
+records the evidence.
 
 ## Target architecture decisions
 

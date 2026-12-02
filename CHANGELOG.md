@@ -22,6 +22,10 @@ Notable changes are recorded following Keep a Changelog.
   players at four, add CORP/COOP/Fetch Metadata, serve recording HTML/CSS inert,
   and refuse executable recording types. Strict player sanitization, style/link
   scoping, Trusted Types and the malicious-content matrix remain pending.
+- Add schema-2 data-only read validation and playback through the application's
+  verified player bundle, ignoring legacy embedded player/runtime/launchers
+  during Watch. Schema-1 download/export defaults, the trusted opener and an
+  opt-in V2 producer remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

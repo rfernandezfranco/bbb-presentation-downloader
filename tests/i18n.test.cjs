@@ -63,6 +63,8 @@ test('playback busy errors are localized', () => {
     assert.ok(i18n.messages[language].playbackBusy.trim(), language);
     assert.equal(typeof i18n.messages[language].playbackLimit, 'string');
     assert.ok(i18n.messages[language].playbackLimit.trim(), language);
+    assert.equal(typeof i18n.messages[language].unsupportedContract, 'string');
+    assert.ok(i18n.messages[language].unsupportedContract.trim(), language);
   }
 });
 

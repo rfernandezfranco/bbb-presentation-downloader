@@ -19,6 +19,17 @@ def manifest_fixture():
                        'sha256': '0' * 64, 'kind': 'recording'}]}
 
 
+def data_manifest_fixture():
+    return {'schema_version': 2, 'recording_id': 'example',
+            'created_at': '2026-12-01T12:00:00+00:00', 'server_version': None,
+            'compatibility': 'unverified', 'offline_audit': 'unverified',
+            'status': 'complete', 'exporter_version': 'synthetic-1',
+            'data_contract': 'bbb-playback-data-v1',
+            'capabilities': [], 'absent': [], 'issues': [],
+            'files': [{'path': 'recording/metadata.xml', 'size': 0,
+                       'sha256': '0' * 64, 'kind': 'recording'}]}
+
+
 class ManifestTests(unittest.TestCase):
     def test_rejects_malformed_metadata_before_library_sorting_or_file_access(self):
         mutations = [('created_at', []), ('created_at', 'not-a-date'), ('created_at', '2026-12-01'),
@@ -35,6 +46,30 @@ class ManifestTests(unittest.TestCase):
                 with self.subTest(key=key, value=value), self.assertRaises(ArchiveError):
                     load_manifest(root)
                 self.assertTrue(verify(root))
+
+    def test_schema_two_accepts_data_only_and_rejects_code_or_player_members(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            data = data_manifest_fixture()
+            (root / 'manifest.json').write_text(json.dumps(data))
+            self.assertEqual(load_manifest(root), data)
+            for mutation in (
+                lambda value: value.update(player={'standalone': True, 'revision': 'x'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'runtime/app.py'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'play.py'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/index.html'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/static/main.js'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/evil.wasm'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/presentation/evil.py'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/player/index.html'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'path': 'recording/foo.exe'}),
+                lambda value: value['files'].__setitem__(0, {**value['files'][0], 'kind': 'player'}),
+            ):
+                broken = copy.deepcopy(data)
+                mutation(broken)
+                (root / 'manifest.json').write_text(json.dumps(broken))
+                with self.subTest(manifest=broken), self.assertRaises(ArchiveError):
+                    load_manifest(root)
 
     def test_rejects_inventory_aliases_and_private_or_misclassified_paths(self):
         with TemporaryDirectory() as temp:

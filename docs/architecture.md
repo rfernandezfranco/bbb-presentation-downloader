@@ -212,6 +212,19 @@ recording JavaScript/WebAssembly is refused; player-kind assets retain the
 player CSP and normal MIME types. Strict player sanitization, style and link
 scoping, Trusted Types, and the malicious-content matrix remain SH-06b.
 
+## Playback data path and trust
+
+The GUI reads schema-1 and schema-2 manifests, selects only known recording data
+resources, verifies their hashes, and serves the application's verified player
+bundle from a separate root. V1 embedded player, runtime, launchers and
+`recording/index.html` are ignored and never served; V2 inventory must be
+recording data and match a supported data contract. Download and export defaults
+remain schema 1 until SH-05/SH-09. A trusted ZIP/folder opener and an opt-in V2
+producer are still pending, so legacy archive launchers remain executable if a
+user runs them directly. V1 playback always uses the current application player;
+a recording that requires a different historical player profile is not mapped by
+a catalog yet and may fail.
+
 ## Interface status updates
 
 The browser schedules each status check after the preceding request completes:

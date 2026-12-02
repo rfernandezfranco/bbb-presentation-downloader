@@ -60,6 +60,17 @@ def _bundle():
         raise ArchiveError("The included player is missing or damaged. Download a fresh copy of the application.") from None
 
 
+def player_inventory(root):
+    root = Path(root)
+    files = set()
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ArchiveError("The player cache must not contain symbolic links.")
+        if path.is_file():
+            files.add(path.relative_to(root).as_posix())
+    return frozenset(files)
+
+
 def _matches(root, files, budget=None):
     if not root.is_dir() or root.is_symlink():
         return False

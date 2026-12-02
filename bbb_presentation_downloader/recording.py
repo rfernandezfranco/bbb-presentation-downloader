@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from html.parser import HTMLParser
 import json
+from pathlib import Path
 import posixpath
 import re
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
@@ -20,7 +21,19 @@ DOCUMENTS = (
 )
 MEDIA = ("video/webcams.mp4", "video/webcams.webm", "audio/audio.webm",
          "deskshare/deskshare.mp4", "deskshare/deskshare.webm")
+DATA_PREFIXES = ("presentation/", "video/", "audio/", "deskshare/", "captions/")
+DATA_SUFFIXES = {".xml", ".svg", ".json", ".html", ".htm", ".css", ".vtt", ".png",
+                 ".jpg", ".jpeg", ".gif", ".webp", ".webm", ".mp4", ".mp3", ".woff",
+                 ".woff2", ".ttf", ".otf", ".txt"}
 MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
+
+
+def recording_data_name(name):
+    if name in DOCUMENTS or name in MEDIA:
+        return True
+    if re.fullmatch(r"caption_[a-zA-Z0-9_-]{1,64}\.vtt", name) is not None:
+        return True
+    return name.startswith(DATA_PREFIXES) and Path(name).suffix.lower() in DATA_SUFFIXES
 
 
 def _check_xml(body):

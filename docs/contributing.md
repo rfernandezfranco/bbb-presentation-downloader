@@ -121,10 +121,14 @@ is used. The API accepts recording identifiers rather than arbitrary paths.
 Each player runs on a separate local origin with its own 256-bit capability.
 The public `/` shell bootstraps the capability from the URL fragment into
 sessionStorage, clears the fragment, and sets a capability-prefixed base for
-recording data. Inventory entries marked `kind == "player"` are public;
-recording-kind entries and runtime assets require the prefix. The CLI writes an
-owner-private access file and never prints the capability; the browser smoke
-reads that file and redacts the capability from reports. Playback servers use
+recording data. GUI playback serves the application's verified player bundle
+from a separate root and only selected recording data under the prefix; V1
+embedded player/runtime/launchers are ignored. Download/export defaults remain
+schema 1 until SH-05/SH-09, and the trusted ZIP/folder opener is still pending.
+The legacy archive `play.py` remains a self-contained executable path, not the
+trusted opener. The CLI writes an owner-private access file and never prints the
+capability; the browser smoke reads that file and redacts the capability from
+reports. Playback servers use
 per-tab heartbeat/release leases, expire after 120 seconds without activity,
 allow a 5-second release grace and are limited to four live servers. Recording
 HTML/CSS is served inert, executable recording types are refused, and data uses

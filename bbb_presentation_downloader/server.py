@@ -25,7 +25,9 @@ PLAYBACK_IDLE_TIMEOUT = 120
 PLAYBACK_RELEASE_GRACE = 5
 INERT_SUFFIXES = {".html", ".htm", ".xhtml", ".shtml", ".xht", ".css"}
 INERT_MIME = {"text/html", "application/xhtml+xml", "text/css"}
-EXECUTABLE_SUFFIXES = {".js", ".mjs", ".cjs", ".wasm"}
+EXECUTABLE_SUFFIXES = {".js", ".mjs", ".cjs", ".wasm", ".py", ".pyc", ".exe", ".bat",
+                      ".cmd", ".com", ".sh", ".ps1", ".dll", ".so", ".dylib", ".msi",
+                      ".scr", ".vbs", ".jar", ".class"}
 MAX_LEASES = 32
 BOOTSTRAP_PATH = "/__bbb_bootstrap.js"
 PLAYBACK_CSP = (
@@ -206,7 +208,10 @@ class _Handler(LocalRequestHandler):
             if not inventory_name or inventory_name in ("index.html", ACTIVITY_PATH):
                 self._error(404, head)
                 return
-            self._serve_inventory(inventory_name, head)
+            if inventory_name in self.server.player_inventory or inventory_name in self.server.data_inventory:
+                self._serve_inventory(inventory_name, head)
+                return
+            self._error(404, head)
             return
         if request_name and request_name in self.server.public_assets:
             self._serve_inventory(request_name, head)
@@ -214,16 +219,17 @@ class _Handler(LocalRequestHandler):
         self._error(404, head)
 
     def _serve_inventory(self, name, head):
-        if name not in self.server.inventory:
+        public = name in self.server.player_inventory
+        if not public and name not in self.server.data_inventory:
             self._error(404, head)
             return
-        public = name in self.server.public_assets
+        root = self.server.player_root if public else self.server.data_root
         suffix = Path(name).suffix.lower()
         if not public and suffix in EXECUTABLE_SUFFIXES:
             self._error(404, head)
             return
         try:
-            path = confined(self.server.root, name)
+            path = confined(root, name)
             if not path.is_file():
                 raise ArchiveError("Not a file")
             stream = path.open("rb")
@@ -352,13 +358,18 @@ def playback_public_assets(manifest):
     )
 
 
-def create_server(root, inventory, port=0, public_assets=None,
+def create_server(data_root, data_inventory, player_root=None, player_inventory=None, port=0,
                   idle_timeout=PLAYBACK_IDLE_TIMEOUT, release_grace=PLAYBACK_RELEASE_GRACE):
+    data_root = Path(data_root).resolve()
+    player_root = Path(player_root).resolve() if player_root is not None else data_root
+    player_inventory = frozenset(player_inventory or ())
     server = LocalHTTPServer(("127.0.0.1", port), _Handler)
     server.daemon_threads = True
-    server.root = Path(root).resolve()
-    server.inventory = frozenset(inventory)
-    server.public_assets = frozenset(public_assets or ()) - {"index.html"}
+    server.data_root = data_root
+    server.data_inventory = frozenset(data_inventory)
+    server.player_root = player_root
+    server.player_inventory = player_inventory
+    server.public_assets = player_inventory - {"index.html"}
     server.capability = secrets.token_urlsafe(32)
     server.idle_timeout = idle_timeout
     server.release_grace = release_grace
@@ -367,7 +378,7 @@ def create_server(root, inventory, port=0, public_assets=None,
     server.release_at = None
     server.activity_lock = Lock()
     server.closed = False
-    index = server.root / "index.html"
+    index = server.player_root / "index.html"
     try:
         body = index.read_bytes() if index.is_file() and not index.is_symlink() else b""
     except OSError:
@@ -390,11 +401,13 @@ def play(root, port=0, browser=True):
     if errors:
         raise ArchiveError("El respaldo no supera la verificación de integridad.")
     manifest = load_manifest(root)
+    if manifest.get("schema_version") != 1:
+        raise ArchiveError("This archive requires the installed application to open schema-2 recordings.")
     if manifest.get("status") != "complete":
         raise ArchiveError("El respaldo está incompleto; consultar manifest.json.")
     inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
-    with create_server(root / "recording", inventory, port,
-                       public_assets=playback_public_assets(manifest)) as server, \
+    with create_server(root / "recording", inventory, player_root=root / "recording",
+                       player_inventory=playback_public_assets(manifest), port=port) as server, \
             TemporaryDirectory(prefix="bbb-playback-") as temporary:
         base = "http://127.0.0.1:%d/" % server.server_port
         access_file = _write_access_file(temporary, base + "#access=" + server.capability)

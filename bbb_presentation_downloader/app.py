@@ -19,14 +19,16 @@ from urllib.parse import urlsplit
 import unicodedata
 import webbrowser
 
-from .archive import download, load_manifest, pack, verify
+from .archive import download, load_manifest, pack, playback_data, verify_playback_data
 from .errors import ArchiveError, LimitExceeded, OperationCancelled
 from .limits import Budget, STANDARD, EXTENDED
 from .http_service import LocalHTTPServer, LocalRequestHandler
+from .manifest import SUPPORTED_DATA_CONTRACTS
 from .network import NetworkPolicy
 from .paths import default_library, recording_folder
+from .player import ensure_player, player_inventory
 from .recording import parse_document
-from .server import PLAYBACK_IDLE_TIMEOUT, create_server, playback_public_assets, serve
+from .server import PLAYBACK_IDLE_TIMEOUT, create_server, serve
 from .storage import mkdir_private, write_private
 from .transfer import confined
 
@@ -283,22 +285,26 @@ class AppState:
             if not self.verification_slots.acquire(timeout=self.verification_acquire):
                 raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
             try:
-                if verify(folder):
+                manifest = load_manifest(folder)
+                if manifest.get("status") != "complete":
                     raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
+                if (manifest.get("schema_version") == 2
+                        and manifest.get("data_contract") not in SUPPORTED_DATA_CONTRACTS):
+                    raise AppError("This recording uses an unsupported playback data contract.", "unsupportedContract")
+                if verify_playback_data(folder, manifest):
+                    raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
+                data_inventory = playback_data(manifest)
+                player_root = ensure_player()
+                player_assets = player_inventory(player_root)
             finally:
                 self.verification_slots.release()
-            manifest = load_manifest(folder)
-            if manifest.get("status") != "complete":
-                raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
-            inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
-            public_assets = playback_public_assets(manifest)
             with self.lock:
                 self._prune_playbacks()
                 existing = self._existing_playback(identifier)
                 if existing is None:
                     if len(self.playbacks) >= self.playback_limit:
                         raise AppError("Too many players are open. Close one and try again.", "playbackLimit", status=503)
-                    server = create_server(folder / "recording", inventory, public_assets=public_assets,
+                    server = create_server(folder / "recording", data_inventory, player_root, player_assets,
                                            idle_timeout=self.playback_idle_timeout)
                     thread = Thread(target=serve, args=(server,), daemon=True)
                     thread.start()

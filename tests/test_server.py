@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from bbb_presentation_downloader.errors import ArchiveError
 from bbb_presentation_downloader.server import (
     PLAYBACK_CSP, _write_access_file, create_server, play, playback_public_assets, serve,
 )
@@ -58,7 +59,7 @@ class ServerTests(unittest.TestCase):
         self.inventory = {"clip.webm", "index.html", "styles/player.css", "static/js/player.js",
                           "notes.html", "notes.shtml", "notas-中文.html", "evil.js", "evil.css",
                           "evil.mjs", "evil.cjs", "evil.wasm", "shapes.svg"}
-        self.server = create_server(self.root, self.inventory, public_assets=self.public)
+        self.server = create_server(self.root, self.inventory, self.root, self.public)
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.url = "http://127.0.0.1:" + str(self.server.server_port)
@@ -71,7 +72,7 @@ class ServerTests(unittest.TestCase):
         self.thread.join()
 
     def start_server(self, **kwargs):
-        server = create_server(self.root, self.inventory, public_assets=self.public, **kwargs)
+        server = create_server(self.root, self.inventory, self.root, self.public, **kwargs)
         thread = Thread(target=serve, args=(server,), daemon=True)
         thread.start()
         self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join()))
@@ -145,7 +146,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(playback_public_assets(manifest), frozenset({"index.html", "static/js/main.js"}))
 
     def test_play_uses_only_player_kind_assets(self):
-        manifest = {"status": "complete", "files": [
+        manifest = {"schema_version": 1, "status": "complete", "files": [
             {"path": "recording/index.html", "kind": "player"},
             {"path": "recording/static/js/main.js", "kind": "player"},
             {"path": "recording/offline-assets/private.txt", "kind": "recording"},
@@ -170,7 +171,7 @@ class ServerTests(unittest.TestCase):
                 patch("bbb_presentation_downloader.server.serve", side_effect=lambda server: server.serve_forever()), \
                 redirect_stdout(io.StringIO()):
             play(self.root, browser=False)
-        self.assertEqual(create.call_args.kwargs["public_assets"],
+        self.assertEqual(create.call_args.kwargs["player_inventory"],
                          frozenset({"index.html", "static/js/main.js"}))
 
     def test_security_headers_and_fetch_metadata(self):
@@ -291,8 +292,42 @@ class ServerTests(unittest.TestCase):
                             headers={"Content-Type": "application/json", "Origin": base}))
         self.assertEqual(caught.exception.code, 400)
 
+    def test_player_and_data_use_separate_roots(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            data, player = root / "data", root / "player"
+            data.mkdir(); player.mkdir()
+            (data / "clip.webm").write_bytes(b"data")
+            (data / "index.html").write_text("data index")
+            (player / "index.html").write_text("<html>player</html>")
+            (player / "app.js").write_text("player js")
+            server = create_server(data, {"clip.webm", "index.html"}, player, {"index.html", "app.js"})
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = "http://127.0.0.1:%d" % server.server_port
+                with urlopen(base + "/") as response:
+                    self.assertIn(b"player", response.read())
+                with urlopen(base + "/app.js") as response:
+                    self.assertEqual(response.read(), b"player js")
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(base + "/clip.webm")
+                self.assertEqual(caught.exception.code, 404)
+                with urlopen(base + "/" + server.capability + "/clip.webm") as response:
+                    self.assertEqual(response.read(), b"data")
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(base + "/" + server.capability + "/index.html")
+                self.assertEqual(caught.exception.code, 404)
+            finally:
+                server.shutdown(); server.server_close(); thread.join()
+
+    def test_play_rejects_schema_two(self):
+        manifest = {"schema_version": 2, "status": "complete", "files": []}
+        with patch("bbb_presentation_downloader.archive.verify", return_value=[]),                 patch("bbb_presentation_downloader.archive.load_manifest", return_value=manifest),                 redirect_stdout(io.StringIO()), self.assertRaises(ArchiveError):
+            play(self.root, browser=False)
+
     def test_each_server_gets_a_distinct_capability(self):
-        other = create_server(self.root, self.inventory, public_assets=self.public)
+        other = create_server(self.root, self.inventory, self.root, self.public)
         self.addCleanup(other.server_close)
         self.assertEqual(len(self.server.capability), 43)
         self.assertEqual(len(other.capability), 43)
@@ -352,7 +387,7 @@ class ServerTests(unittest.TestCase):
     def test_broken_pipe_during_media_stream_keeps_server_available(self):
         large = self.root / "large.webm"
         large.write_bytes(b"x" * (16 * 1024 * 1024))
-        server = create_server(self.root, {"index.html", "large.webm"}, public_assets={"index.html"})
+        server = create_server(self.root, {"index.html", "large.webm"}, self.root, {"index.html"})
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         stderr = io.StringIO()

@@ -17,7 +17,7 @@ from .locking import file_lock
 from .manifest import MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
 from .storage import mkdir_private, open_private, write_private
-from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document
+from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
 from .transfer import Transfer, confined, file_hash, write_json
 
 
@@ -367,6 +367,35 @@ def load_manifest(root):
         return validate_manifest(manifest)
     except (OSError, ValueError, TypeError, AttributeError, UnicodeError, RecursionError):
         raise ArchiveError("Manifiesto ausente, inválido o con versión no soportada.") from None
+
+
+def playback_data(manifest):
+    return frozenset(
+        entry["path"][len("recording/"):]
+        for entry in manifest["files"]
+        if entry["path"].startswith("recording/")
+        and recording_data_name(entry["path"][len("recording/"):])
+    )
+
+
+def verify_playback_data(root, manifest):
+    root = Path(root)
+    errors = []
+    for entry in manifest["files"]:
+        if not entry["path"].startswith("recording/"):
+            continue
+        name = entry["path"][len("recording/"):]
+        if not recording_data_name(name):
+            continue
+        try:
+            path = confined(root, entry["path"])
+            if (path.is_symlink() or not path.is_file()
+                    or path.stat().st_size != entry["size"]
+                    or file_hash(path) != entry["sha256"]):
+                errors.append(name + ": contenido ausente o modificado")
+        except (ArchiveError, OSError):
+            errors.append(name + ": contenido ausente o modificado")
+    return errors
 
 
 def verify(root, budget=None):

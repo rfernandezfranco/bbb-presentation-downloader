@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.player import ensure_player
+from bbb_presentation_downloader.player import ensure_player, player_inventory
 
 
 class PlayerTests(unittest.TestCase):
@@ -46,6 +46,7 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(self.install(payload, metadata), player)
         self.assertEqual((player / "index.html").read_bytes(), b"<html>Offline player</html>")
         self.assertEqual((player / "index.html").stat().st_mtime_ns, before)
+        self.assertEqual(player_inventory(player), frozenset({"index.html", "player.json", "static/player.js"}))
 
     def test_rejects_bundle_tampering_before_extracting(self):
         payload, metadata = self.bundle()

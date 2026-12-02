@@ -1,5 +1,38 @@
 # Validation
 
+## Data-only playback read path
+
+Date: 2026-12-02. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
+151.0.7922.108.
+
+- Full Python suite: **154 tests passed**, with no skips.
+- Direct frontend and i18n runs: **30 contracts passed**, including the
+  localized `unsupportedContract` key.
+- Manifest tests accept schema-2 data-only packages and reject player metadata,
+  runtime/launchers, `index.html`, player assets, executable data types, and
+  unexpected data paths such as `presentation/*.py` or `.exe`. Schema 1 remains
+  readable.
+- Playback tests demonstrate that a coherent modified V1 embedded player is
+  ignored, a modified selected data file is rejected, V2 data-only packages play
+  through the application player, data outside the known recording allowlist is
+  not served, and an unsupported V2 contract fails with `unsupportedContract`.
+- Server tests cover separate data/player roots, player-over-data precedence,
+  public player assets, capability-only data, HTML/JS inertness, the legacy
+  launcher rejecting schema 2, and the existing lifecycle/header contracts.
+- The Chrome smoke for this new multi-root path could not be completed on this
+  host: headless Chrome timed out at `Page.navigate` before any check even
+  though `/` was served correctly over HTTP. The prior playback-surface smoke
+  passed for SVG/TLdraw v1/v2; no final browser claim is made for the new GUI
+  read path.
+
+Not covered: the opt-in V2 producer/export, trusted ZIP/folder opener,
+migration UX, default data-only activation, archive/player signatures, a real
+BBB 2.3–4.0 matrix, Firefox/Safari and native platforms. V1 recordings use the
+current application player; recordings that require a different historical
+player profile are not mapped by a catalog yet and may fail. Download/export
+still produce schema 1 by default and legacy archive launchers remain executable
+if run directly. SH-01 remains Partial.
+
 ## Playback lifecycle and content
 
 Date: 2026-12-02. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
