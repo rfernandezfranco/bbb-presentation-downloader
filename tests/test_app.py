@@ -336,6 +336,29 @@ class AppTests(unittest.TestCase):
         with urlopen(base + capability + '/offline-assets/private.txt') as response:
             self.assertEqual(response.read(), b"private recording data")
 
+    def test_playback_limit_is_bounded(self):
+        identifier = self.download_fixture()
+        second_identifier = 'd' * 16
+        copytree(self.library / ('Recording-' + identifier), self.library / ('Recording-' + second_identifier))
+        self.assertEqual(self.server.state.playback_limit, 4)
+        self.server.state.playback_limit = 1
+        first = self.post('/api/play', {'id': identifier})
+        with self.assertRaises(HTTPError) as caught:
+            self.post('/api/play', {'id': second_identifier})
+        self.assertEqual(caught.exception.code, 503)
+        self.assertEqual(caught.exception.headers['Retry-After'], '1')
+        self.assertEqual(json.load(caught.exception)['error_key'], 'playbackLimit')
+        self.assertEqual(self.post('/api/play', {'id': identifier}), first)
+
+    def test_idle_playback_is_recreated(self):
+        identifier = self.download_fixture()
+        self.server.state.playback_idle_timeout = 0.3
+        first = self.post('/api/play', {'id': identifier})
+        server = self.server.state.playbacks[identifier][0]
+        self.assertTrue(self.wait_until(lambda: server.closed, timeout=3))
+        second = self.post('/api/play', {'id': identifier})
+        self.assertNotEqual(first['url'], second['url'])
+
     def test_playback_capabilities_are_distinct_per_server(self):
         identifier = self.download_fixture()
         second_identifier = 'c' * 16

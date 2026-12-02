@@ -17,8 +17,11 @@ Notable changes are recorded following Keep a Changelog.
   pending because loopback clients share one address.
 - Add per-playback 256-bit capabilities with a fragment-to-sessionStorage
   bootstrap, capability-prefixed recording data and runtime assets, known public
-  player assets, and owner-private CLI access files. Idle/release lifecycle and
-  CORP/Fetch Metadata remain pending.
+  player assets, and owner-private CLI access files.
+- Expire idle playback servers with per-tab heartbeat/release leases, cap live
+  players at four, add CORP/COOP/Fetch Metadata, serve recording HTML/CSS inert,
+  and refuse executable recording types. Strict player sanitization, style/link
+  scoping, Trusted Types and the malicious-content matrix remain pending.
 - Bound downloads and exports with shared byte/resource/time budgets, dependency
   and reference limits, a 512 MiB disk reserve, and one-operation larger profiles
   with absolute hard caps. Count existing data and new writes on resumption.

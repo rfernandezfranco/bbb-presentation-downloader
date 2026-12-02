@@ -124,8 +124,12 @@ sessionStorage, clears the fragment, and sets a capability-prefixed base for
 recording data. Inventory entries marked `kind == "player"` are public;
 recording-kind entries and runtime assets require the prefix. The CLI writes an
 owner-private access file and never prints the capability; the browser smoke
-reads that file and redacts the capability from reports. Idle, release, and
-concurrent-player lifecycle remain SH-06.
+reads that file and redacts the capability from reports. Playback servers use
+per-tab heartbeat/release leases, expire after 120 seconds without activity,
+allow a 5-second release grace and are limited to four live servers. Recording
+HTML/CSS is served inert, executable recording types are refused, and data uses
+a `script-src 'none'` CSP. Player sanitization, style/link scoping and Trusted
+Types remain SH-06b.
 
 Both listeners limit concurrent connections to 32 and the accept backlog to 16.
 Request headers and authenticated command bodies have absolute 10-second

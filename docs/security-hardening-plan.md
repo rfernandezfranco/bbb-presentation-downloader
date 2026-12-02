@@ -37,13 +37,13 @@ its data has been validated.
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
 | SH-01 Data-only archive format and trusted opener | P0 | Not started | Design/import: none; default activation: SH-05 and SH-09 |
-| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; SH-06 lifecycle pending | None |
+| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Not started | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content; player content/Trusted Types pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -64,12 +64,12 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | Order | Work item | Effort | Remaining scope |
 | --- | --- | --- | --- |
 | 1 | SH-11 Privacy UX and operational guidance (remaining) | M | Shared or synchronized storage detection and safe retention or deletion controls after SH-07; localized guidance and the visible ZIP warning shipped in Delivery 3. |
-| 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy deferred until playback capability identity (SH-02/SH-06); service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
+| 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening | M | CORP, Fetch Metadata rejection, idle expiration, player limits, executable dependency rejection, and malicious fixtures; depends on SH-02. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | SH-06b rebuild/adapt the pinned player for strict DOMPurify, style/link scoping, Trusted Types and malicious-content fixtures, plus Firefox/Safari and real BBB; lifecycle, headers, inert content and player limit shipped in Delivery 6. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
-| 7 | SH-02 Playback capability (remaining) | M | Idle, release, and concurrent-player lifecycle is SH-06; capability, fragment/sessionStorage handoff, exact public assets, data-prefix isolation, and private CLI access file shipped in Delivery 5. |
+| 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs, descriptor-relative no-follow operations, verify-to-serve/pack locks, crash-safe metadata, and weak-filesystem detection. |
 | 9 | SH-01 Data-only archive format and trusted opener | XL | Format v2, legacy importer that never executes embedded code, pre-extraction validation, UX, BBB 2.3-4.0 matrix, and independent review. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
@@ -214,8 +214,8 @@ Implemented as a subset of SH-10:
 SH-10 remains Partial. Per-client rate limiting and repeated-failure penalties
 are not implemented because loopback clients share one address; a global bucket
 would allow a local process to deny service to the user and could break polling
-or media ranges. Those controls remain tied to SH-02/SH-06 capability and
-lifecycle work. [Validation evidence](validation.md#local-http-service-bounds)
+or media ranges. Those controls remain in SH-10; loopback peers share one
+address. [Validation evidence](validation.md#local-http-service-bounds)
 records the executed checks.
 
 ### Delivery 5: playback capability, 2026-12-01
@@ -250,6 +250,37 @@ Untrusted archive player HTML and authenticity remain SH-01; Windows ACL and
 TOCTOU behavior remain SH-07. Firefox/Safari, tab duplication or restore, and
 native local-attacker tests were not executed.
 [Playback validation](validation.md#playback-capability) records the evidence.
+
+### Delivery 6: playback lifecycle and content, 2026-12-02
+
+Implemented as SH-06a:
+
+- Playback servers use per-tab leases. The bootstrap sends a heartbeat every 20
+  seconds and a release beacon on `pagehide`; a 5-second release grace absorbs
+  refresh, and a 120-second inactivity fallback covers crashes, suspension and
+  clients that never send a beacon. A reaper shuts down the listener; closed
+  servers are pruned before reuse.
+- The GUI limits live playback servers to four. A new player beyond the limit
+  receives HTTP 503 with `Retry-After: 1` and a localized `playbackLimit` error.
+- All playback responses include `Cross-Origin-Resource-Policy: same-origin`,
+  `Cross-Origin-Opener-Policy: same-origin` and `X-Frame-Options: DENY`.
+  Cross-site Fetch Metadata is rejected for recording data, player assets and
+  activity, while the public `/` shell remains reachable for GUI and CLI
+  navigation.
+- Recording data uses a `script-src 'none'` CSP. Recording HTML/CSS is served as
+  inert `text/plain` with `Content-Disposition: attachment`; recording
+  JavaScript, module and WebAssembly files are refused. Player-kind assets keep
+  the player CSP and normal MIME types.
+- Tests cover headers, Fetch Metadata, activity/release, leases, idle expiration,
+  the four-player limit, inert HTML, blocked executable recording files and data
+  CSP. Chrome passed for SVG, TLdraw v1 and TLdraw v2 with refresh and no
+  external/security errors.
+
+SH-06 remains Partial. SH-06b must adapt or rebuild the pinned player for strict
+DOMPurify configuration, style and external-link scoping, Trusted Types, and
+malicious notes/chat/SVG/TLdraw/captions/polls/media fixtures, plus Firefox,
+Safari, real BBB and native platform coverage. SH-01 archive/player trust,
+SH-07 TOCTOU and SH-10 per-client rate limiting remain open.
 
 ## Target architecture decisions
 

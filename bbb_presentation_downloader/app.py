@@ -26,7 +26,7 @@ from .http_service import LocalHTTPServer, LocalRequestHandler
 from .network import NetworkPolicy
 from .paths import default_library, recording_folder
 from .recording import parse_document
-from .server import create_server, playback_public_assets
+from .server import PLAYBACK_IDLE_TIMEOUT, create_server, playback_public_assets, serve
 from .storage import mkdir_private, write_private
 from .transfer import confined
 
@@ -99,6 +99,8 @@ class AppState:
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
         self.playbacks = {}
+        self.playback_limit = 4
+        self.playback_idle_timeout = PLAYBACK_IDLE_TIMEOUT
         self.verifications = {}
         self.verification_slots = BoundedSemaphore(2)
         self.verification_wait = 10
@@ -225,6 +227,20 @@ class AppState:
         finally:
             budget.close()
 
+    def _prune_playbacks(self):
+        for key, (server, _thread) in list(self.playbacks.items()):
+            if getattr(server, "closed", False):
+                self.playbacks.pop(key, None)
+
+    def _existing_playback(self, identifier):
+        server = self.playbacks.get(identifier, (None, None))[0]
+        if server is None:
+            return None
+        if getattr(server, "closed", False):
+            self.playbacks.pop(identifier, None)
+            return None
+        return "http://127.0.0.1:%d/#access=%s" % (server.server_port, server.capability)
+
     def _playback_url(self, identifier):
         server = self.playbacks[identifier][0]
         return "http://127.0.0.1:%d/#access=%s" % (server.server_port, server.capability)
@@ -232,9 +248,13 @@ class AppState:
     def playback(self, identifier):
         folder = self.archive(identifier)
         with self.lock:
-            if identifier in self.playbacks:
-                return self._playback_url(identifier)
+            self._prune_playbacks()
+            existing = self._existing_playback(identifier)
+            if existing is not None:
+                return existing
             flight = self.verifications.get(identifier)
+            if flight is None and len(self.playbacks) >= self.playback_limit:
+                raise AppError("Too many players are open. Close one and try again.", "playbackLimit", status=503)
             if flight is None:
                 flight = _Verification()
                 self.verifications[identifier] = flight
@@ -249,8 +269,9 @@ class AppState:
                 if not flight.event.wait(self.verification_wait):
                     raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
                 with self.lock:
-                    if identifier in self.playbacks:
-                        return self._playback_url(identifier)
+                    existing = self._existing_playback(identifier)
+                if existing is not None:
+                    return existing
                 if flight.error is not None:
                     raise flight.error
                 raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
@@ -272,12 +293,18 @@ class AppState:
             inventory = {entry["path"][len("recording/"):] for entry in manifest["files"] if entry["path"].startswith("recording/")}
             public_assets = playback_public_assets(manifest)
             with self.lock:
-                if identifier not in self.playbacks:
-                    server = create_server(folder / "recording", inventory, public_assets=public_assets)
-                    thread = Thread(target=server.serve_forever, daemon=True)
+                self._prune_playbacks()
+                existing = self._existing_playback(identifier)
+                if existing is None:
+                    if len(self.playbacks) >= self.playback_limit:
+                        raise AppError("Too many players are open. Close one and try again.", "playbackLimit", status=503)
+                    server = create_server(folder / "recording", inventory, public_assets=public_assets,
+                                           idle_timeout=self.playback_idle_timeout)
+                    thread = Thread(target=serve, args=(server,), daemon=True)
                     thread.start()
                     self.playbacks[identifier] = (server, thread)
-                return self._playback_url(identifier)
+                    existing = self._playback_url(identifier)
+                return existing
         except BaseException as error:
             flight.error = error
             raise
@@ -310,6 +337,8 @@ class AppState:
         if worker:
             worker.join(timeout=5)
         for server, thread in playbacks:
+            with server.activity_lock:
+                server.closed = True
             server.shutdown()
             server.server_close()
             thread.join()

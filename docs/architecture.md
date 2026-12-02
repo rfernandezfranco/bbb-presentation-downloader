@@ -90,8 +90,8 @@ sets a capability-prefixed base for recording data. Inventory entries marked
 `kind == "player"` are also served publicly at `/`; recording-kind entries and
 archive runtime assets require the prefix. The classifier trusts the archive
 manifest's `kind`; malicious relabeling remains an SH-01 archive-trust issue.
-The CLI writes an owner-private access file and prints only the base URL and file
-path. Idle and release lifecycle remains SH-06.
+The CLI writes an owner-private access file and prints only the base URL and
+file path. Playback lifecycle and content are described below.
 
 ## Decisions and current limitations
 
@@ -192,8 +192,25 @@ obtain a verification slot returns HTTP 503 with a localized `playbackBusy`
 error and `Retry-After: 1`. Reusing an existing server avoids repeated hashing
 but does not close the verify-to-serve TOCTOU window; SH-07 remains open.
 Loopback peers share `127.0.0.1`; the application does not claim per-client rate
-limiting or failure isolation. Those controls remain part of SH-02/SH-06, where
-playback capability and lifecycle provide a stronger identity and expiry model.
+limiting or failure isolation. Those controls remain in SH-10; loopback peers
+share one address.
+
+## Playback lifecycle and content
+
+Each playback server carries per-tab leases. The bootstrap sends a heartbeat
+every 20 seconds and a release beacon on `pagehide`; a 5-second release grace
+absorbs refresh, while a 120-second inactivity fallback covers crashes,
+suspension, and clients that never send a beacon. A reaper stops the listener,
+and closed servers are pruned before reuse. The GUI limits live playback servers
+to four and reports a localized `playbackLimit` error when the limit is reached.
+
+Playback responses add CORP, COOP, and frame denial. Cross-site Fetch Metadata
+is rejected for recording data, player assets, and activity, while the public
+`/` shell remains reachable for GUI and CLI navigation. Recording data uses a
+`script-src 'none'` CSP. Recording HTML/CSS is served inert and executable
+recording JavaScript/WebAssembly is refused; player-kind assets retain the
+player CSP and normal MIME types. Strict player sanitization, style and link
+scoping, Trusted Types, and the malicious-content matrix remain SH-06b.
 
 ## Interface status updates
 

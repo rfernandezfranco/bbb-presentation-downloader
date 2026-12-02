@@ -1,5 +1,40 @@
 # Validation
 
+## Playback lifecycle and content
+
+Date: 2026-12-02. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
+151.0.7922.108.
+
+- Full Python suite: **148 tests passed**, with no skips.
+- Direct frontend and i18n runs: **30 contracts passed**, including the
+  localized `playbackLimit` key.
+- Server tests cover CORP/COOP/XFO and Fetch Metadata on the shell, bootstrap,
+  data, assets and errors; cross-site rejection for data/assets/bootstrap/errors;
+  activity heartbeat, release, cross-site rejection and multiple leases;
+  heartbeat cancellation of release grace; idle expiration; and a
+  wrong-capability or cross-origin activity request.
+- Content tests cover inert recording HTML/CSS (including `.shtml`, non-ASCII
+  filenames and disposition), blocked recording JavaScript/module/WebAssembly
+  types, public player JavaScript, and the `script-src 'none'` data CSP for HTML
+  and SVG.
+- App tests assert the default four-player limit, exercise it with a smaller
+  override returning HTTP 503 `playbackLimit` with `Retry-After`, and verify
+  reuse after an idle server closes and is pruned.
+- Chrome passed for SVG, TLdraw v1 and TLdraw v2 with the new headers, data CSP,
+  heartbeat bootstrap and refresh. It reported zero external requests, failed
+  resources, loading failures, or security errors.
+- Idle and release are exercised with injected sub-second timeouts in Python; a
+  browser was not left idle for the production 120 seconds, and tab-close
+  release was verified through the endpoint and the refresh/release beacon path,
+  not a long-running Chrome idle wait.
+
+Not covered: strict DOMPurify configuration, global style or external-link
+scoping, Trusted Types, malicious notes/chat/SVG/TLdraw/captions/polls/media
+fixtures, Firefox/Safari, real BBB 2.3–4.0, Windows/macOS ACLs, a real local
+attacker, and archive/player authenticity. HTML under the capability prefix can
+still read sessionStorage if a malicious archive is trusted as player code; that
+is SH-01/SH-06b. SH-06 remains Partial.
+
 ## Playback capability
 
 Date: 2026-12-01; revalidated 2026-12-02. Linux, CPython 3.11.13, Node.js
@@ -31,10 +66,11 @@ Date: 2026-12-01; revalidated 2026-12-02. Linux, CPython 3.11.13, Node.js
   owner-only on POSIX. Capabilities were redacted from smoke failures and
   security diagnostics.
 
-Not covered: idle expiration, explicit release, concurrent-player limits,
-CORP/Fetch Metadata, malicious player or recording HTML, Firefox/Safari,
-Windows/macOS ACL behavior, tab duplication or session restore, and a real local
-attacker. The capability appears in data URLs and the DOM base, so it is visible
+Not covered here: idle expiration, release, concurrent-player limits and
+CORP/Fetch Metadata are covered by the playback lifecycle validation above.
+Malicious player or recording content, Firefox/Safari, Windows/macOS ACL
+behavior, tab duplication or session restore, and a real local attacker remain
+open. The capability appears in data URLs and the DOM base, so it is visible
 to browser developer tools; a local native client that only knows the port
 cannot obtain it. The public/private classification trusts the archive
 manifest's `kind`; a malicious unauthenticated archive could relabel recording

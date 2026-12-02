@@ -63,7 +63,10 @@ Saved recordings appear in the **Library**, below the save form:
   `H:MM:SS`). These come from the saved recording metadata, so existing copies
   work without another download. Missing or invalid values are marked unavailable.
 - **Watch** opens the local player in a separate tab. Once a recording has been
-  saved completely, playback does not need Internet access.
+  saved completely, playback does not need Internet access. A playback tab keeps
+  its local server alive while active; it stops after about two minutes without
+  activity or when the tab closes. Click **Watch** again to reopen it. At most
+  four playback servers can be open at once.
 - **Create ZIP** prepares a copy to share, including the player and launchers.
 - **Open recordings folder** opens the folder containing your recordings and ZIPs.
 
