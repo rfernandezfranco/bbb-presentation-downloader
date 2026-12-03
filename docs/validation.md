@@ -1,5 +1,37 @@
 # Validation
 
+## Reproducible application packaging and local supply-chain evidence
+
+Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **199 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- Two independent application builds produce byte-identical `.pyz`, launcher
+  ZIP, SBOM, provenance and `SHA256SUMS`. ZIP entries are sorted, stored,
+  timestamped `1980-01-01`, carry fixed Unix modes and exclude duplicate names.
+- The launcher's embedded `.pyz` is byte-identical to the verified application
+  `.pyz`; checksums cover
+  `.pyz`, ZIP, SPDX SBOM and build record; verification rejects tampered
+  artifacts and pre-existing output is preserved.
+- The SBOM covers all 31 application archive files, the opaque pinned player
+  bundle and its five asset packages, and external CPython. It explicitly records
+  that player npm transitive dependencies are not enumerated.
+- The build record is deterministic and declares `signature: none`,
+  `trust_anchor: none`, `sca: not-run`, `ci: not-run` and pending player rebuild.
+  `--require-clean` verifies every release input against its Git `HEAD` blob
+  (including `assume-unchanged` changes) and is available for release builds;
+  local dirty builds record their state.
+- Verification rejects nested extra files, symlinks and launcher members outside
+  the exact six-entry inventory. Failed staging is removed, hardlinked application
+  sources are rejected, and the existing distribution test passes offline with
+  an empty `PATH`.
+
+Not covered: external signing/trust anchor, key custody, dependency
+vulnerability/license SCA, CI isolation, player rebuild reproducibility, player
+dependency SBOM, cross-platform zlib/build reproducibility, security policy and
+public verification. Local checksums/provenance do not establish authenticity.
+SH-09 remains Partial.
+
 ## Verified consumption and durable metadata
 
 Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.

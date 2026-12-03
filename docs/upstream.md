@@ -32,7 +32,9 @@
   `tools/bundle_player.py`. Its revision and SHA-256 are recorded in
   `resources/player-bundle.json`. End users receive the prebuilt player.
 - Rebuilding dependencies still requires the packages listed in the lockfile;
-  the source code of all dependencies is not fully archived.
+  the source code of all dependencies is not fully archived. The application
+  SBOM therefore lists the player as an opaque pinned bundle and explicitly does
+  not enumerate npm transitive dependencies; a player-build SBOM remains SH-09.
 
 ## Fonts and assets
 

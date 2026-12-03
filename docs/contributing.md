@@ -44,18 +44,30 @@ standard user cache directory; no repository folder is required.
 python3 tools/package_app.py
 ```
 
-This creates `dist/BBB-Presentation-Downloader.pyz` and
-`dist/BBB-Presentation-Downloader.zip`. The ZIP includes launchers, a short
-user guide, and the license. It is a local build; nothing is published.
-The zipapp includes the application code, interface, player bundle, and license.
-No installation, extraction of source repositories, or player compilation is
-performed when a user opens it.
+This creates `dist/BBB-Presentation-Downloader.pyz`, the launcher
+`dist/BBB-Presentation-Downloader.zip`, `SHA256SUMS`, an SPDX 2.3 SBOM and an
+unsigned local build record. The ZIP includes launchers, a short user guide, and
+the license. The zipapp includes the application code, interface, player bundle,
+and license. The package writer itself uses only the standard library and does not use
+network access, source extraction, player compilation, or an external build
+tool. Git is read for the local build record and required for `--require-clean`.
 
 The packager preserves existing distributions. To rebuild, choose a new output
 directory with `--output-dir` or remove only your own previous build artifacts.
 The source/resource set must match `APPLICATION_FILES` in `tools/package_app.py`;
-unexpected files and symlinks cause packaging to fail. Add new production modules
-to that reviewed list and to `RUNTIME_MODULES` in `archive.py` where needed.
+unexpected files, symlinks and hardlinks cause packaging to fail. Add new
+production modules to that reviewed list and to `RUNTIME_MODULES` in `archive.py`
+where needed.
+
+For a release build, use `--require-clean`; it rejects a dirty worktree or a
+directory without Git. `python3 tools/package_app.py --verify DIR` checks the
+published checksums, the embedded application bytes and the provenance record.
+The application ZIP and launcher are byte-reproducible for the same source,
+player bytes, CPython runtime and deterministic writer. The SBOM currently
+treats the player as an opaque pinned bundle and does not enumerate its npm
+transitive dependencies. The build record is local, unsigned evidence, not a
+signature, SCA result or trust anchor; those remain SH-09 work. Rebuilding the
+player itself remains non-reproducible and is outside this packaging slice.
 
 ## Rebuild the included player
 
@@ -74,8 +86,10 @@ The player work and output directories must not already exist. The builder
 preserves the upstream checkout. `tools/bundle_player.py` regenerates the tracked
 `resources/player.zip` and `resources/player-bundle.json`; do not edit these
 generated assets by hand. Fixed ZIP timestamps and ordering make bundling the
-same player files reproducible. Both the player source and third-party notices
-are included in the bundle. Re-run application packaging after changing it.
+same already-built player files reproducible. A full player rebuild is not yet
+byte-reproducible because the npm/Node toolchain, gzip source archive timestamps
+and nested dependency output are not pinned. Both the player source and
+third-party notices are included in the bundle. Re-run application packaging after changing it.
 After reviewing a new player bundle, update the independent `BUNDLE_PIN` in
 `player.py` (revision, version, byte size, and SHA-256). A replacement ZIP and its
 adjacent metadata are insufficient to bypass this pin. The pin is internal

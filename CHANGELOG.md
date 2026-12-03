@@ -6,6 +6,11 @@ Notable changes are recorded following Keep a Changelog.
 
 ### Security
 
+- Add deterministic application packaging with a byte-reproducible zipapp and
+  launcher ZIP, SHA-256 release checksums, an SPDX SBOM for the application and
+  opaque player bundle, and an unsigned local build record. SBOM player
+  dependencies, SCA, signatures/trust anchors, CI and player rebuild
+  reproducibility remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

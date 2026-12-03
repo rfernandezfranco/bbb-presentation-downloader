@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory and bundle pin | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, SBOM (application/player-opaque/assets), checksums and unsigned build record; SCA, signatures, key custody, CI and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content; player content/Trusted Types pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | SBOM/SCA, reproducible builds, signatures, provenance, key custody, security policy, and public verification; ongoing after setup. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Reproducible application packaging, SBOM scope and checksums shipped in Delivery 11; SCA, signatures/trust anchor, key custody, CI, player rebuild reproducibility, security policy and public verification remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -110,7 +110,8 @@ Implemented and regression-tested:
 These subsets do not complete their parent work items. At that checkpoint,
 playback still lacked a capability; SSRF policy, aggregate download budgets, cancellation, data-only ZIPs,
 native signed runtimes, Windows ACL validation, filesystem race protection,
-recording parser complexity limits, signatures, SBOMs, and provenance remain open.
+recording parser complexity limits, external signatures, SCA, and complete
+player-dependency SBOM/reproducibility remain open.
 The baseline assessment continues to describe its reviewed revision; use this
 record and [validation evidence](validation.md#localized-security-hardening) for
 the subsequent implementation state.
@@ -414,6 +415,37 @@ primitives, shared/exclusive playback/import locks, hardlink and in-place writer
 semantics, weak/removable/network filesystems, and broader crash-injection
 coverage remain for later SH-07 slices. SH-01/SH-05/SH-09 gate default activation
 and trusted signatures.
+
+### Delivery 11: reproducible packaging and local supply-chain evidence, 2026-12-03
+
+Implemented as SH-09a, the application-packaging slice:
+
+- Replace `zipapp.create_archive` and `ZipFile.write` with a deterministic writer:
+  sorted ASCII names, fixed 1980 timestamps, fixed Unix modes, no directory
+  entries, `ZIP_STORED`, a fixed shebang and fixed `__main__.py` bytes.
+- Build both the `.pyz` and launcher ZIP in a private staging directory, verify
+  the launcher's embedded `.pyz` is byte-identical to the verified application
+  bytes, sync files and
+  the directory, and publish by renaming a new output directory.
+- Generate `SHA256SUMS`, an SPDX 2.3 SBOM and an unsigned local build record.
+  The SBOM covers application files, the opaque player bundle and its pinned
+  assets, and external CPython; player npm transitive dependencies are explicitly
+  not enumerated. SCA/vulnerability scanning, signatures, trust anchors, key
+  custody, CI and player rebuild reproducibility remain pending and are declared
+  as such in the record.
+- `--require-clean` compares every release input byte against its `HEAD` Git blob
+  and rejects dirty or non-Git worktrees; local builds record commit/dirty state
+  so they cannot be confused with an externally attested release.
+- `--verify` checks the exact release directory, checksums, six-entry launcher
+  inventory, embedded application bytes, SBOM file coverage and provenance hashes.
+- Tests compare two builds byte-for-byte, inspect fixed ZIP metadata, verify
+  checksums and the embedded application, reject tampered releases, preserve an
+  existing output directory, clean failed staging, and reject hardlinked sources.
+
+SH-09 remains Partial. The checksums/build record are local integrity evidence,
+not authenticity. SCA, external signing/trust anchor, key custody, CI isolation,
+player dependency SBOM/rebuild reproducibility, security policy and public
+verification remain for later SH-09 work and gate SH-01/SH-05 activation.
 
 ## Target architecture decisions
 

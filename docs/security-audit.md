@@ -300,15 +300,17 @@ and notices, and SHA-256 verification of the bundled player before extraction.
 
 Remaining risks include:
 
-- No external signature, checksum publication, SBOM, or build attestation.
+- No external signature or trust anchor; SH-09a now publishes local checksums,
+  an SPDX SBOM and an unsigned build record, but these are not authenticity.
 - Runtime bundle checks establish internal consistency, not authenticity against
   an independently trusted expected digest.
-- Application packaging copies all matching Python files and the full resources
-  directory from the worktree rather than an explicit tracked-file allowlist.
+- Application packaging now uses an explicit reviewed inventory and deterministic
+  writer; a clean Git worktree is required for release builds, while local builds
+  record dirty state.
 - Build tooling executes installed JavaScript tooling while inheriting most of
   the maintainer environment.
-- No complete reproducible dependency vulnerability scan was available for this
-  assessment.
+- No complete reproducible dependency vulnerability scan or player dependency
+  SBOM was available for this assessment; these remain pending.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and
