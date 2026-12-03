@@ -7,10 +7,12 @@ Notable changes are recorded following Keep a Changelog.
 ### Security
 
 - Add a maintained player override pipeline and rebuild the pinned player with a
-  shared strict notes/chat/reply sanitizer, safe external-link policy and
-  malicious browser fixture. Record adaptation/override hashes in the player
-  metadata and application pin. SVG/TLdraw/captions/media policy and Trusted
-  Types remain pending.
+  shared strict notes/chat/reply sanitizer, safe external-link policy,
+  SVG/TLdraw URL/style validation and malicious browser fixtures. Record
+  adaptation/override hashes in the player metadata and application pin.
+  SVG/TLdraw URL/style policy and unsafe SVG/TLdraw fixtures are covered;
+  captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and a
+  reproducible player rebuild remain pending.
 - Add deterministic application packaging with a byte-reproducible zipapp and
   launcher ZIP, SHA-256 release checksums, an SPDX SBOM for the application and
   opaque player bundle, and an unsigned local build record. SBOM player
@@ -32,8 +34,7 @@ Notable changes are recorded following Keep a Changelog.
   players at four, add CORP/COOP/Fetch Metadata, serve recording HTML/CSS inert,
   and refuse executable recording types. Notes, chat and reply sanitization,
   safe-link scoping and override provenance are covered by the later player
-  content slice; SVG/TLdraw/captions/media policy and Trusted Types remain
-  pending.
+  content slice; captions/polls/media fixtures and Trusted Types remain pending.
 - Add schema-2 data-only read validation and playback through the application's
   verified player bundle, ignoring legacy embedded player/runtime/launchers
   during Watch.

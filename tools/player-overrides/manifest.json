@@ -1,6 +1,6 @@
 {
   "base_revision": "a55b2d29451d3eca53796f9574dab70c69f81465",
-  "adaptation": "sh06b-sanitized-notes-chat-v1",
+  "adaptation": "sh06b2-content-policy-v1",
   "files": [
     {
       "path": "src/components/chat/messages/reply/index.js",
@@ -16,6 +16,36 @@
       "path": "src/components/notes/index.js",
       "base_sha256": "cf6f359b327cccb05679b9bafcb25d7a6aa814134b126b97509da6db42cf6d57",
       "sha256": "68f91e0753bf47a41c08deae0e2f3954c2d0e5253c4efc6dbca911445db66ce0"
+    },
+    {
+      "path": "src/components/presentation/canvas/poll.js",
+      "base_sha256": "6b7ec26112eda11c5386c22bae5e81d86800820bc51afa9957234967c2aa4c5b",
+      "sha256": "0196cb7c7efd4d5b2efedbfa064d75e282bfce0c5743c125e83d55fc92221d03"
+    },
+    {
+      "path": "src/components/tldraw/index.js",
+      "base_sha256": "30cacf1a0ac2002b8f6ef83139d4a6d1956d7acee0f0428fa4dc69f057c9cec2",
+      "sha256": "533297f226ace229625e8d0aaf1bf7c85f81519ef891e7f82daff52534076b41"
+    },
+    {
+      "path": "src/components/tldraw_v2/index.js",
+      "base_sha256": "a18c421108b1078cce4a0eefc3f83d8cc44769d8d9ef009c9b77613cd9326238",
+      "sha256": "dcf1a778653f6406f4ab56b5338a88d760f7c85640061aa3a1b9ee1ecf6b065b"
+    },
+    {
+      "path": "src/utils/builder.js",
+      "base_sha256": "7c19d7a58971c80075f8b7bf872f28eb0c3e8744faaf8975f1162753f7772dd3",
+      "sha256": "7cea520aae78734baa770de1d62d5b8460e4155829ee7bb8178fb79edb3398dc"
+    },
+    {
+      "path": "src/utils/content-policy.js",
+      "base_sha256": null,
+      "sha256": "776884413b83f63c7a1fe7e9a365bb428aa6b0d13317ed78773e7b02838f8290"
+    },
+    {
+      "path": "src/utils/data/index.js",
+      "base_sha256": "f94c6814b2896898fadaadb9c036b9973dda750f8962b670a635f1fe99c4267a",
+      "sha256": "4c78dff76b89715c80ab860bbc8b014550afbf98f364944420b4b33c1295adcf"
     },
     {
       "path": "src/utils/sanitize.js",

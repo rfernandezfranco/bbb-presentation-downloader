@@ -1,6 +1,8 @@
 """Generate small synthetic archives for browser tests; requires local FFmpeg."""
 
 import argparse
+import shutil
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -76,6 +78,46 @@ def make(output, player):
         if manifest["status"] != "complete":
             raise RuntimeError(str(manifest["issues"]))
         print(variant + ": synthetic archive complete", flush=True)
+
+    def mutate(source_variant, target_name, changes):
+        target = output / target_name
+        shutil.copytree(output / source_variant, target)
+        manifest_path = target / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+
+        def rewrite(name, data):
+            path = target / name
+            path.write_bytes(data)
+            entry = next(item for item in manifest["files"] if item["path"] == name)
+            entry["size"] = len(data)
+            entry["sha256"] = hashlib.sha256(data).hexdigest()
+
+        changes(rewrite)
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        print(target_name + ": synthetic archive complete", flush=True)
+
+    def unsafe_svg(rewrite):
+        old = 'style="stroke:red;fill:none;stroke-width:4;"'
+        shapes = (output / "svg/recording/shapes.svg").read_text()
+        if shapes.count(old) != 1:
+            raise RuntimeError("unsafe SVG fixture has no unique annotation style to mutate")
+        shapes = shapes.replace(old, 'style="fill:url(https://example.invalid/fill);position:fixed;display:none;stroke:red;stroke-width:4;"')
+        rewrite("recording/shapes.svg", shapes.encode())
+
+    def unsafe_tldraw(rewrite):
+        path = output / "tldraw-v2/recording/tldraw.json"
+        data = json.loads(path.read_text())
+        shapes = data["1"]["shapes"]
+        shapes[0]["shape_data"]["props"]["url"] = "https://example.invalid/tldraw"
+        shapes.append({
+            "id": "unsafe-embed", "timestamp": 1, "undo": 3,
+            "shape_data": {"id": "shape:unsafe-embed", "type": "embed", "typeName": "shape",
+                           "props": {"url": "https://example.invalid/embed"}},
+        })
+        rewrite("recording/tldraw.json", json.dumps(data).encode())
+
+    mutate("svg", "content-unsafe-svg", unsafe_svg)
+    mutate("tldraw-v2", "content-unsafe-tldraw", unsafe_tldraw)
 
 
 if __name__ == "__main__":

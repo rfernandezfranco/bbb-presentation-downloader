@@ -220,13 +220,16 @@ advisories reviewed for applicability included `GHSA-p98j-92pf-mc4p`, `GHSA-cg2g
 match this plain string-output use. This is a configuration-specific conclusion,
 not a complete SCA result. DOMPurify remains a critical dependency and must be
 monitored. Recording media, SVG and TLdraw data are still attacker-controlled
-browser input; their URL/style policy and Trusted Types remain SH-06b2.
+browser input. Player-side URL allowlists discard external/encoded paths, SVG
+annotation styles use a property/value allowlist, and TLdraw URL/embed/asset
+shapes are removed. Trusted Types, captions/polls/media regression fixtures and
+a stronger code/data origin boundary remain SH-06b2/future work.
 
 Restrict dependency types, prevent downloaded HTML from becoming an executable
-document, add malicious-content regression tests for SVG/TLdraw/captions/polls/
-media, and evaluate a stronger code/data origin boundary and Trusted Types.
-Notes/chat styling and external-link behavior are now restricted by the shared
-sanitizer and malicious browser fixture.
+document, add malicious-content regression tests for captions/polls/media, and
+evaluate a stronger code/data origin boundary and Trusted Types. Notes/chat
+styling, SVG/TLdraw URL-style policy and external-link behavior are now covered
+by player fixtures.
 
 ### SEC-09: private-data permissions depend on the host defaults
 

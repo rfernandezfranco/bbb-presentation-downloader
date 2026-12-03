@@ -220,8 +220,10 @@ is rejected for recording data, player assets, and activity, while the public
 `script-src 'none'` CSP. Recording HTML/CSS is served inert and executable
 recording JavaScript/WebAssembly is refused; player-kind assets retain the
 player CSP and normal MIME types. Notes, chat and reply text use a strict
-HTML-only sanitizer with safe link scoping. SVG/TLdraw/captions/media policy,
-Trusted Types, and the broader malicious-content matrix remain SH-06b2.
+HTML-only sanitizer with safe link scoping. SVG annotation styles, recording
+resource URLs and TLdraw URL-bearing shapes use explicit player-side policies;
+dropped content cannot add external loads or unsafe links. Captions/polls/media
+fixtures, Trusted Types and the cross-browser matrix remain SH-06b2.
 
 ## Playback data path and trust
 

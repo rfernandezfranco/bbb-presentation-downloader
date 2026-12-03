@@ -6,13 +6,13 @@
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **202 tests passed**, with no skips.
+- Full Python suite: **204 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
-- The player bundle was rebuilt from the pinned upstream revision with four
-  maintained overrides. The source archive contains the sanitizer, modified
-  components and override manifest; `BUNDLE_PIN`, `player-lock.json`,
-  `player-bundle.json` and `player.json` agree on revision, adaptation,
-  overrides digest, size and SHA-256.
+- The player bundle was rebuilt from the pinned upstream revision with ten
+  maintained overrides. The source archive contains the sanitizer, content
+  policy, modified components and override manifest; `BUNDLE_PIN`,
+  `player-lock.json`, `player-bundle.json` and `player.json` agree on revision,
+  adaptation and overrides digest; bundle/pin also agree on size and SHA-256.
 - `tests/test_player_overrides.py` verifies override hashes, base revision,
   metadata agreement and source-archive contents. Python tests cover the
   manifest, pin and source provenance; no Python test claims to execute browser
@@ -33,11 +33,50 @@ FFmpeg.
   that passed before, so these are manual results rather than a stable CI
   signal.
 
-Not covered: Trusted Types enforcement (the pinned React/video.js/TLdraw graph
-has many direct `innerHTML` sinks), SVG/TLdraw style and URL policy, malicious
-captions/polls/media fixtures, Firefox/Safari, real BBB 2.3–4.0, cross-origin
-isolation, player rebuild reproducibility and player/application signatures.
-SH-06 remains Partial.
+Not covered in the notes/chat slice: Trusted Types enforcement (the pinned
+React/video.js/TLdraw graph has many direct `innerHTML` sinks), SVG/TLdraw
+style/URL policy, malicious captions/polls/media fixtures, Firefox/Safari, real
+BBB 2.3–4.0, cross-origin isolation, player rebuild reproducibility and
+player/application signatures. Delivery 13 subsequently added SVG/TLdraw
+URL/style policy; the remaining matrix and Trusted Types stay pending. SH-06
+remains Partial.
+
+
+## SVG/TLdraw content policy
+
+Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
+FFmpeg.
+
+- Full Python suite: **204 tests passed**, with no skips.
+- The player was rebuilt with the `sh06b2-content-policy-v1` overrides. The
+  source tar, override manifest, player metadata, lock, bundle and application
+  pin agree on revision, adaptation and override digest; bundle/pin also agree
+  on size and SHA-256. `tests/test_player_overrides.py` hashes every declared
+  override in the source archive.
+- Resource URLs go through a positive allowlist before the standalone
+  `NO_ROUTER` return. Internal documents, `presentation/` images and polls,
+  `thumbnails/`, media, and `caption_<locale>.vtt` are accepted; schemes,
+  protocol-relative/absolute paths, encoded/backslash traversal, query/fragment
+  suffixes and unknown names are rejected. Annotation styles use a
+  property/value allowlist; poll paints use the same color/length policy.
+  TLdraw embed/bookmark/image/video/group and unknown shapes, plus URL/src/href/
+  assetId/meta keys, are dropped before the renderer.
+- Two synthetic fixtures mutate complete recordings directly after download and
+  update manifest hashes: `content-unsafe-svg` replaces the annotation style
+  with URL/position/display plus safe stroke properties; `content-unsafe-tldraw`
+  injects an external
+  TLdraw URL and embed shape. Chrome verified that no unsafe recording URL/style
+  reached `#presentation`, no iframe or unsafe link appeared, and no external
+  request occurred. Both fixtures retained a valid visible annotation after
+  policy filtering.
+- The existing notes/chat sanitizer fixture still passes. Normal SVG/TLdraw
+  smoke runs were not a stable CI signal on this host: repeated Chrome attempts
+  produced intermittent CDP navigation and media-playback timing failures.
+  Results are therefore manual and do not claim Firefox/Safari.
+
+Not covered: malicious captions/polls/media fixtures, Trusted Types, Firefox/
+Safari, real BBB 2.3–4.0, cross-origin isolation, reply browser coverage and
+byte-reproducible player rebuilds. SH-06 remains Partial.
 
 ## Reproducible application packaging and local supply-chain evidence
 

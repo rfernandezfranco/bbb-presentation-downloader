@@ -97,9 +97,9 @@ after changing it. After reviewing a new player bundle, update the independent
 byte size, and SHA-256), `tools/player-lock.json` and the generated metadata. A
 replacement ZIP and its adjacent metadata are insufficient to bypass this pin.
 The pin is internal integrity checking, not a substitute for an external
-application signature. The notes/chat sanitizer is reviewed in
-`tools/player-overrides`; SVG/TLdraw/captions/media policy and Trusted Types
-remain SH-06b2.
+application signature. The notes/chat sanitizer and SVG/TLdraw URL/style policy are reviewed in
+`tools/player-overrides`; captions/polls/media fixtures, Trusted Types and the
+cross-browser matrix remain future SH-06b2 work.
 
 ## Browser checks
 
@@ -154,9 +154,10 @@ reads that file and redacts the capability from reports. Playback servers use
 per-tab heartbeat/release leases, expire after 120 seconds without activity,
 allow a 5-second release grace and are limited to four live servers. Recording
 HTML/CSS is served inert, executable recording types are refused, and data uses
-a `script-src 'none'` CSP. Notes/chat/reply sanitization and safe link policy are
-implemented in `tools/player-overrides`; SVG/TLdraw/captions/media policy and
-Trusted Types remain SH-06b2.
+a `script-src 'none'` CSP. Notes/chat/reply sanitization, safe links and
+SVG/TLdraw URL/style policy are implemented in `tools/player-overrides`;
+captions/polls/media fixtures, Trusted Types and the cross-browser matrix remain
+future SH-06b2 work.
 
 Both listeners limit concurrent connections to 32 and the accept backlog to 16.
 Request headers and authenticated command bodies have absolute 10-second

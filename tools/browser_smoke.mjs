@@ -222,6 +222,47 @@ try {
   if (!state.presentation || !state.images || state.mediaErrors) throw new Error('Presentation or visible resources failed to render');
   report.checks.push('presentation and visible images rendered');
   report.chatPresent = state.chat;
+  if (options['expect-content-policy']) {
+    const policy = await evaluate(`(() => {
+      const unsafe = [];
+      for (const node of document.querySelectorAll('#presentation [href], #presentation [src], #presentation iframe, .tl-hyperlink-button a[href]')) {
+        const value = node.getAttribute('href') || node.getAttribute('src') || '';
+        const lower = value.toLowerCase();
+        if (lower.startsWith('blob:')) continue;
+        if (lower.startsWith('http:') || lower.startsWith('https:')
+            || lower.startsWith('//') || lower.startsWith('/')
+            || lower.startsWith('data:') || lower.startsWith('javascript:')
+            || value.includes(String.fromCharCode(92)) || value.includes('..')) {
+          unsafe.push(value);
+        }
+      }
+      const styles = [...document.querySelectorAll('#presentation [style]')]
+        .map(node => node.getAttribute('style') || '')
+        .filter(value => {
+          if (value.includes('position:fixed') || value.includes('position: fixed')
+              || value.includes('display:none') || value.includes('display: none')) return true;
+          let index = value.toLowerCase().indexOf('url(');
+          while (index !== -1) {
+            const end = value.indexOf(')', index);
+            if (end === -1) return true;
+            const target = value.slice(index + 4, end).replace(/["']/g, '').trim().toLowerCase();
+            if (!target.startsWith('presentation/') && !target.startsWith('thumbnails/')) return true;
+            index = value.toLowerCase().indexOf('url(', end + 1);
+          }
+          return false;
+        });
+      return {
+        unsafe,
+        styles,
+        iframes: document.querySelectorAll('#presentation iframe').length,
+        panel: !!document.querySelector('#presentation'),
+      };
+    })()`);
+    if (!policy.panel || policy.unsafe.length || policy.styles.length || policy.iframes) {
+      throw new Error('Content policy check failed: ' + JSON.stringify(policy));
+    }
+    report.checks.push('SVG/TLdraw URLs and styles constrained');
+  }
   if (options['expect-sanitized']) {
     const clickApplication = async index => {
       await evaluate(`(() => {

@@ -4,8 +4,8 @@
     "tag": "v5.5.0",
     "revision": "a55b2d29451d3eca53796f9574dab70c69f81465",
     "package_lock_sha256": "9919f9c620033c597fd915baf9edd0f5b9170e54ecc25de2b12b70ff53e7165a",
-    "adaptation": "sh06b-sanitized-notes-chat-v1",
-    "overrides_sha256": "55c03a1c5a5759fc3141cf4e61aa60cd7aeeb5d8e429cd518dd053b03aeadbc9",
+    "adaptation": "sh06b2-content-policy-v1",
+    "overrides_sha256": "29411962e6e24d18a3bbba96b705576347e9efe8edd05e659adc449b9b537726",
     "version": "5.5.0"
   },
   "assets": [

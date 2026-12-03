@@ -43,7 +43,7 @@ its data has been validated.
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, SBOM (application/player-opaque/assets), checksums and unsigned build record; SCA, signatures, key custody, CI and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer and override provenance; SVG/TLdraw/captions media policy, Trusted Types and browser matrix pending | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -67,7 +67,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, safe links, override provenance and malicious browser fixture shipped in Delivery 12; SVG/TLdraw/captions/style policy, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
@@ -281,11 +281,11 @@ Implemented as SH-06a:
   CSP. Chrome passed for SVG, TLdraw v1 and TLdraw v2 with refresh and no
   external/security errors.
 
-SH-06 remains Partial. SH-06b must adapt or rebuild the pinned player for strict
-DOMPurify configuration, style and external-link scoping, Trusted Types, and
-malicious notes/chat/SVG/TLdraw/captions/polls/media fixtures, plus Firefox,
-Safari, real BBB and native platform coverage. SH-01 archive/player trust,
-remaining SH-07 filesystem work and SH-10 per-client rate limiting remain open.
+SH-06 remains Partial. Delivery 12 addressed notes/chat sanitization and Delivery
+13 added SVG/TLdraw URL/style policy; captions/polls/media fixtures, Trusted
+Types, Firefox/Safari, real BBB and native platform coverage remain. SH-01
+archive/player trust, remaining SH-07 filesystem work and SH-10 per-client rate
+limiting remain open.
 
 ### Delivery 7: data-only playback read path, 2026-12-02
 
@@ -477,6 +477,40 @@ validation, malicious captions/polls/media fixtures, Firefox/Safari, real BBB
 matrix, cross-origin isolation and byte-reproducible player rebuilds remain for
 SH-06b2/SH-09. The player bundle is still opaque to the application pin; SH-01
 and SH-05/09 signatures remain pending.
+
+### Delivery 13: SVG/TLdraw content policy, 2026-12-03
+
+Implemented as SH-06b2, a second bounded player-content slice:
+
+- `buildFileURL` validates the resource name before its `NO_ROUTER` return and
+  accepts only the reviewed internal documents plus relative
+  `presentation/`, `thumbnails/`, media, and caption paths. Schemes, absolute or
+  protocol-relative paths, encoded/backslash traversal, query/fragment suffixes
+  and unknown paths fail closed. The standalone router-free bundle is the
+  shipped path; router-mode media path canonicalization remains out of scope.
+- SVG annotation styles use an explicit property/value allowlist for colors,
+  widths, opacity, dash patterns and line caps/joins; URLs, custom properties,
+  positioning and unknown properties are discarded. Poll rect paint values are
+  validated too.
+- TLdraw v1/v2 shapes are rebuilt through a positive sanitizer: embed/bookmark/
+  image/video/group and unknown types are dropped; URL/src/href/assetId/meta
+  keys are removed recursively; valid annotation types and numeric props keep
+  their timeline slots. Components skip dropped shapes.
+- `content-unsafe-svg` and `content-unsafe-tldraw` synthetic fixtures inject
+  dangerous styles, external TLdraw URLs and embed shapes directly after
+  download, update manifest hashes, and open through the real player. Chrome
+  checks no unsafe recording URL/style reaches the presentation, no iframe or
+  unsafe link appears, and no external request occurs; the TLdraw fixture also
+  retains a valid annotation.
+- The override manifest, player.json, lock, bundle, BUNDLE_PIN and source
+  archive are updated together; package-time SBOM/provenance derive from that
+  verified bundle. The source tar contains every override and its manifest.
+
+SH-06 remains Partial. Trusted Types is not enabled because React, video.js and
+TLdraw have many direct `innerHTML` sinks. Malicious captions/polls/media
+fixtures, Firefox/Safari, real BBB matrix, cross-origin isolation, reply browser
+coverage and byte-reproducible player rebuilds remain pending. SH-01 and
+SH-05/09 signatures also remain.
 
 ## Target architecture decisions
 
