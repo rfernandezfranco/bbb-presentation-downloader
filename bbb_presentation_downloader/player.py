@@ -22,8 +22,9 @@ from .transfer import confined, file_hash
 # Reviewed application pin, independent of replaceable bundle metadata. This is
 # an integrity anchor inside the app, not an external release signature.
 BUNDLE_PIN = {'revision': 'a55b2d29451d3eca53796f9574dab70c69f81465',
-              'version': '5.5.0', 'size': 5944200,
-              'sha256': 'f78c5622e9e3685d698f789d25ba2120500615ac7ab8c10fc30b75300a460b26'}
+              'version': '5.5.0', 'adaptation': 'sh06b-sanitized-notes-chat-v1',
+              'overrides_sha256': '55c03a1c5a5759fc3141cf4e61aa60cd7aeeb5d8e429cd518dd053b03aeadbc9', 'size': 5947127,
+              'sha256': '254a3dc391ec7bbe72a06754988dcbf04e7e4081d9f26a4e794a62bb0c6a1ef9'}
 
 
 def _bundle():

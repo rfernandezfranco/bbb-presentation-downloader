@@ -127,6 +127,7 @@ class SupplyChainTests(unittest.TestCase):
             shutil.copytree(package_app.ROOT / "bbb_presentation_downloader", root / "bbb_presentation_downloader")
             (root / "tools").mkdir()
             shutil.copyfile(package_app.ROOT / "tools/player-lock.json", root / "tools/player-lock.json")
+            shutil.copytree(package_app.ROOT / "tools/player-overrides", root / "tools/player-overrides")
             for name in ("Start.bat", "Start.command", "Start.sh", "LICENSE", ".gitignore"):
                 shutil.copyfile(package_app.ROOT / name, root / name)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)

@@ -1,0 +1,26 @@
+{
+  "base_revision": "a55b2d29451d3eca53796f9574dab70c69f81465",
+  "adaptation": "sh06b-sanitized-notes-chat-v1",
+  "files": [
+    {
+      "path": "src/components/chat/messages/reply/index.js",
+      "base_sha256": "aa92f138d3da77210de1fbbbf36fdd2c288a04f18f69747b0520b38146d04968",
+      "sha256": "d92afd84758479e6c85a095d23fd61cde8ba4af30aa069fdd413a2b324d5904f"
+    },
+    {
+      "path": "src/components/chat/messages/user/text.js",
+      "base_sha256": "f0b07cce0b91903707cd03583a1bdcf35f1efe81a6d745fb6c358e669abaae6d",
+      "sha256": "db617f4703ef87c1662ced029c0434eff1df1ce8b6c899f0c59f77770715b188"
+    },
+    {
+      "path": "src/components/notes/index.js",
+      "base_sha256": "cf6f359b327cccb05679b9bafcb25d7a6aa814134b126b97509da6db42cf6d57",
+      "sha256": "68f91e0753bf47a41c08deae0e2f3954c2d0e5253c4efc6dbca911445db66ce0"
+    },
+    {
+      "path": "src/utils/sanitize.js",
+      "base_sha256": null,
+      "sha256": "4bcbb0c64d3933a3358d792123a18c6187cd0fc01189b39675330bc116813c19"
+    }
+  ]
+}

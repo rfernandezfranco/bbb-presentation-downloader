@@ -21,7 +21,8 @@ def make(output, player):
             "-b:v", "80k", "-c:a", "libopus", "-shortest", str(media),
         ], check=True)
         video = media.read_bytes()
-    for variant, version in (("svg", None), ("tldraw-v1", "2.6.1"), ("tldraw-v2", "4.0.0")):
+    for variant, version in (("svg", None), ("tldraw-v1", "2.6.1"),
+                             ("tldraw-v2", "4.0.0"), ("sanitized", None)):
         files = dict(FILES)
         files.pop("presentation/demo/slide-1.png")
         files.pop("presentation/demo/thumbnails/thumb-1.png")
@@ -39,6 +40,22 @@ def make(output, player):
         files["caption_es.vtt"] = b'WEBVTT\n\n00:00.000 --> 00:10.000\nSynthetic captions\n'
         files["notes.html"] = b'<html><body>\n<p>Synthetic notes</p>\n</body></html>'
         files["presentation_text.json"] = b'{"demo":{"slide-1":"Synthetic first slide","slide-2":"Synthetic second slide"}}'
+        if variant == "sanitized":
+            files["notes.html"] = (
+                b'<html><body>\n'
+                b'<p>Synthetic safe note <strong>bold</strong></p>'
+                b'<style>#presentation{display:none}</style>'
+                b'<a href="javascript:window.__sh06_xss=1">bad link</a>'
+                b'<a href="https://example.invalid/evil">safe external</a>'
+                b'<img src="data:image/png;base64,iVBORw0KGgo=" onerror="window.__sh06_xss=1">'
+                b'\n</body></html>'
+            )
+            files["slides_new.xml"] = (
+                b'<popcorn><chattimeline in="1" name="Example" '
+                b'message="&lt;img src=&quot;data:image/png;base64,iVBORw0KGgo=&quot; '
+                b'onerror=&quot;window.__sh06_xss=1&quot;&gt;&lt;style&gt;#presentation{display:none}'
+                b'&lt;/style&gt;Safe chat" /></popcorn>'
+            )
         if version:
             files["panzooms.xml"] = b'<recording tldraw="true"><event timestamp="0"><viewBox>0 0 640 480</viewBox></event></recording>'
             files["cursor.xml"] = b'<recording tldraw="true"><event timestamp="0"><cursor>100 100</cursor></event></recording>'

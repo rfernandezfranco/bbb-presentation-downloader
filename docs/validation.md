@@ -1,5 +1,44 @@
 # Validation
 
+
+## Player content sanitization
+
+Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
+FFmpeg.
+
+- Full Python suite: **202 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- The player bundle was rebuilt from the pinned upstream revision with four
+  maintained overrides. The source archive contains the sanitizer, modified
+  components and override manifest; `BUNDLE_PIN`, `player-lock.json`,
+  `player-bundle.json` and `player.json` agree on revision, adaptation,
+  overrides digest, size and SHA-256.
+- `tests/test_player_overrides.py` verifies override hashes, base revision,
+  metadata agreement and source-archive contents. Python tests cover the
+  manifest, pin and source provenance; no Python test claims to execute browser
+  sanitization.
+- A synthetic `sanitized` browser fixture includes notes/chat style injection,
+  `onerror`, `javascript:` links, a data image and a safe external link. Chrome
+  opened notes and chat through the generated player and verified:
+  no style/script/img/form/iframe/object/embed nodes, no style or `on*`
+  attributes in sanitized content, no `javascript:` href, safe external links with
+  `target="_blank"`/`rel="noopener noreferrer"`, unchanged player visibility,
+  zero external requests, zero exceptions/security errors and no XSS sentinel.
+- Reply uses the same shared sanitizer and is verified by source/bundle
+  inspection, but the browser fixture does not yet include a reply event.
+- Existing SVG, TLdraw v1 and TLdraw v2 browser fixtures passed in successful
+  runs with the rebuilt player, including media, seeking, screenshare
+  synchronization and zero external requests. Chrome on this host was flaky:
+  repeated attempts also timed out at CDP navigation, including for fixtures
+  that passed before, so these are manual results rather than a stable CI
+  signal.
+
+Not covered: Trusted Types enforcement (the pinned React/video.js/TLdraw graph
+has many direct `innerHTML` sinks), SVG/TLdraw style and URL policy, malicious
+captions/polls/media fixtures, Firefox/Safari, real BBB 2.3–4.0, cross-origin
+isolation, player rebuild reproducibility and player/application signatures.
+SH-06 remains Partial.
+
 ## Reproducible application packaging and local supply-chain evidence
 
 Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
@@ -201,12 +240,13 @@ Date: 2026-12-02. Linux, CPython 3.11.13, Node.js 22.23.2, and Google Chrome
   release was verified through the endpoint and the refresh/release beacon path,
   not a long-running Chrome idle wait.
 
-Not covered: strict DOMPurify configuration, global style or external-link
-scoping, Trusted Types, malicious notes/chat/SVG/TLdraw/captions/polls/media
-fixtures, Firefox/Safari, real BBB 2.3–4.0, Windows/macOS ACLs, a real local
-attacker, and archive/player authenticity. HTML under the capability prefix can
-still read sessionStorage if a malicious archive is trusted as player code; that
-is SH-01/SH-06b. SH-06 remains Partial.
+Not covered in that earlier delivery: strict DOMPurify configuration, global
+style or external-link scoping, Trusted Types, malicious notes/chat/SVG/TLdraw/
+captions/polls/media fixtures, Firefox/Safari, real BBB 2.3–4.0, Windows/macOS
+ACLs, a real local attacker, and archive/player authenticity. Delivery 12
+subsequently added the notes/chat sanitizer and safe-link policy; SVG/TLdraw
+style and URL policy, Trusted Types, other malicious fixtures and the browser
+matrix remain SH-06b2/SH-06. SH-06 remains Partial.
 
 ## Playback capability
 

@@ -6,7 +6,10 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const options = Object.fromEntries(process.argv.slice(2).reduce((pairs, item, index, args) => {
-  if (item.startsWith('--')) pairs.push([item.slice(2), args[index + 1]]);
+  if (item.startsWith('--')) {
+    const next = args[index + 1];
+    pairs.push([item.slice(2), next && !next.startsWith('--') ? next : true]);
+  }
   return pairs;
 }, []));
 if (!options.archive || !options.profile || !options.output) {
@@ -219,6 +222,61 @@ try {
   if (!state.presentation || !state.images || state.mediaErrors) throw new Error('Presentation or visible resources failed to render');
   report.checks.push('presentation and visible images rendered');
   report.chatPresent = state.chat;
+  if (options['expect-sanitized']) {
+    const clickApplication = async index => {
+      await evaluate(`(() => {
+        const icons = document.querySelectorAll('.application-icon');
+        if (!icons[${index}]) return false;
+        icons[${index}].click();
+        return true;
+      })()`);
+      await delay(400);
+    };
+    const inspect = (selector, contentSelector) => {
+      const selectorJSON = JSON.stringify(selector);
+      const contentJSON = JSON.stringify(contentSelector || '');
+      return evaluate(`(() => {
+      const root = document.querySelector(${selectorJSON});
+      const content = ${contentSelector ? `root?.querySelector(${contentJSON})` : 'root'};
+      if (!content) return null;
+      const unsafeTags = ['style', 'script', 'iframe', 'object', 'embed', 'img', 'form', 'input',
+        'button', 'select', 'textarea', 'link', 'meta', 'base'];
+      const unsafe = [...content.querySelectorAll(unsafeTags.join(','))].length;
+      const attributes = [...content.querySelectorAll('*')].reduce((count, node) => (
+        count + [...node.attributes].filter(attribute => (
+          attribute.name === 'style' || attribute.name.startsWith('on')
+        )).length
+      ), 0);
+      const javascriptLinks = [...content.querySelectorAll('a')]
+        .filter(link => /^\s*javascript:/i.test(link.getAttribute('href') || '')).length;
+      const safeLinks = [...content.querySelectorAll('a')]
+        .filter(link => link.getAttribute('href') === 'https://example.invalid/evil');
+      const safeExternal = safeLinks.length === 1
+        && safeLinks[0].getAttribute('target') === '_blank'
+        && safeLinks[0].getAttribute('rel') === 'noopener noreferrer';
+      const semantic = !!content.querySelector('p') && !!content.querySelector('strong');
+      return {text: content.textContent, unsafe, attributes, javascriptLinks, safeExternal,
+        semantic, injected: window.__sh06_xss};
+    })()`);
+    };
+    await clickApplication(1);
+    const notes = await inspect('#notes', '.notes > div');
+    if (!notes || !notes.text.includes('Synthetic safe note') || !notes.text.includes('bold')
+        || notes.unsafe || notes.attributes || notes.javascriptLinks
+        || notes.safeExternal !== true || notes.semantic !== true
+        || notes.injected !== undefined) {
+      throw new Error('Notes sanitizer check failed: ' + JSON.stringify(notes));
+    }
+    await clickApplication(0);
+    const chat = await inspect('#chat', '.text-vanilla');
+    if (!chat || !chat.text.includes('Safe chat') || chat.unsafe || chat.attributes
+        || chat.javascriptLinks || chat.injected !== undefined) {
+      throw new Error('Chat sanitizer check failed: ' + JSON.stringify(chat));
+    }
+    const presentation = await evaluate("document.querySelector('#presentation') ? getComputedStyle(document.querySelector('#presentation')).display : 'missing'");
+    if (presentation === 'none') throw new Error('Recording style escaped the sanitizer');
+    report.checks.push('malicious notes/chat sanitized, safe links scoped, UI remains visible');
+  }
   if (options['expected-text']) {
     const text = JSON.stringify(options['expected-text']);
     await until(`document.querySelector('#presentation').textContent.includes(${text})`);

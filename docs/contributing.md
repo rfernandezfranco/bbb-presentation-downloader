@@ -83,17 +83,23 @@ python3 tools/bundle_player.py --source build/player
 ```
 
 The player work and output directories must not already exist. The builder
-preserves the upstream checkout. `tools/bundle_player.py` regenerates the tracked
-`resources/player.zip` and `resources/player-bundle.json`; do not edit these
-generated assets by hand. Fixed ZIP timestamps and ordering make bundling the
-same already-built player files reproducible. A full player rebuild is not yet
-byte-reproducible because the npm/Node toolchain, gzip source archive timestamps
-and nested dependency output are not pinned. Both the player source and
-third-party notices are included in the bundle. Re-run application packaging after changing it.
-After reviewing a new player bundle, update the independent `BUNDLE_PIN` in
-`player.py` (revision, version, byte size, and SHA-256). A replacement ZIP and its
-adjacent metadata are insufficient to bypass this pin. The pin is internal
-integrity checking, not a substitute for an external application signature.
+preserves the upstream checkout while applying the reviewed files in
+`tools/player-overrides`; the override manifest records the base revision,
+adaptation name and per-file hashes. `tools/bundle_player.py` regenerates the
+tracked `resources/player.zip` and `resources/player-bundle.json`; do not edit
+these generated assets by hand. Fixed ZIP timestamps and ordering make bundling
+the same already-built player files reproducible. A full player rebuild is not
+yet byte-reproducible because the npm/Node toolchain, gzip source archive
+timestamps and nested dependency output are not pinned. Both the player source
+and third-party notices are included in the bundle. Re-run application packaging
+after changing it. After reviewing a new player bundle, update the independent
+`BUNDLE_PIN` in `player.py` (revision, version, adaptation, overrides digest,
+byte size, and SHA-256), `tools/player-lock.json` and the generated metadata. A
+replacement ZIP and its adjacent metadata are insufficient to bypass this pin.
+The pin is internal integrity checking, not a substitute for an external
+application signature. The notes/chat sanitizer is reviewed in
+`tools/player-overrides`; SVG/TLdraw/captions/media policy and Trusted Types
+remain SH-06b2.
 
 ## Browser checks
 
@@ -148,8 +154,9 @@ reads that file and redacts the capability from reports. Playback servers use
 per-tab heartbeat/release leases, expire after 120 seconds without activity,
 allow a 5-second release grace and are limited to four live servers. Recording
 HTML/CSS is served inert, executable recording types are refused, and data uses
-a `script-src 'none'` CSP. Player sanitization, style/link scoping and Trusted
-Types remain SH-06b.
+a `script-src 'none'` CSP. Notes/chat/reply sanitization and safe link policy are
+implemented in `tools/player-overrides`; SVG/TLdraw/captions/media policy and
+Trusted Types remain SH-06b2.
 
 Both listeners limit concurrent connections to 32 and the accept backlog to 16.
 Request headers and authenticated command bodies have absolute 10-second

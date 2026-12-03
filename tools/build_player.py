@@ -54,6 +54,37 @@ def write(root, name, data):
     target.write_bytes(data)
 
 
+def load_overrides():
+    root = HERE / "player-overrides"
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
+        raise ValueError("Invalid player override manifest")
+    files = {}
+    declared = set()
+    for item in manifest["files"]:
+        name = item.get("path")
+        if (not isinstance(name, str) or not name.startswith("src/")
+                or "\\" in name or ":" in name or ".." in PurePosixPath(name).parts
+                or name.startswith("/")):
+            raise ValueError("Unsafe player override path")
+        if name in declared:
+            raise ValueError("Duplicate player override path: " + name)
+        declared.add(name)
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Unsafe player override path: " + name)
+        body = path.read_bytes()
+        if hashlib.sha256(body).hexdigest() != item.get("sha256"):
+            raise ValueError("Player override hash mismatch: " + name)
+        files[name] = (body, item.get("base_sha256"))
+    actual = {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+    if actual != declared | {"manifest.json"}:
+        raise ValueError("Player override directory contains undeclared files")
+    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return manifest, files, hashlib.sha256(canonical).hexdigest()
+
+
 def build(source, work, output):
     lock = json.loads((HERE / "player-lock.json").read_text())
     source, work, output = source.resolve(), work.absolute(), output.absolute()
@@ -74,6 +105,23 @@ def build(source, work, output):
         if original.is_symlink() or not original.is_file():
             raise ValueError("Unsupported source entry")
         write(work, name, original.read_bytes())
+
+    manifest, overrides, overrides_sha256 = load_overrides()
+    if manifest.get("base_revision") != revision:
+        raise ValueError("Player override manifest is for a different revision")
+    if (manifest.get("adaptation") != lock["player"].get("adaptation")
+            or overrides_sha256 != lock["player"].get("overrides_sha256")):
+        raise ValueError("Player override provenance does not match tools/player-lock.json")
+    for name, (body, base_sha256) in overrides.items():
+        target = work / name
+        if base_sha256 is not None:
+            if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != base_sha256:
+                raise ValueError("Player override base mismatch: " + name)
+        elif target.exists():
+            raise ValueError("Player override would replace an existing file: " + name)
+        write(work, name, body)
+        if name not in paths:
+            paths.append(name)
 
     assets = work / "public/offline-assets"
     urls = {"fonts": {}, "icons": {}, "translations": {}, "embedIcons": {}}
@@ -142,8 +190,11 @@ def build(source, work, output):
         for name in [p for p in paths if p] + ["src/offline.js"]:
             archive.add(work / name, arcname="bbb-playback/" + name, recursive=False)
         archive.add(assets, arcname="bbb-playback/public/offline-assets")
+        archive.add(HERE / "player-overrides/manifest.json",
+                    arcname="bbb-playback/player-overrides.json", recursive=False)
     shutil.copyfile(HERE / "build_player.py", sources / "build_player.py")
     shutil.copyfile(HERE / "player-lock.json", sources / "player-lock.json")
+    shutil.copyfile(HERE / "player-overrides/manifest.json", sources / "player-overrides.json")
     shutil.copyfile(work / "LICENSE", sources / "bbb-playback-LICENSE")
     # Retain dependency license notices, including nested dependencies.
     modules = work / "node_modules"
@@ -155,7 +206,9 @@ def build(source, work, output):
                 if path.is_file() and not path.is_symlink() and path.stat().st_size < 1024 * 1024:
                     write(work / "build/licenses/dependencies", path.relative_to(modules).as_posix(), path.read_bytes())
     player = {"name": "bbb-playback", "version": json.loads((work / "package.json").read_text())["version"],
-              "revision": revision, "standalone": True, "adaptation": "local-tldraw-assets-v1",
+              "revision": revision, "standalone": True,
+              "adaptation": manifest.get("adaptation"),
+              "overrides_sha256": overrides_sha256,
               "asset_packages": [{"name": a["name"], "version": a["version"], "integrity": a["integrity"]} for a in lock["assets"]]}
     (work / "build/player.json").write_text(json.dumps(player, indent=2) + "\n")
     output.parent.mkdir(parents=True, exist_ok=True)

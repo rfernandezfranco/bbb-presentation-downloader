@@ -219,8 +219,9 @@ is rejected for recording data, player assets, and activity, while the public
 `/` shell remains reachable for GUI and CLI navigation. Recording data uses a
 `script-src 'none'` CSP. Recording HTML/CSS is served inert and executable
 recording JavaScript/WebAssembly is refused; player-kind assets retain the
-player CSP and normal MIME types. Strict player sanitization, style and link
-scoping, Trusted Types, and the malicious-content matrix remain SH-06b.
+player CSP and normal MIME types. Notes, chat and reply text use a strict
+HTML-only sanitizer with safe link scoping. SVG/TLdraw/captions/media policy,
+Trusted Types, and the broader malicious-content matrix remain SH-06b2.
 
 ## Playback data path and trust
 

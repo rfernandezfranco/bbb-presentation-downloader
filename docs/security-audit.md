@@ -210,21 +210,23 @@ files cannot be overwritten by a case-sensitive exact collision, but other
 downloaded executable-looking resources can be inventoried and served on the
 same origin.
 
-The bundled player sanitizes notes and chat using DOMPurify 3.4.18 with its
-default string-output configuration. The selected advisories reviewed for
-applicability included `GHSA-p98j-92pf-mc4p`, `GHSA-cg2g-xh64-v4q7`,
+The bundled player sanitizes notes, chat text and replies using a shared
+DOMPurify 3.4.18 helper with an explicit HTML-only allowlist, no styles/classes/
+ids/images/forms/SVG and a safe HTTP(S)/mailto/fragment/root-relative/HTTP(S)/mailto link policy. The selected
+advisories reviewed for applicability included `GHSA-p98j-92pf-mc4p`, `GHSA-cg2g-xh64-v4q7`,
 `GHSA-mrv2-3pqr-j5jr`, `GHSA-qm7q-q8h9-jg8q`, and
 `GHSA-hrxw-jjj6-2g2j`; their relevant exploit conditions use `IN_PLACE`,
 `SAFE_FOR_TEMPLATES`, hooks, DOM-output modes, or affected versions that did not
 match this plain string-output use. This is a configuration-specific conclusion,
 not a complete SCA result. DOMPurify remains a critical dependency and must be
-monitored. Recording media, SVG, TLdraw data, links, and styles are still
-attacker-controlled browser input.
+monitored. Recording media, SVG and TLdraw data are still attacker-controlled
+browser input; their URL/style policy and Trusted Types remain SH-06b2.
 
 Restrict dependency types, prevent downloaded HTML from becoming an executable
-document, add malicious-content regression tests, and evaluate a stronger
-code/data origin boundary and Trusted Types. Styling in sanitized user content
-should be restricted enough to prevent player UI spoofing.
+document, add malicious-content regression tests for SVG/TLdraw/captions/polls/
+media, and evaluate a stronger code/data origin boundary and Trusted Types.
+Notes/chat styling and external-link behavior are now restricted by the shared
+sanitizer and malicious browser fixture.
 
 ### SEC-09: private-data permissions depend on the host defaults
 

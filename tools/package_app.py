@@ -101,6 +101,9 @@ def _verify_clean_sources(check_status=True):
     blobs = _head_blobs()
     required = ['bbb_presentation_downloader/' + name for name in APPLICATION_FILES]
     required += ['Start.bat', 'Start.command', 'Start.sh', 'LICENSE', 'tools/player-lock.json']
+    required += [path.relative_to(ROOT).as_posix()
+                 for path in sorted((ROOT / 'tools/player-overrides').rglob('*'))
+                 if path.is_file()]
     for name in required:
         oid = blobs.get(name)
         if oid is None:
@@ -128,8 +131,16 @@ def _player_metadata(lock):
     sys.path.insert(0, str(ROOT))
     from bbb_presentation_downloader.player import _bundle
     metadata, files = _bundle()
-    if metadata.get('revision') != lock['player'].get('revision'):
-        raise ValueError('Player revision does not match tools/player-lock.json')
+    override_path = ROOT / 'tools/player-overrides/manifest.json'
+    override_manifest = json.loads(override_path.read_text())
+    override_digest = hashlib.sha256(json.dumps(
+        override_manifest, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+    if (metadata.get('revision') != lock['player'].get('revision')
+            or metadata.get('version') != lock['player'].get('version')
+            or metadata.get('adaptation') != lock['player'].get('adaptation')
+            or metadata.get('overrides_sha256') != lock['player'].get('overrides_sha256')
+            or override_digest != lock['player'].get('overrides_sha256')):
+        raise ValueError('Player provenance does not match tools/player-lock.json')
     try:
         player = json.loads(files['player.json'])
     except (KeyError, ValueError, TypeError):
@@ -282,6 +293,8 @@ def _sbom(app_entries, player_metadata, player_lock, app_hash, identity):
          'checksums': [{'algorithm': 'SHA256', 'checksumValue': player_metadata['sha256']}],
          'comment': ('Prebuilt opaque player bundle revision '
                      + str(player_metadata.get('revision'))
+                     + '; adaptation ' + str(player_metadata.get('adaptation'))
+                     + '; overrides SHA-256 ' + str(player_metadata.get('overrides_sha256'))
                      + '. npm transitive dependencies are not enumerated pending '
                      'the reproducible player-build slice.')},
         {'SPDXID': runtime_id, 'name': 'cpython',
@@ -343,6 +356,8 @@ def _provenance(app_entries, player_metadata, player_lock, lock_hash, identity,
         'player': {
             'revision': player_metadata.get('revision'),
             'version': player_metadata.get('version'),
+            'adaptation': player_metadata.get('adaptation'),
+            'overrides_sha256': player_metadata.get('overrides_sha256'),
             'bundle_sha256': player_metadata.get('sha256'),
             'bundle_size': player_metadata.get('size'),
             'lock_sha256': lock_hash,

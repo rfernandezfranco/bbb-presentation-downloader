@@ -43,7 +43,7 @@ its data has been validated.
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, SBOM (application/player-opaque/assets), checksums and unsigned build record; SCA, signatures, key custody, CI and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content; player content/Trusted Types pending | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer and override provenance; SVG/TLdraw/captions media policy, Trusted Types and browser matrix pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -67,7 +67,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | SH-06b rebuild/adapt the pinned player for strict DOMPurify, style/link scoping, Trusted Types and malicious-content fixtures, plus Firefox/Safari and real BBB; lifecycle, headers, inert content and player limit shipped in Delivery 6. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, safe links, override provenance and malicious browser fixture shipped in Delivery 12; SVG/TLdraw/captions/style policy, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
@@ -446,6 +446,37 @@ SH-09 remains Partial. The checksums/build record are local integrity evidence,
 not authenticity. SCA, external signing/trust anchor, key custody, CI isolation,
 player dependency SBOM/rebuild reproducibility, security policy and public
 verification remain for later SH-09 work and gate SH-01/SH-05 activation.
+
+### Delivery 12: player content sanitization, 2026-12-03
+
+Implemented as SH-06b1, a bounded player-content slice:
+
+- A maintained `tools/player-overrides` manifest applies full replacement files
+  to the pinned upstream player before its build. The manifest records the base
+  revision, adaptation name, base/result hashes, and is included in the source
+  bundle. `build_player.py` rejects missing, extra, unsafe or hash-mismatched
+  overrides; `player.json`, `player-lock.json`, `player-bundle.json` and
+  `BUNDLE_PIN` now carry the adaptation name and overrides digest.
+- Notes, chat text and reply text use one shared DOMPurify helper with an
+  explicit HTML-only tag/attribute allowlist. Styles, classes, ids, SVG, forms,
+  images, executable elements and unsafe URL protocols are removed. HTTP(S),
+  mailto, fragment and root-relative links are kept with
+  `rel="noopener noreferrer"` and `target="_blank"`; `javascript:` and other
+  unsafe protocols lose their href.
+- A malicious synthetic browser fixture covers notes/chat style injection,
+  event handlers, images, `javascript:` links and safe external links. The
+  browser smoke run checks the sanitized DOM, safe-link attributes, unchanged
+  player visibility, zero external requests and no injected sentinel.
+- Existing SVG, TLdraw v1 and TLdraw v2 smoke fixtures continue to pass, as
+  does the distribution test.
+
+SH-06 remains Partial. Trusted Types is not enabled because the pinned React,
+video.js and TLdraw dependency graph has many direct `innerHTML` sinks; enabling
+it without patching them would break playback. SVG/TLdraw style and URL
+validation, malicious captions/polls/media fixtures, Firefox/Safari, real BBB
+matrix, cross-origin isolation and byte-reproducible player rebuilds remain for
+SH-06b2/SH-09. The player bundle is still opaque to the application pin; SH-01
+and SH-05/09 signatures remain pending.
 
 ## Target architecture decisions
 
