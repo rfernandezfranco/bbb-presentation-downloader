@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 from tempfile import mkdtemp
 import uuid
 import zipfile
@@ -100,7 +101,8 @@ def _verify_clean_sources(check_status=True):
             raise ValueError('Release builds require a clean Git worktree with a commit')
     blobs = _head_blobs()
     required = ['bbb_presentation_downloader/' + name for name in APPLICATION_FILES]
-    required += ['Start.bat', 'Start.command', 'Start.sh', 'LICENSE', 'tools/player-lock.json']
+    required += ['Start.bat', 'Start.command', 'Start.sh', 'LICENSE', 'tools/player-lock.json',
+                 'tools/player-package.json', 'tools/player-package-lock.json']
     required += [path.relative_to(ROOT).as_posix()
                  for path in sorted((ROOT / 'tools/player-overrides').rglob('*'))
                  if path.is_file()]
@@ -127,7 +129,30 @@ def _player_lock():
     return lock, hashlib.sha256(body).hexdigest()
 
 
+def _verify_player_source(lock):
+    player_zip = ROOT / 'bbb_presentation_downloader/resources/player.zip'
+    try:
+        with zipfile.ZipFile(player_zip) as archive:
+            source = archive.read('sources/bbb-playback.tar.gz')
+        if hashlib.sha256(source).hexdigest() != lock['player'].get('source_archive_sha256'):
+            raise ValueError('Player source archive does not match the lock')
+        with tarfile.open(fileobj=io.BytesIO(source), mode='r:gz') as archive:
+            package_lock = archive.extractfile('bbb-playback/package-lock.json').read()
+            package_json = archive.extractfile('bbb-playback/package.json').read()
+        tracked_lock = (ROOT / 'tools/player-package-lock.json').read_bytes()
+        tracked_package = (ROOT / 'tools/player-package.json').read_bytes()
+        if (hashlib.sha256(package_lock).hexdigest() != lock['player'].get('package_lock_sha256')
+                or tracked_lock != package_lock):
+            raise ValueError('Player package lock does not match the reviewed lock')
+        if (hashlib.sha256(package_json).hexdigest() != lock['player'].get('package_json_sha256')
+                or tracked_package != package_json):
+            raise ValueError('Player package metadata does not match the review')
+    except (OSError, KeyError, TypeError, zipfile.BadZipFile, tarfile.TarError):
+        raise ValueError('Player source provenance is missing or invalid') from None
+
+
 def _player_metadata(lock):
+    _verify_player_source(lock)
     sys.path.insert(0, str(ROOT))
     from bbb_presentation_downloader.player import _bundle
     metadata, files = _bundle()

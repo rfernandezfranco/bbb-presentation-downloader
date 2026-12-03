@@ -17,8 +17,10 @@
 - Reference tag: `v5.5.0`.
 - Pinned commit: `a55b2d29451d3eca53796f9574dab70c69f81465`.
 - `tools/player-lock.json` pins the lockfile hash and additional asset packages
-  with their integrity values. Do not confuse the player version with the
-  BBB server version.
+  with their integrity values. `tools/player-package.json` and
+  `tools/player-package-lock.json` are tracked copies of the reviewed metadata;
+  packaging verifies them against the source archive. Do not confuse the player
+  version with the BBB server version.
 - Upstream license: LGPL-3.0; preserved in generated archives.
 - Format sources: `src/config.js`, `src/utils/builder.js`,
   `src/utils/data/storage.js`, `src/components/screenshare/index.js`.

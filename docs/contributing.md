@@ -63,11 +63,12 @@ For a release build, use `--require-clean`; it rejects a dirty worktree or a
 directory without Git. `python3 tools/package_app.py --verify DIR` checks the
 published checksums, the embedded application bytes and the provenance record.
 The application ZIP and launcher are byte-reproducible for the same source,
-player bytes, CPython runtime and deterministic writer. The SBOM currently
-treats the player as an opaque pinned bundle and does not enumerate its npm
-transitive dependencies. The build record is local, unsigned evidence, not a
-signature, SCA result or trust anchor; those remain SH-09 work. Rebuilding the
-player itself remains non-reproducible and is outside this packaging slice.
+player bytes, CPython runtime and deterministic writer. The release SBOM treats the player as an
+opaque pinned bundle; `tools/supply_chain.py` separately emits the complete npm
+dependency inventory from the tracked player lock. The build record is local,
+unsigned evidence, not a signature, SCA result or trust anchor; signatures,
+trust-anchor setup and fail-closed SCA remain SH-09 work. Rebuilding the player
+itself remains non-reproducible and is outside this packaging slice.
 
 ## Rebuild the included player
 

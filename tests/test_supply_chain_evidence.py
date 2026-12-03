@@ -1,0 +1,44 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from tools import supply_chain
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class SupplyChainEvidenceTests(unittest.TestCase):
+    def test_dependency_sbom_covers_lock_and_uses_unique_ids(self):
+        lock = json.loads((ROOT / "tools/player-package-lock.json").read_text())
+        packages = supply_chain.player_packages(lock)
+        self.assertEqual(len(packages), len(lock["packages"]) - 0)
+        sbom = supply_chain.player_sbom(packages, "a" * 64)
+        ids = [item["SPDXID"] for item in sbom["packages"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(any(item["name"] == "bbb-playback" for item in sbom["packages"]))
+        purls = [item["externalRefs"][0]["referenceLocator"] for item in sbom["packages"]
+                 if item["SPDXID"] != "SPDXRef-Package-npm-root"]
+        self.assertTrue(all(purl.startswith("pkg:npm/") for purl in purls))
+        self.assertTrue(any("pkg:npm/%40babel/code-frame@" in purl for purl in purls))
+        self.assertEqual(sbom, supply_chain.player_sbom(packages, "a" * 64))
+
+    def test_audit_threshold_and_missing_data_fail_closed(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audit = root / "audit.json"
+            audit.write_text(json.dumps({"vulnerabilities": {
+                "safe": {"severity": "low", "range": "1", "via": []},
+                "bad": {"severity": "high", "range": "1", "via": [{
+                    "source": 1, "title": "fixture", "url": "https://example.invalid", "severity": "high"}]},
+            }}))
+            report = supply_chain.parse_audit(audit)
+            self.assertEqual(report["counts"]["high"], 1)
+            with self.assertRaises(ValueError):
+                supply_chain.fail_threshold(report, "high")
+            supply_chain.fail_threshold(report, "critical")
+            bad = root / "bad.json"
+            bad.write_text("{}")
+            with self.assertRaises(ValueError):
+                supply_chain.parse_audit(bad)

@@ -6,7 +6,7 @@
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **204 tests passed**, with no skips.
+- Full Python suite: **210 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The player bundle was rebuilt from the pinned upstream revision with ten
   maintained overrides. The source archive contains the sanitizer, content
@@ -42,12 +42,43 @@ URL/style policy; the remaining matrix and Trusted Types stay pending. SH-06
 remains Partial.
 
 
+
+## Dependency evidence and CI policy
+
+Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **210 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- The reviewed player package lock and package metadata are tracked and their
+  hashes are recorded in `tools/player-lock.json`; packaging verifies the source
+  archive, embedded lock and tracked lock before release evidence is generated.
+- `tools/supply_chain.py` emits a deterministic SPDX inventory for all 1,769
+  lock entries (including duplicate versions and build/optional scopes) with
+  declared license expressions or `NOASSERTION`, npm purls and integrity
+  comments. It also normalizes npm audit output into a report with 2 critical,
+  7 high, 2 moderate and 1 low findings for the current pinned player.
+- The SCA report is deliberately **report-only** in this slice; the CI command
+  uses `npm audit --omit=optional`. A clean-cache run observed 2 critical,
+  7 high, 2 moderate and 1 low findings; counts can vary with the npm advisory
+  cache. A fail-closed policy and exact owner/expiry exceptions require
+  remediation decisions.
+- The CI workflow uses SHA-pinned actions, read-only permissions, fixed runner
+  and tool lines, full Python/Node tests, two `--require-clean` package builds
+  compared byte-for-byte, `--verify`, dependency evidence and the SCA report.
+  Workflow policy tests check action pinning, permissions, clean release builds
+  and the absence of `pull_request_target`/write-all/secrets inheritance.
+
+Not covered: signature/attestation and trust-anchor setup, key custody,
+fail-closed SCA and remediation/exception workflow, player rebuild
+reproducibility, Firefox/Safari/real BBB, clean-machine release publication and
+independent signed-release review. SH-09 remains Partial.
+
 ## SVG/TLdraw content policy
 
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **204 tests passed**, with no skips.
+- Full Python suite: **210 tests passed**, with no skips.
 - The player was rebuilt with the `sh06b2-content-policy-v1` overrides. The
   source tar, override manifest, player metadata, lock, bundle and application
   pin agree on revision, adaptation and override digest; bundle/pin also agree
@@ -104,10 +135,13 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
   sources are rejected, and the existing distribution test passes offline with
   an empty `PATH`.
 
-Not covered: external signing/trust anchor, key custody, dependency
-vulnerability/license SCA, CI isolation, player rebuild reproducibility, player
-dependency SBOM, cross-platform zlib/build reproducibility, security policy and
-public verification. Local checksums/provenance do not establish authenticity.
+Not covered in that earlier slice: external signing/trust anchor, key custody,
+dependency vulnerability/license SCA, CI isolation, player rebuild
+reproducibility, complete player-build dependency SBOM, cross-platform
+zlib/build reproducibility, security policy and public verification. Delivery 14
+subsequently added a tracked dependency inventory, report-only SCA and CI;
+signatures, fail-closed SCA and player rebuild reproducibility remain. Local
+checksums/provenance do not establish authenticity.
 SH-09 remains Partial.
 
 ## Verified consumption and durable metadata

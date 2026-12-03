@@ -305,8 +305,9 @@ and notices, and SHA-256 verification of the bundled player before extraction.
 
 Remaining risks include:
 
-- No external signature or trust anchor; SH-09a now publishes local checksums,
-  an SPDX SBOM and an unsigned build record, but these are not authenticity.
+- No external signature or trust anchor yet; SH-09a/b1 publishes local
+  checksums, SPDX evidence, a dependency inventory and an unsigned build record,
+  but these are not authenticity. SCA is report-only with unresolved findings.
 - Runtime bundle checks establish internal consistency, not authenticity against
   an independently trusted expected digest.
 - Application packaging now uses an explicit reviewed inventory and deterministic
@@ -314,8 +315,9 @@ Remaining risks include:
   record dirty state.
 - Build tooling executes installed JavaScript tooling while inheriting most of
   the maintainer environment.
-- No complete reproducible dependency vulnerability scan or player dependency
-  SBOM was available for this assessment; these remain pending.
+- A tracked player lock and dependency inventory now exist, and SCA is reported
+  in CI; fail-closed remediation, a complete reproducible dependency scan and a
+  player-build SBOM remain pending.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and

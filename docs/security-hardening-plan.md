@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, SBOM (application/player-opaque/assets), checksums and unsigned build record; SCA, signatures, key custody, CI and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, unsigned build record, tracked player lock, dependency SBOM, report-only SCA and CI; signatures/trust anchor, fail-closed SCA, key custody and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Reproducible application packaging, SBOM scope and checksums shipped in Delivery 11; SCA, signatures/trust anchor, key custody, CI, player rebuild reproducibility, security policy and public verification remain. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums and dependency SBOM/report-only SCA/CI shipped in Deliveries 11 and 14; signatures/trust anchor, fail-closed SCA, key custody and player rebuild reproducibility remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -511,6 +511,34 @@ TLdraw have many direct `innerHTML` sinks. Malicious captions/polls/media
 fixtures, Firefox/Safari, real BBB matrix, cross-origin isolation, reply browser
 coverage and byte-reproducible player rebuilds remain pending. SH-01 and
 SH-05/09 signatures also remain.
+
+### Delivery 14: dependency evidence and CI, 2026-12-03
+
+Implemented as SH-09b1:
+
+- Track `tools/player-package.json` and `tools/player-package-lock.json`; the
+  player lock now records source-archive and package metadata hashes. Packaging
+  verifies the source tar, embedded npm lock, tracked lock and tracked package
+  metadata before generating release evidence.
+- Generate a deterministic SPDX dependency inventory from the reviewed player
+  lock (`tools/supply_chain.py`). It preserves install paths, duplicate package
+  versions, declared licenses or `NOASSERTION`, npm purls and integrity comments.
+- Normalize `npm audit --package-lock-only` output into a report with severity
+  counts and advisory details. This slice is **report-only**: the current lock
+  has two critical and seven high findings, so it is not yet a fail-closed gate
+  and exceptions/remediation remain open.
+- Add a read-only GitHub Actions CI workflow with SHA-pinned actions, fixed
+  Ubuntu/Python/Node lines, full Python/Node tests, two clean package builds,
+  reproducibility comparison, `--verify`, dependency evidence and SCA report
+  artifacts.
+- Add a public `SECURITY.md` with GitHub private vulnerability reporting and
+  sensitive-data guidance. The repository is now public; signature/attestation
+  work can use GitHub/Sigstore keyless identity later.
+
+SH-09 remains Partial. Signatures/trust anchor, key custody, fail-closed SCA,
+dependency remediation/exceptions, player rebuild reproducibility, release
+publication and independent review of signed artifacts remain for SH-09b2.
+SH-01/SH-05 activation still depends on those items.
 
 ## Target architecture decisions
 

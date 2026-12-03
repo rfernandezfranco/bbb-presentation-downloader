@@ -6,7 +6,10 @@
     "package_lock_sha256": "9919f9c620033c597fd915baf9edd0f5b9170e54ecc25de2b12b70ff53e7165a",
     "adaptation": "sh06b2-content-policy-v1",
     "overrides_sha256": "29411962e6e24d18a3bbba96b705576347e9efe8edd05e659adc449b9b537726",
-    "version": "5.5.0"
+    "version": "5.5.0",
+    "source_archive_sha256": "a64d64c3da9513f915db052aa9f6b6f6dae4d6112a00353f5893b17466a6e10a",
+    "package_json_sha256": "d8f363e98543c3453d49fd16718b0ab09fb353f48c78dd9c4c842e7e4185c675",
+    "package_lock_path": "tools/player-package-lock.json"
   },
   "assets": [
     {

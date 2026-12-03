@@ -1,0 +1,87 @@
+{
+  "name": "bbb-playback",
+  "version": "5.5.0",
+  "homepage": "/playback/presentation/2.3",
+  "dependencies": {
+    "@bigbluebutton/tldraw": "^2.0.0-alpha.36",
+    "bowser": "^2.11.0",
+    "classnames": "^2.3.1",
+    "darkreader": "^4.9.46",
+    "dompurify": "^3.3.0",
+    "linkify-react": "^4.3.2",
+    "linkifyjs": "^4.3.2",
+    "prop-types": "^15.8.1",
+    "react": "^18.1.0",
+    "react-dom": "^18.1.0",
+    "react-intl": "^6.2.5",
+    "react-router-dom": "^7.18.4",
+    "react-sizeme": "^3.0.2",
+    "recharts": "^2.12.7",
+    "sass": "^1.52.1",
+    "semver": "^7.5.2",
+    "styled-components": "~6.3.12",
+    "tldraw-v1": "npm:@tldraw/tldraw@^1.2.7",
+    "video.js": "^7.21.1",
+    "videojs-seek-buttons": "^3.0.1"
+  },
+  "devDependencies": {
+    "react-scripts": "^5.0.1"
+  },
+  "overrides": {
+    "nth-check": "2.0.1",
+    "@svgr/webpack": "6.5.1",
+    "resolve-url-loader": "5.0.0",
+    "postcss": "8.5.23",
+    "serialize-javascript": "7.1.4",
+    "uuid": "11.1.1",
+    "@tootallnate/once": "2.0.1",
+    "webpack-dev-server": "4.15.2"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "start:proxy": "bash start-proxy.sh",
+    "build": "react-scripts build",
+    "test": "react-scripts test"
+  },
+  "eslintConfig": {
+    "extends": "react-app"
+  },
+  "jest": {
+    "transformIgnorePatterns": [
+      "node_modules/(?!(?:.*/)?nanoid/)",
+      "^.+\\.module\\.(css|sass|scss)$"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bigbluebutton/bbb-playback.git"
+  },
+  "keywords": [
+    "bigbluebutton",
+    "playback"
+  ],
+  "author": "Pedro Beschorner Marin <pedrobmarin@gmail.com>",
+  "license": "LGPL-3.0",
+  "bugs": {
+    "url": "https://github.com/bigbluebutton/bbb-playback/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "core-js": false,
+    "core-js-pure": false
+  }
+}

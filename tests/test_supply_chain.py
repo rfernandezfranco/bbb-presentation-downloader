@@ -121,12 +121,30 @@ class SupplyChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package_app._verify_release(symlinked)
 
+    def test_player_source_tamper_is_rejected(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            resources = root / "bbb_presentation_downloader/resources"
+            resources.mkdir(parents=True)
+            shutil.copyfile(package_app.ROOT / "bbb_presentation_downloader/resources/player.zip",
+                            resources / "player.zip")
+            (root / "tools").mkdir()
+            for name in ("player-lock.json", "player-package.json", "player-package-lock.json"):
+                shutil.copyfile(package_app.ROOT / "tools" / name, root / "tools" / name)
+            lock = json.loads((root / "tools/player-lock.json").read_text())
+            with patch.object(package_app, "ROOT", root):
+                package_app._verify_player_source(lock)
+                (root / "tools/player-package.json").write_text("{}\n")
+                with self.assertRaises(ValueError):
+                    package_app._verify_player_source(lock)
+
     def test_require_clean_rejects_assume_unchanged_worktree_changes(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             shutil.copytree(package_app.ROOT / "bbb_presentation_downloader", root / "bbb_presentation_downloader")
             (root / "tools").mkdir()
-            shutil.copyfile(package_app.ROOT / "tools/player-lock.json", root / "tools/player-lock.json")
+            for name in ("player-lock.json", "player-package.json", "player-package-lock.json"):
+                shutil.copyfile(package_app.ROOT / "tools" / name, root / "tools" / name)
             shutil.copytree(package_app.ROOT / "tools/player-overrides", root / "tools/player-overrides")
             for name in ("Start.bat", "Start.command", "Start.sh", "LICENSE", ".gitignore"):
                 shutil.copyfile(package_app.ROOT / name, root / name)
