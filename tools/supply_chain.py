@@ -138,11 +138,16 @@ def parse_audit(path):
                     "url": detail.get("url"),
                     "severity": detail.get("severity"),
                 })
+        severity = item.get("severity")
+        if severity not in SEVERITIES:
+            raise ValueError("audit finding has an unknown severity")
         findings.append({
             "package": name,
-            "severity": item.get("severity"),
+            "severity": severity,
             "range": item.get("range"),
             "advisories": advisories,
+            "via_packages": [detail for detail in (via if isinstance(via, list) else [])
+                             if isinstance(detail, str)],
         })
     counts = {severity: sum(1 for item in findings if item["severity"] == severity)
               for severity in SEVERITIES}
@@ -165,11 +170,13 @@ def load_exceptions(path):
         expires = item.get("expires")
         reason = item.get("reason")
         advisories = item.get("advisories", [])
+        via = item.get("via", [])
         if (not isinstance(package, str) or not package or "*" in package
                 or not isinstance(owner, str) or not owner
                 or not isinstance(reason, str) or not reason
                 or not isinstance(advisories, list)
-                or any(not isinstance(value, str) or not value for value in advisories)):
+                or not isinstance(via, list)
+                or any(not isinstance(value, str) or not value for value in advisories + via)):
             raise ValueError("invalid SCA exception fields")
         try:
             expiry = dt.date.fromisoformat(expires)
@@ -180,8 +187,9 @@ def load_exceptions(path):
             raise ValueError("duplicate SCA exception")
         seen.add(key)
         result.append({"package": package, "range": item.get("range"),
-                       "advisories": set(advisories), "owner": owner,
-                       "expires": expiry, "reason": reason})
+                       "advisories": set(advisories),
+                       "via_packages": set(via),
+                       "owner": owner, "expires": expiry, "reason": reason})
     return result
 
 
@@ -198,7 +206,9 @@ def apply_exceptions(report, exceptions, now=None):
         match = next((item for item in exceptions
                       if item["package"] == finding["package"]
                       and item["range"] == finding.get("range")
-                      and item["advisories"] == advisory_ids), None)
+                      and item["advisories"] == advisory_ids
+                      and (advisory_ids or item["via_packages"] == set(
+                          finding.get("via_packages", [])))), None)
         if match is None:
             remaining.append(finding)
         else:
@@ -209,7 +219,7 @@ def apply_exceptions(report, exceptions, now=None):
 
 def fail_threshold(report, threshold, exceptions=None, now=None):
     if threshold == "none":
-        return report
+        return {"findings": report["findings"], "suppressed": []}
     rank = SEVERITIES.index(threshold)
     findings = report["findings"]
     suppressed = []
@@ -226,6 +236,7 @@ def main(argv=None):
     parser.add_argument("--package-lock", type=Path, default=DEFAULT_PACKAGE_LOCK)
     parser.add_argument("--audit-file", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--prefix", default="")
     parser.add_argument("--fail-on", choices=("none",) + SEVERITIES, default="none")
     parser.add_argument("--exceptions", type=Path)
     parser.add_argument("--now", type=dt.date.fromisoformat)
@@ -240,7 +251,8 @@ def main(argv=None):
             source_hash = player_lock.get("player", {}).get("source_archive_sha256")
         sbom = player_sbom(packages, lock_hash, source_hash)
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        (args.output_dir / "player-dependencies.spdx.json").write_text(
+        prefix = (args.prefix + "-") if args.prefix else ""
+        (args.output_dir / (prefix + "player-dependencies.spdx.json")).write_text(
             json.dumps(sbom, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         result = {"packages": len(packages), "lock_sha256": lock_hash}
         if args.audit_file:
@@ -250,7 +262,7 @@ def main(argv=None):
             outcome = fail_threshold(report, args.fail_on, exceptions, args.now)
             report["suppressed"] = outcome["suppressed"] if outcome else []
             report["remaining"] = outcome["findings"] if outcome else report["findings"]
-            (args.output_dir / "sca-report.json").write_text(
+            (args.output_dir / (prefix + "sca-report.json")).write_text(
                 json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             result["sca"] = report["counts"]
         print(json.dumps(result, sort_keys=True))

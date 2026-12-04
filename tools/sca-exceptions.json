@@ -7,15 +7,21 @@
       "advisories": [],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Pinned react-scripts build-chain dependency; not shipped in the player runtime; upgrade remains pending."
+      "reason": "Pinned react-scripts build-chain dependency; not shipped in the player runtime; upgrade remains pending.",
+      "via": [
+        "webpack-dev-server"
+      ]
     },
     {
       "package": "node-forge",
       "range": "<=1.4.3",
-      "advisories": ["https://github.com/advisories/GHSA-w73w-hhm4-q25p"],
+      "advisories": [
+        "https://github.com/advisories/GHSA-w73w-hhm4-q25p"
+      ],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Pinned build-chain dependency; not shipped in the player runtime; upgrade remains pending."
+      "reason": "Pinned build-chain dependency; not shipped in the player runtime; upgrade remains pending.",
+      "via": []
     },
     {
       "package": "react-scripts",
@@ -23,7 +29,10 @@
       "advisories": [],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only toolchain pinned by the upstream player; not shipped in the player runtime."
+      "reason": "Build-only toolchain pinned by the upstream player; not shipped in the player runtime.",
+      "via": [
+        "webpack-dev-server"
+      ]
     },
     {
       "package": "sockjs",
@@ -31,15 +40,21 @@
       "advisories": [],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Transitive build-only dependency of react-scripts; not shipped in the player runtime."
+      "reason": "Transitive build-only dependency of react-scripts; not shipped in the player runtime.",
+      "via": [
+        "websocket-driver"
+      ]
     },
     {
       "package": "webpack-dev-middleware",
       "range": "<7.4.6",
-      "advisories": ["https://github.com/advisories/GHSA-g84c-rxfj-3j2c"],
+      "advisories": [
+        "https://github.com/advisories/GHSA-g84c-rxfj-3j2c"
+      ],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime."
+      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
+      "via": []
     },
     {
       "package": "webpack-dev-server",
@@ -54,7 +69,8 @@
       ],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime."
+      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
+      "via": []
     },
     {
       "package": "websocket-driver",
@@ -69,7 +85,8 @@
       ],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime."
+      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
+      "via": []
     }
   ]
 }

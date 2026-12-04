@@ -24,6 +24,20 @@ class SupplyChainEvidenceTests(unittest.TestCase):
         self.assertTrue(any("pkg:npm/%40babel/code-frame@" in purl for purl in purls))
         self.assertEqual(sbom, supply_chain.player_sbom(packages, "a" * 64))
 
+    def test_evidence_prefixes_are_unique(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for prefix in ("runtime", "build"):
+                result = supply_chain.main([
+                    "--output-dir", str(root / prefix), "--prefix", prefix,
+                ])
+                self.assertEqual(result, 0)
+            runtime = {path.name for path in (root / "runtime").iterdir()}
+            build = {path.name for path in (root / "build").iterdir()}
+            self.assertFalse(runtime & build)
+            self.assertIn("runtime-player-dependencies.spdx.json", runtime)
+            self.assertIn("build-player-dependencies.spdx.json", build)
+
     def test_exact_exceptions_suppress_only_matching_findings(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -62,3 +76,9 @@ class SupplyChainEvidenceTests(unittest.TestCase):
             bad.write_text("{}")
             with self.assertRaises(ValueError):
                 supply_chain.parse_audit(bad)
+            unknown = root / "unknown.json"
+            unknown.write_text(json.dumps({"vulnerabilities": {
+                "bad": {"severity": "unknown", "range": "1", "via": []},
+            }}))
+            with self.assertRaises(ValueError):
+                supply_chain.parse_audit(unknown)
