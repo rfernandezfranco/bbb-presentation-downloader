@@ -307,9 +307,11 @@ Remaining risks include:
 
 - SH-09a/b1 publishes local checksums, SPDX evidence, a dependency inventory and
   an unsigned build record. SH-09b2 adds keyless GitHub/Sigstore release
-  attestations in a tag workflow; no release has yet been attested and locally
-  generated artifacts remain local evidence, not authenticity. SCA gates
-  runtime and build chains with exact build-only exceptions and owner/expiry.
+  attestations in a tag workflow; test tag `v0.0.0` was independent-verified,
+  but locally generated artifacts remain local evidence, not authenticity. SCA gates cover
+  runtime and build chains; the current build chain has no critical, high or low
+  findings and three moderate development-server-only findings below the high
+  gate.
 - Runtime bundle checks establish internal consistency, not authenticity against
   an independently trusted expected digest.
 - Application packaging now uses an explicit reviewed inventory and deterministic
@@ -317,9 +319,9 @@ Remaining risks include:
   record dirty state.
 - Build tooling executes installed JavaScript tooling while inheriting most of
   the maintainer environment.
-- A tracked player lock and dependency inventory now exist, and SCA is reported
-  in CI; fail-closed remediation, a complete reproducible dependency scan and a
-  player-build SBOM remain pending.
+- A tracked player lock, dependency inventory and fail-closed runtime/build SCA
+  gates now exist. Remaining SH-09 work is independent CI for the current player
+  pin, cross-platform rebuild evidence and production release governance.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and

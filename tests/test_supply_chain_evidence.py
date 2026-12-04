@@ -24,6 +24,21 @@ class SupplyChainEvidenceTests(unittest.TestCase):
         self.assertTrue(any("pkg:npm/%40babel/code-frame@" in purl for purl in purls))
         self.assertEqual(sbom, supply_chain.player_sbom(packages, "a" * 64))
 
+    def test_reviewed_player_lock_tracks_remediated_build_chain(self):
+        lock = json.loads((ROOT / "tools/player-package-lock.json").read_text())
+        versions = {item["name"]: item["version"]
+                    for item in supply_chain.player_packages(lock)}
+        self.assertEqual(versions["node-forge"], "1.4.4")
+        self.assertEqual(versions["webpack-dev-middleware"], "7.4.6")
+        self.assertEqual(versions["websocket-driver"], "0.8.3")
+        self.assertEqual(versions["webpack-dev-server"], "4.15.2")
+        exceptions = json.loads((ROOT / "tools/sca-exceptions.json").read_text())
+        self.assertEqual({item["package"] for item in exceptions["exceptions"]},
+                         {"@pmmmwh/react-refresh-webpack-plugin", "react-scripts",
+                          "webpack-dev-server"})
+        self.assertTrue(all(item["owner"] and item["expires"]
+                            for item in exceptions["exceptions"]))
+
     def test_evidence_prefixes_are_unique(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

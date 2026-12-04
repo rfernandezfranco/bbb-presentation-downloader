@@ -7,21 +7,10 @@
       "advisories": [],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Pinned react-scripts build-chain dependency; not shipped in the player runtime; upgrade remains pending.",
+      "reason": "Build-only CRA development-server chain; not shipped in the player runtime; WDS 4 is retained for react-scripts start compatibility.",
       "via": [
         "webpack-dev-server"
       ]
-    },
-    {
-      "package": "node-forge",
-      "range": "<=1.4.3",
-      "advisories": [
-        "https://github.com/advisories/GHSA-w73w-hhm4-q25p"
-      ],
-      "owner": "rfernandezfranco",
-      "expires": "2027-03-03",
-      "reason": "Pinned build-chain dependency; not shipped in the player runtime; upgrade remains pending.",
-      "via": []
     },
     {
       "package": "react-scripts",
@@ -29,36 +18,14 @@
       "advisories": [],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only toolchain pinned by the upstream player; not shipped in the player runtime.",
+      "reason": "Build-only CRA development-server chain; not shipped in the player runtime; WDS 4 is retained for react-scripts start compatibility.",
       "via": [
         "webpack-dev-server"
       ]
     },
     {
-      "package": "sockjs",
-      "range": ">=0.3.20",
-      "advisories": [],
-      "owner": "rfernandezfranco",
-      "expires": "2027-03-03",
-      "reason": "Transitive build-only dependency of react-scripts; not shipped in the player runtime.",
-      "via": [
-        "websocket-driver"
-      ]
-    },
-    {
-      "package": "webpack-dev-middleware",
-      "range": "<7.4.6",
-      "advisories": [
-        "https://github.com/advisories/GHSA-g84c-rxfj-3j2c"
-      ],
-      "owner": "rfernandezfranco",
-      "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
-      "via": []
-    },
-    {
       "package": "webpack-dev-server",
-      "range": "<=5.2.7",
+      "range": "<=5.2.5",
       "advisories": [
         "https://github.com/advisories/GHSA-9jgg-88mc-972h",
         "https://github.com/advisories/GHSA-4v9v-hfq4-rm2v",
@@ -69,23 +36,7 @@
       ],
       "owner": "rfernandezfranco",
       "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
-      "via": []
-    },
-    {
-      "package": "websocket-driver",
-      "range": "<=0.8.1",
-      "advisories": [
-        "https://github.com/advisories/GHSA-c4gv-fww2-jp3r",
-        "https://github.com/advisories/GHSA-v36f-rjg3-3v46",
-        "https://github.com/advisories/GHSA-9g4r-f5gq-qjrr",
-        "https://github.com/advisories/GHSA-7487-9gcw-9w8w",
-        "https://github.com/advisories/GHSA-v674-7268-hvqh",
-        "https://github.com/advisories/GHSA-j7r2-xppq-m353"
-      ],
-      "owner": "rfernandezfranco",
-      "expires": "2027-03-03",
-      "reason": "Build-only dependency of the pinned development server; not shipped in the player runtime.",
+      "reason": "Build-only CRA development-server chain; not shipped in the player runtime; WDS 4 is retained for react-scripts start compatibility.",
       "via": []
     }
   ]

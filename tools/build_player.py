@@ -163,8 +163,13 @@ def build(source, work, output):
 
     if hashlib.sha256((work / "package-lock.json").read_bytes()).hexdigest() != lock["player"].get("upstream_package_lock_sha256"):
         raise ValueError("Unexpected upstream dependency lockfile")
-    if hashlib.sha256((work / "package.json").read_bytes()).hexdigest() != lock["player"].get("package_json_sha256"):
+    upstream_package = (work / "package.json").read_bytes()
+    if hashlib.sha256(upstream_package).hexdigest() != lock["player"].get("upstream_package_json_sha256"):
         raise ValueError("Upstream package metadata does not match player-lock.json")
+    tracked_package = (HERE / "player-package.json").read_bytes()
+    if hashlib.sha256(tracked_package).hexdigest() != lock["player"].get("package_json_sha256"):
+        raise ValueError("Tracked player package metadata does not match player-lock.json")
+    write(work, "package.json", tracked_package)
     tracked_lock = (HERE / "player-package-lock.json").read_bytes()
     if hashlib.sha256(tracked_lock).hexdigest() != lock["player"].get("package_lock_sha256"):
         raise ValueError("Tracked player package lock does not match player-lock.json")
@@ -276,6 +281,7 @@ def build(source, work, output):
         ("bundle_player.py", (HERE / "bundle_player.py").read_bytes(), 0o644),
         ("player-lock.json", (json.dumps(embedded_lock, indent=2) + "\n").encode(), 0o644),
         ("player-package.json", (HERE / "player-package.json").read_bytes(), 0o644),
+        ("upstream-package.json", upstream_package, 0o644),
         ("bbb-playback-LICENSE", (work / "LICENSE").read_bytes(), 0o644),
     ])
     sources = work / "build/sources"

@@ -73,8 +73,48 @@ Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
   and metadata `cda0cd055ec99441d05f224c64f00ed67ee158d3bf4dfa5374627e2f88a470f8`.
   The main CI workflow run `47417909810` passed on the same commit.
 
-Not covered: cross-platform Node/filesystem behavior, the complete SCA
-dependency remediation, and a production release. SH-09 remains Partial.
+Not covered: cross-platform Node/filesystem behavior and a production release.
+Delivery 18 later completed the build-only SCA remediation and rebuilt the
+player; the current pin awaits another independent CI run. SH-09 remains
+Partial.
+
+## Build-chain SCA remediation
+
+Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
+
+- Full Python suite: **221 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- The reviewed `tools/player-package.json` is now applied before `npm ci`.
+  Upstream package metadata is still verified against
+  `upstream_package_json_sha256`; the applied manifest and regenerated lock are
+  pinned by `package_json_sha256` and `package_lock_sha256`. The build-only
+  overrides update `webpack-dev-middleware` to 7.4.6, `websocket-driver` to
+  0.8.3 and `node-forge` to 1.4.4 while retaining the compatible
+  `webpack-dev-server` 4.15.2 development server.
+- `npm audit --package-lock-only --omit=dev` is clean. The full build-chain audit
+  has 0 critical, 0 high, 0 low and 3 moderate findings, all in the retained
+  development-server chain. Exact owner/expiry records in
+  `tools/sca-exceptions.json` cover those three moderate findings; no exception
+  suppresses a critical, high or low finding.
+- Two clean local rebuilds produced byte-identical source tar
+  `44e6c18d4e709d6e05f5b2c415d5d5bb8a49bce3d469759ad5233d99dc8b3423`,
+  player ZIP
+  `8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80`
+  (12,555,655 bytes) and metadata
+  `52d21f4bd78cf3e618e1a9dcf55c719214f2c823e3afc7dce0344f2de99e45fa`.
+  The reviewed package manifest is
+  `8936f941f165090553dfa61c4e62210383f86bd365a86ace473e876d2b702037`
+  and the lock is
+  `ebe3fd1b50fc9427025330c5ebd993ed0671cb27968b45571b6eb212834d20b9`.
+  The archive also carries the unchanged upstream package metadata and packaging
+  verifies its pinned hash.
+- `BUNDLE_PIN`, `player-bundle.json`, application packaging, provenance and the
+  rebuild verifier agree on the new player. A polling-mode `npm start` smoke test
+  served the development page successfully; the host's inotify limit still
+  emitted watcher warnings, so the build path remains the verified path.
+
+Not covered: independent CI for the current SH-09d pin, cross-platform
+Node/filesystem behavior, and a production release. SH-09 remains Partial.
 
 ## Release attestation workflow
 
@@ -115,7 +155,9 @@ BBB and clean-machine release installation. SH-09 remains Partial.
 
 ## Dependency evidence and CI policy
 
-Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
+Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2. These are
+pre-SH-09d results; current lock and audit results are in the Build-chain SCA
+remediation section above.
 
 - Full Python suite: **217 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
@@ -125,13 +167,14 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 - `tools/supply_chain.py` emits a deterministic SPDX inventory for all 1,769
   lock entries (including duplicate versions and build/optional scopes) with
   declared license expressions or `NOASSERTION`, npm purls and integrity
-  comments. The updated lock removes five prior findings; the full build-chain
-  report currently has 1 critical, 3 high, 2 moderate and 1 low finding.
-- SCA is fail-closed in CI: the runtime audit (`--omit=dev`) is clean; the full
-  build-chain audit has 1 critical, 3 high, 2 moderate and 1 low finding after
-  the lock update, all suppressed only by exact build-only exceptions with owner
-  and expiry (`tools/sca-exceptions.json`). Counts can vary with the npm
-  advisory cache.
+  comments. At that time the lock removed five prior findings and the full
+  build-chain report had 1 critical, 3 high, 2 moderate and 1 low finding.
+- SCA was fail-closed in CI: the runtime audit (`--omit=dev`) was clean; the
+  full build-chain audit had 1 critical, 3 high, 2 moderate and 1 low finding
+  after that lock update, all suppressed by exact build-only exceptions with
+  owner and expiry (`tools/sca-exceptions.json`). Counts can vary with the npm
+  advisory cache. Delivery 18 replaced these exceptions and the affected
+  dependency graph.
 - The CI workflow uses SHA-pinned actions, read-only permissions, fixed runner
   and tool lines, full Python/Node tests, two `--require-clean` package builds
   compared byte-for-byte, `--verify`, runtime/build SCA gates and dependency
@@ -140,11 +183,12 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
   `pull_request_target`/write-all/secrets inheritance.
 
 Not covered in that earlier slice: a real tagged release and independent
-verification of its attestation, key custody, remaining build-only SCA
+verification of its attestation, key custody, then-remaining build-only SCA
 remediation, player rebuild reproducibility, Firefox/Safari/real BBB and
 clean-machine release installation. Delivery 15 subsequently validated a test
-tag; production approval/retention and the remaining items still apply. SH-09
-remains Partial.
+tag; production approval/retention and the remaining items still apply.
+Delivery 18 later removed the build-only SCA exceptions and rebuilt the player;
+independent CI for that pin remains pending. SH-09 remains Partial.
 
 ## SVG/TLdraw content policy
 

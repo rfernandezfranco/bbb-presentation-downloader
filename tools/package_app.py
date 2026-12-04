@@ -140,6 +140,7 @@ def _verify_player_source(lock):
         with tarfile.open(fileobj=io.BytesIO(source), mode='r') as archive:
             package_lock = archive.extractfile('bbb-playback/package-lock.json').read()
             package_json = archive.extractfile('bbb-playback/package.json').read()
+            upstream_package = archive.extractfile('bbb-playback/upstream-package.json').read()
             embedded_lock = json.loads(archive.extractfile('bbb-playback/player-lock.json').read())
         expected_lock = json.loads(json.dumps(lock))
         expected_lock['player'].pop('source_archive_sha256', None)
@@ -153,6 +154,8 @@ def _verify_player_source(lock):
         if (hashlib.sha256(package_json).hexdigest() != lock['player'].get('package_json_sha256')
                 or tracked_package != package_json):
             raise ValueError('Player package metadata does not match the review')
+        if hashlib.sha256(upstream_package).hexdigest() != lock['player'].get('upstream_package_json_sha256'):
+            raise ValueError('Upstream player package metadata does not match the review')
     except (OSError, KeyError, TypeError, zipfile.BadZipFile, tarfile.TarError):
         raise ValueError('Player source provenance is missing or invalid') from None
 
@@ -329,8 +332,8 @@ def _sbom(app_entries, player_metadata, player_lock, app_hash, identity):
                      + str(player_metadata.get('revision'))
                      + '; adaptation ' + str(player_metadata.get('adaptation'))
                      + '; overrides SHA-256 ' + str(player_metadata.get('overrides_sha256'))
-                     + '. npm transitive dependencies are not enumerated pending '
-                     'the reproducible player-build slice.')},
+                     + '. npm transitive dependencies are enumerated in the '
+                     'separate player dependency SBOM.')},
         {'SPDXID': runtime_id, 'name': 'cpython',
          'versionInfo': platform.python_version(), 'downloadLocation': 'https://www.python.org/',
          'filesAnalyzed': False, 'licenseConcluded': 'NOASSERTION',
@@ -363,8 +366,8 @@ def _sbom(app_entries, player_metadata, player_lock, app_hash, identity):
                          'creators': ['Tool: bbb-presentation-downloader-supply-chain-1']},
         'documentDescribes': [app_id],
         'comment': ('Application SBOM. SCA and vulnerability scanning are not run here. '
-                    'Player npm transitive dependencies are not enumerated pending a '
-                    'dedicated player-build SBOM. Runtime is external.'),
+                    'Player npm transitive dependencies are enumerated in the separate '
+                    'player dependency SBOM. Runtime is external.'),
         'packages': packages,
         'files': files,
         'relationships': relationships,
@@ -415,7 +418,8 @@ def _provenance(app_entries, player_metadata, player_lock, lock_hash, identity,
             'scope': ('Same application source bytes, player bundle, CPython runtime '
                       'and deterministic ZIP writer produce identical application and '
                       'download bytes. Player rebuild is verified on the pinned local toolchain; '
-                      'independent CI evidence is pending and cross-platform builds remain out of scope.'),
+                      'independent CI evidence for the current pin is pending and '
+                      'cross-platform builds remain out of scope.'),
         },
     }
 

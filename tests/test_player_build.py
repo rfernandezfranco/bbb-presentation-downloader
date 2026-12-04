@@ -49,6 +49,34 @@ class PlayerBuildTests(unittest.TestCase):
         self.assertEqual(lock, current)
         self.assertEqual(outer_lock, current)
 
+    def test_shipped_build_uses_reviewed_package_metadata(self):
+        root = Path(__file__).resolve().parent.parent
+        lock = json.loads((root / "tools/player-lock.json").read_text())
+        with zipfile.ZipFile(root / "bbb_presentation_downloader/resources/player.zip") as archive:
+            with tarfile.open(fileobj=io.BytesIO(archive.read("sources/bbb-playback.tar")),
+                              mode="r") as tar:
+                package = tar.extractfile("bbb-playback/package.json").read()
+                package_lock = tar.extractfile("bbb-playback/package-lock.json").read()
+                reviewed = tar.extractfile("bbb-playback/player-package.json").read()
+                upstream = tar.extractfile("bbb-playback/upstream-package.json").read()
+        tracked = (root / "tools/player-package.json").read_bytes()
+        self.assertEqual(package, tracked)
+        self.assertEqual(reviewed, tracked)
+        self.assertEqual(hashlib.sha256(package).hexdigest(),
+                         lock["player"]["package_json_sha256"])
+        self.assertEqual(hashlib.sha256(package_lock).hexdigest(),
+                         lock["player"]["package_lock_sha256"])
+        self.assertNotEqual(lock["player"]["package_json_sha256"],
+                            lock["player"]["upstream_package_json_sha256"])
+        self.assertEqual(hashlib.sha256(upstream).hexdigest(),
+                         lock["player"]["upstream_package_json_sha256"])
+        self.assertNotEqual(package, upstream)
+        overrides = json.loads(package)["overrides"]
+        self.assertEqual(overrides["webpack-dev-server"], "4.15.2")
+        self.assertEqual(overrides["webpack-dev-middleware"], "7.4.6")
+        self.assertEqual(overrides["websocket-driver"], "0.8.3")
+        self.assertEqual(overrides["node-forge"], "1.4.4")
+
     def test_verifier_accepts_pinned_bundle_and_rejects_source_tamper(self):
         root = Path(__file__).resolve().parent.parent
         with TemporaryDirectory() as temporary:
@@ -79,12 +107,12 @@ class PlayerBuildTests(unittest.TestCase):
             pin = work / "player.py"
             pin_text = (root / "bbb_presentation_downloader/player.py").read_text()
             pin.write_text(pin_text.replace(
-                "52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc", "0" * 64))
+                "8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80", "0" * 64))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             pin.write_text(pin_text.replace("'version': '5.5.0', ", ""))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
-            pin.write_text(pin_text.replace("'sha256': '52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc'",
-                                            "'sha256': '52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc', 'extra': 1"))
+            pin.write_text(pin_text.replace("'sha256': '8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80'",
+                                            "'sha256': '8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80', 'extra': 1"))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             (build / "sources/bbb-playback.tar").write_bytes(source + b"x")
             self.assertEqual(verify_player_rebuild.main(args), 1)
