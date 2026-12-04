@@ -93,8 +93,8 @@ tracked `resources/player.zip` and `resources/player-bundle.json`; do not edit
 these generated assets by hand. Fixed ZIP timestamps and ordering make bundling
 the same already-built player files reproducible. The full player rebuild is
 byte-reproducible on the pinned Node/npm/Python toolchain with the
-deterministic tar and stored ZIP writers; independent CI and cross-platform
-rebuild evidence remain pending. Both the player source
+deterministic tar and stored ZIP writers; independent CI rebuild passed in
+run 47417909877, while cross-platform evidence remains pending. Both the player source
 and third-party notices are included in the bundle. Re-run application packaging
 after changing it. After reviewing a new player bundle, update the independent
 `BUNDLE_PIN` in `player.py` (revision, version, adaptation, overrides digest,

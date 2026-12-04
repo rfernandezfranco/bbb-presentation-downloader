@@ -23,8 +23,8 @@ Notable changes are recorded following Keep a Changelog.
   residual build-only remediation, key custody and independent/cross-platform
   player rebuild evidence remain pending. Add an independent two-variant CI
   player rebuild workflow with a compare job, a read-only rebuild verifier and
-  an uncompressed source tar with re-pinned hashes; the workflow awaits its
-  first GitHub run.
+  an uncompressed source tar with re-pinned hashes; the workflow passed its
+  first GitHub run (47417909877).
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

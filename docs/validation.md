@@ -64,13 +64,17 @@ Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
 - Tests cover deterministic source archives, canonical tar metadata, executable
   modes and deterministic stored player ZIPs.
 
-- The independent rebuild workflow `.github/workflows/player-rebuild.yml` is
-  added with two matrix jobs and a compare job; it has not yet been executed on
-  GitHub. The local verifier and workflow-policy tests pass.
+- The independent rebuild workflow `.github/workflows/player-rebuild.yml` ran
+  on GitHub Actions (run `47417909877`, commit
+  `d55ad46b89d8a2759991e98d9ea258b0f207a4fa`). Rebuild A, rebuild B and the
+  compare job passed. Both variants produced source tar
+  `c9805123ce9ea5104168ac42097dfb834ded098442792e15683289c3640afef0`,
+  player ZIP `52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc`
+  and metadata `cda0cd055ec99441d05f224c64f00ed67ee158d3bf4dfa5374627e2f88a470f8`.
+  The main CI workflow run `47417909810` passed on the same commit.
 
-Not covered: a real GitHub Actions rebuild run, cross-platform Node/filesystem
-behavior, the complete SCA dependency remediation, and a production release.
-SH-09 remains Partial.
+Not covered: cross-platform Node/filesystem behavior, the complete SCA
+dependency remediation, and a production release. SH-09 remains Partial.
 
 ## Release attestation workflow
 

@@ -21,7 +21,8 @@
   `tools/player-package-lock.json` are tracked copies of the reviewed metadata;
   packaging verifies them against the source archive. The player source archive
   and bundle are reproducible on the pinned Node/npm/Python toolchain;
-  independent CI and cross-platform rebuild evidence remain pending. Do not
+  independent CI rebuild passed in run 47417909877; cross-platform evidence
+  remains pending. Do not
   confuse the player version with the BBB server version.
 - Upstream license: LGPL-3.0; preserved in generated archives.
 - Format sources: `src/config.js`, `src/utils/builder.js`,
