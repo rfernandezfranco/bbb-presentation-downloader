@@ -46,7 +46,7 @@ remains Partial.
 
 ## Release attestation workflow
 
-Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
+Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
 
 - Full Python suite: **214 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
@@ -60,14 +60,26 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
   `GITHUB_SHA`, and a clean worktree. `actions/attest-build-provenance` signs
   keyless provenance over the release files through GitHub OIDC/Sigstore; no
   signing key or long-lived secret is stored in the repository.
-- `docs/release-verification.md` documents `gh attestation verify` using the
-  repository, signer workflow and tag identity, followed by checksum
-  verification. This workflow has not yet been executed by a tagged release.
+- The workflow was exercised with the test tag `v0.0.0` at commit
+  `4d6cd84e97fc590a169fdd879f198fcf82087b48`. The build, attestation and
+  publication jobs completed; every release and evidence asset was verified
+  with `gh attestation verify` using repository, signer workflow, source tag,
+  source digest and `--deny-self-hosted-runners`.
+- Verification output confirmed SLSA provenance v1, the expected GitHub source
+  repository/owner, `refs/tags/v0.0.0`, the release workflow SAN regex, the
+  GitHub Actions OIDC issuer and GitHub-hosted runner policy for all nine
+  assets. Artifact digests included: `pyz` `5ef4f9…0481`, `zip` `6e59c2…9b6f`,
+  application SBOM `945c17…42da`, provenance `fea949…b001`, `SHA256SUMS`
+  `fecc9c…cde9`, build dependency SBOM `9765a8…b550`, build SCA report
+  `2772d1…f01f`, runtime dependency SBOM `9765a8…b550`, and runtime SCA report
+  `4aca49…542f`.
+- `(cd release-dist && sha256sum -c SHA256SUMS)` matched the four payload files,
+  and `tools/package_app.py --verify release-dist` passed. The test release is
+  evidence only; it is not a production release.
 
-Not covered: a real tagged release and independent verification of its
-attestation, remaining build-only SCA exceptions/remediation, player rebuild
-reproducibility, Firefox/Safari/real BBB and clean-machine release installation.
-SH-09 remains Partial.
+Not covered: production release approval/retention policy, remaining build-only
+SCA exceptions/remediation, player rebuild reproducibility, Firefox/Safari/real
+BBB and clean-machine release installation. SH-09 remains Partial.
 
 ## Dependency evidence and CI policy
 
@@ -95,10 +107,12 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
   job separation, tag checks, clean builds and the absence of
   `pull_request_target`/write-all/secrets inheritance.
 
-Not covered: a real tagged release and independent verification of its
-attestation, key custody, remaining build-only SCA remediation, player rebuild
-reproducibility, Firefox/Safari/real BBB and clean-machine release installation.
-SH-09 remains Partial.
+Not covered in that earlier slice: a real tagged release and independent
+verification of its attestation, key custody, remaining build-only SCA
+remediation, player rebuild reproducibility, Firefox/Safari/real BBB and
+clean-machine release installation. Delivery 15 subsequently validated a test
+tag; production approval/retention and the remaining items still apply. SH-09
+remains Partial.
 
 ## SVG/TLdraw content policy
 
@@ -166,9 +180,10 @@ Not covered in that earlier slice: external signing/trust anchor, key custody,
 dependency vulnerability/license SCA, CI isolation, player rebuild
 reproducibility, complete player-build dependency SBOM, cross-platform
 zlib/build reproducibility, security policy and public verification. Delivery 14 subsequently added a tracked dependency inventory, runtime/build
-SCA gates and CI; Delivery 15 added keyless release attestations. A real release
-attestation, player rebuild reproducibility and residual build-only remediation
-remain. Local checksums/provenance alone do not establish authenticity.
+SCA gates and CI; Delivery 15 added and validated keyless release attestations with test tag
+`v0.0.0`. Production release approval/retention, player rebuild reproducibility
+and residual build-only remediation remain. Local checksums/provenance alone do
+not establish authenticity.
 SH-09 remains Partial.
 
 ## Verified consumption and durable metadata

@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates and CI; GitHub/Sigstore keyless release attestation workflow added, pending a real tagged release; player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI and keyless release attestation validated with test tag v0.0.0; residual build-only SCA remediation and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless GitHub/Sigstore attestation workflow added in Delivery 15. Player rebuild reproducibility and a real signed release remain. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless GitHub/Sigstore attestation workflow was validated with test tag v0.0.0 in Delivery 15. Player rebuild reproducibility and production release approval/retention remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -559,11 +559,15 @@ Implemented as SH-09b2:
   no private key or long-lived signing secret is stored in the repository.
 - The repository is public, so the GitHub/Sigstore trust anchor is externally
   verifiable; Private Vulnerability Reporting is enabled for `SECURITY.md`.
+- The workflow was validated with test tag `v0.0.0` at commit
+  `4d6cd84e97fc590a169fdd879f198fcf82087b48`: build, attestation and publication
+  completed, all nine release/evidence assets passed `gh attestation verify`
+  with the expected repository, workflow, tag, source digest, OIDC issuer and
+  GitHub-hosted-runner policy, `SHA256SUMS` passed, and `--verify` succeeded.
 
-SH-09 remains Partial until a tagged release is executed and independently
-verified, the remaining build-only SCA exceptions are remediated or accepted
-again, and player rebuild reproducibility is addressed. SH-01/SH-05 activation
-still depends on those items.
+SH-09 remains Partial until the remaining build-only SCA exceptions are
+remediated or accepted again, and player rebuild reproducibility is addressed.
+SH-01/SH-05 activation still depends on those items.
 
 ## Target architecture decisions
 

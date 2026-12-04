@@ -18,8 +18,9 @@ Notable changes are recorded following Keep a Changelog.
   opaque player bundle, and an unsigned local build record. Add tracked player
   dependency locks, SPDX dependency evidence, runtime/build SCA gates with
   owner/expiry exceptions, SHA-pinned CI and a keyless GitHub/Sigstore release
-  attestation workflow. Complete player-build SBOM, residual build-only
-  remediation, a real attested release, key custody and player rebuild
+  attestation workflow. A test tag `v0.0.0` produced and independently verified
+  attestations for all release/evidence assets. Complete player-build SBOM,
+  residual build-only remediation, key custody and player rebuild
   reproducibility remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
