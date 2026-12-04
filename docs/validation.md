@@ -47,17 +47,16 @@ remains Partial.
 
 ## Reproducible player build
 
-Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, npm 10.9.8 and
-zlib 1.2.11.
+Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
 
-- Full Python suite: **217 tests passed**, with no skips.
+- Full Python suite: **219 tests passed**, with no skips.
 - Two clean local rebuilds from the pinned upstream revision and overrides
-  produced byte-identical `sources/bbb-playback.tar.gz`, `player.zip` and
+  produced byte-identical `sources/bbb-playback.tar`, `player.zip` and
   `player-bundle.json`. The source tar was
-  `aa79d5c2c469f4618d075675ea22723465a65433e8119b13e942ef6419262cf4`,
+  `c9805123ce9ea5104168ac42097dfb834ded098442792e15683289c3640afef0`,
   the player ZIP
-  `2b22fb887a77a8fb04f996b22273383758f3de6b15a83e7b9767b9ae7a8f1b21`
-  and the ZIP is 10,347,792 bytes.
+  `52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc`
+  and the ZIP is 12,264,811 bytes.
 - The build exports tracked blobs from the pinned Git commit, verifies upstream
   `package.json` and both package locks, checks the exact toolchain, uses an
   allowlisted environment with isolated HOME/cache/npm userconfig, and writes
@@ -65,9 +64,13 @@ zlib 1.2.11.
 - Tests cover deterministic source archives, canonical tar metadata, executable
   modes and deterministic stored player ZIPs.
 
-Not covered: two rebuilds in fully isolated CI jobs/runners, cross-platform
-Node/zlib/filesystem behavior, the complete SCA dependency remediation, and a
-production release. SH-09 remains Partial.
+- The independent rebuild workflow `.github/workflows/player-rebuild.yml` is
+  added with two matrix jobs and a compare job; it has not yet been executed on
+  GitHub. The local verifier and workflow-policy tests pass.
+
+Not covered: a real GitHub Actions rebuild run, cross-platform Node/filesystem
+behavior, the complete SCA dependency remediation, and a production release.
+SH-09 remains Partial.
 
 ## Release attestation workflow
 
@@ -204,7 +207,7 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 Not covered in that earlier slice: external signing/trust anchor, key custody,
 dependency vulnerability/license SCA, CI isolation, player rebuild
 reproducibility, complete player-build dependency SBOM, cross-platform
-zlib/build reproducibility, security policy and public verification. Delivery 14 subsequently added a tracked dependency inventory, runtime/build
+filesystem/build reproducibility, security policy and public verification. Delivery 14 subsequently added a tracked dependency inventory, runtime/build
 SCA gates and CI; Delivery 15 added and validated keyless release attestations with test tag
 `v0.0.0`. Production release approval/retention, player rebuild reproducibility
 and residual build-only remediation remain. Local checksums/provenance alone do

@@ -13,9 +13,7 @@ import shutil
 import subprocess
 import tarfile
 from urllib.request import urlopen
-import gzip
 import platform
-import zlib
 
 
 HERE = Path(__file__).resolve().parent
@@ -75,19 +73,18 @@ def canonical_source_entries(root, names, modes):
 def write_source_archive(target, entries):
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=9) as compressed:
-            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
-                for name, data, mode in sorted(entries, key=lambda item: item[0].encode("utf-8")):
-                    info = tarfile.TarInfo("bbb-playback/" + name)
-                    info.size = len(data)
-                    info.mtime = 0
-                    info.uid = 0
-                    info.gid = 0
-                    info.uname = ""
-                    info.gname = ""
-                    info.mode = mode
-                    info.type = tarfile.REGTYPE
-                    archive.addfile(info, io.BytesIO(data))
+        with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as archive:
+            for name, data, mode in sorted(entries, key=lambda item: item[0].encode("utf-8")):
+                info = tarfile.TarInfo("bbb-playback/" + name)
+                info.size = len(data)
+                info.mtime = 0
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                info.mode = mode
+                info.type = tarfile.REGTYPE
+                archive.addfile(info, io.BytesIO(data))
 
 
 def load_overrides():
@@ -127,7 +124,6 @@ def check_toolchain(lock):
         "node": run(["node", "--version"], capture_output=True, text=True).stdout.strip(),
         "npm": run(["npm", "--version"], capture_output=True, text=True).stdout.strip(),
         "python": platform.python_version(),
-        "zlib": zlib.ZLIB_VERSION,
     }
     for key, value in expected.items():
         if actual.get(key) != value:
@@ -284,7 +280,7 @@ def build(source, work, output):
     ])
     sources = work / "build/sources"
     sources.mkdir()
-    write_source_archive(sources / "bbb-playback.tar.gz", entries)
+    write_source_archive(sources / "bbb-playback.tar", entries)
     shutil.copyfile(HERE / "build_player.py", sources / "build_player.py")
     (sources / "player-lock.json").write_text(
         json.dumps(embedded_lock, indent=2) + "\n", encoding="utf-8")

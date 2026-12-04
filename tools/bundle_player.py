@@ -18,7 +18,7 @@ def bundle(source, output):
             or player.get("overrides_sha256") != lock["player"].get("overrides_sha256")
             or not (source / "index.html").is_file()
             or not (source / "sources/bbb-playback-LICENSE").is_file()
-            or not (source / "sources/bbb-playback.tar.gz").is_file()):
+            or not (source / "sources/bbb-playback.tar").is_file()):
         raise ValueError("Use the complete pinned standalone build, including source and licenses")
     paths = sorted(source.rglob("*"), key=lambda path: path.relative_to(source).as_posix().encode("utf-8"))
     if any(path.is_symlink() for path in paths):

@@ -7,9 +7,8 @@
   "toolchain": {
     "node": "v22.23.2",
     "npm": "10.9.8",
-    "python": "3.11.13",
-    "zlib": "1.2.11"
+    "python": "3.11.13"
   },
-  "sha256": "2b22fb887a77a8fb04f996b22273383758f3de6b15a83e7b9767b9ae7a8f1b21",
-  "size": 10347792
+  "sha256": "52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc",
+  "size": 12264811
 }

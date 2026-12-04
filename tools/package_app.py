@@ -133,11 +133,11 @@ def _verify_player_source(lock):
     player_zip = ROOT / 'bbb_presentation_downloader/resources/player.zip'
     try:
         with zipfile.ZipFile(player_zip) as archive:
-            source = archive.read('sources/bbb-playback.tar.gz')
+            source = archive.read('sources/bbb-playback.tar')
             outer_lock = json.loads(archive.read('sources/player-lock.json'))
         if hashlib.sha256(source).hexdigest() != lock['player'].get('source_archive_sha256'):
             raise ValueError('Player source archive does not match the lock')
-        with tarfile.open(fileobj=io.BytesIO(source), mode='r:gz') as archive:
+        with tarfile.open(fileobj=io.BytesIO(source), mode='r') as archive:
             package_lock = archive.extractfile('bbb-playback/package-lock.json').read()
             package_json = archive.extractfile('bbb-playback/package.json').read()
             embedded_lock = json.loads(archive.extractfile('bbb-playback/player-lock.json').read())
@@ -414,8 +414,8 @@ def _provenance(app_entries, player_metadata, player_lock, lock_hash, identity,
         'reproducibility': {
             'scope': ('Same application source bytes, player bundle, CPython runtime '
                       'and deterministic ZIP writer produce identical application and '
-                      'download bytes. Player rebuild is verified only on the pinned local toolchain; '
-                      'independent CI and cross-platform builds remain out of scope.'),
+                      'download bytes. Player rebuild is verified on the pinned local toolchain; '
+                      'independent CI evidence is pending and cross-platform builds remain out of scope.'),
         },
     }
 

@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 RELEASE = ROOT / ".github/workflows/release.yml"
+PLAYER = ROOT / ".github/workflows/player-rebuild.yml"
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -25,6 +26,37 @@ class WorkflowPolicyTests(unittest.TestCase):
         policy = (ROOT / "SECURITY.md").read_text()
         self.assertIn("/security/advisories/new", policy)
         self.assertIn("Do not open a public issue", policy)
+
+    def test_player_rebuild_workflow_is_isolated_and_pinned(self):
+        text = PLAYER.read_text()
+        self.assertIn("strategy:", text)
+        self.assertIn("variant: [a, b]", text)
+        self.assertIn("workflow_dispatch:", text)
+        self.assertIn("workflow_call:", text)
+        self.assertIn("needs: rebuild", text)
+        compare = text.split("  compare:", 1)[1]
+        self.assertIn("actions/setup-python@", compare)
+        self.assertIn("python-version: '3.11.13'", compare)
+        self.assertIn("python-version: '3.11.13'", text)
+        self.assertIn("node-version: '22.23.2'", text)
+        self.assertIn("verify_player_rebuild.py", text)
+        self.assertIn("player/sources/bbb-playback.tar", text)
+        self.assertIn("npm-10.9.8.tgz", text)
+        self.assertIn("NPM_INTEGRITY", text)
+        self.assertIn("sha512-fYwb6ODSmHkqrJQQaCxY3M2lPf/mpgC7ik0HSzzIwG5CGtabRp4bNqikatvCoT42b5INQSqudVH0R7yVmC9hVg==", text)
+        self.assertIn("--other-build", text)
+        self.assertIn('--build "$RUNNER_TEMP/a/player"', text)
+        self.assertIn('--bundle "$RUNNER_TEMP/a/bundle"', text)
+        self.assertIn('--other-build "$RUNNER_TEMP/b/player"', text)
+        self.assertIn('--other-bundle "$RUNNER_TEMP/b/bundle"', text)
+        self.assertIn("git status --porcelain", text)
+        self.assertNotIn("actions/cache", text)
+        self.assertNotIn("cache: npm", text)
+        self.assertNotIn("pull_request_target", text)
+        self.assertNotIn("contents: write", text)
+        uses = re.findall(r"uses:\s*([^\s#]+)", text)
+        self.assertTrue(uses)
+        self.assertTrue(all(re.search(r"@[0-9a-f]{40}$", item) for item in uses), uses)
 
     def test_release_verification_has_external_identity(self):
         doc = (ROOT / "docs/release-verification.md").read_text()

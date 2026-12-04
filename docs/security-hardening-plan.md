@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, and local player rebuild reproducibility; residual build-only SCA remediation and independent/cross-platform player rebuild evidence pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, and local player rebuild reproducibility; an independent CI rebuild workflow was added, pending execution; residual build-only SCA remediation and cross-platform evidence pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16. Independent/cross-platform rebuild evidence and production release approval/retention remain. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; an independent CI rebuild workflow was added in Delivery 17, pending execution. Cross-platform rebuild evidence and production release approval/retention remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -587,7 +587,7 @@ Implemented as SH-09c, scoped to the pinned local toolchain:
   `player-bundle.json` (runtime tar
   `aa79d5c2c469f4618d075675ea22723465a65433e8119b13e942ef6419262cf4`;
   player ZIP `2b22fb887a77a8fb04f996b22273383758f3de6b15a83e7b9767b9ae7a8f1b21`).
-  The player ZIP is now larger because it is stored uncompressed
+  The player ZIP was larger because it is stored uncompressed
   (`player.zip` 10,347,792 bytes).
 - New tests verify deterministic source archives, canonical tar metadata and
   deterministic stored ZIPs. Application packaging, `BUNDLE_PIN`,
@@ -597,6 +597,33 @@ Implemented as SH-09c, scoped to the pinned local toolchain:
 SH-09 remains Partial. Independent CI rebuilds on fresh jobs, cross-platform
 toolchain evidence, residual build-only SCA remediation and production release
 approval/retention remain. SH-01/SH-05 activation still depends on those items.
+
+### Delivery 17: independent CI player rebuild, 2026-12-04
+
+Implemented as SH-09c2, pending a real GitHub Actions run:
+
+- Added `.github/workflows/player-rebuild.yml` with two matrix rebuild jobs on
+  separate GitHub-hosted runners, exact Node 22.23.2/npm 10.9.8/Python 3.11.13,
+  isolated work/HOME/cache paths, no shared actions cache and read-only
+  permissions.
+- Each job clones the pinned upstream commit, builds and bundles the player in
+  a temporary directory, and runs the read-only
+  `tools/verify_player_rebuild.py` against `player-lock.json`,
+  `player-bundle.json`, `BUNDLE_PIN` and the embedded source archive.
+- A compare job downloads both rebuilds and requires byte/identity equality and
+  agreement with the reviewed pin. CI never writes pins or `resources/`.
+- Delivery 17 supersedes Delivery 16's gzip source archive and its pins: the
+  source archive is now an uncompressed PAX tar, removing zlib from the
+  reproducible boundary. The player ZIP remains stored. Current source tar hash
+  is `c9805123ce9ea5104168ac42097dfb834ded098442792e15683289c3640afef0`,
+  player ZIP hash
+  `52c48a852e71a5e57f634406460f5ae8c4d3654a419a09e85f2d7b9f08c08ddc`
+  and ZIP size 12,264,811 bytes. The suite increased to 219 tests.
+
+SH-09 remains Partial until the new workflow is executed successfully on
+GitHub, cross-platform evidence is collected, residual build-only SCA findings
+are remediated/accepted again, and production release approval/retention is
+defined. SH-01/SH-05 activation still depends on those items.
 
 ## Target architecture decisions
 

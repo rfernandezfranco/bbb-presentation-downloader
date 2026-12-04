@@ -35,12 +35,12 @@ class PlayerOverrideTests(unittest.TestCase):
         self.assertEqual(BUNDLE_PIN["sha256"], metadata["sha256"])
         self.assertEqual(BUNDLE_PIN["size"], metadata["size"])
         with zipfile.ZipFile(ROOT / "bbb_presentation_downloader/resources/player.zip") as archive:
-            self.assertIn("sources/bbb-playback.tar.gz", archive.namelist())
+            self.assertIn("sources/bbb-playback.tar", archive.namelist())
 
     def test_source_archive_contains_sanitizer_override(self):
         with zipfile.ZipFile(ROOT / "bbb_presentation_downloader/resources/player.zip") as archive:
-            source = archive.read("sources/bbb-playback.tar.gz")
-        with tarfile.open(fileobj=io.BytesIO(source), mode="r:gz") as tar:
+            source = archive.read("sources/bbb-playback.tar")
+        with tarfile.open(fileobj=io.BytesIO(source), mode="r") as tar:
             names = set(tar.getnames())
             embedded = tar.extractfile("bbb-playback/player-overrides.json").read()
             contents = {name: tar.extractfile(name).read() for name in names if name.endswith('.js')}
