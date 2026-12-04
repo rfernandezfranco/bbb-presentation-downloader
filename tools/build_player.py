@@ -13,12 +13,15 @@ import shutil
 import subprocess
 import tarfile
 from urllib.request import urlopen
+import gzip
+import platform
+import zlib
 
 
 HERE = Path(__file__).resolve().parent
 
 
-def run(command, cwd, **kwargs):
+def run(command, cwd=None, **kwargs):
     return subprocess.run(command, cwd=cwd, check=True, **kwargs)
 
 
@@ -54,6 +57,39 @@ def write(root, name, data):
     target.write_bytes(data)
 
 
+def canonical_source_entries(root, names, modes):
+    entries = []
+    seen = set()
+    for name in sorted(names, key=lambda value: value.encode("utf-8")):
+        if name in seen:
+            raise ValueError("Duplicate source entry: " + name)
+        seen.add(name)
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Unsafe source entry: " + name)
+        mode = 0o755 if modes.get(name) == "100755" else 0o644
+        entries.append((name, path.read_bytes(), mode))
+    return entries
+
+
+def write_source_archive(target, entries):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=9) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
+                for name, data, mode in sorted(entries, key=lambda item: item[0].encode("utf-8")):
+                    info = tarfile.TarInfo("bbb-playback/" + name)
+                    info.size = len(data)
+                    info.mtime = 0
+                    info.uid = 0
+                    info.gid = 0
+                    info.uname = ""
+                    info.gname = ""
+                    info.mode = mode
+                    info.type = tarfile.REGTYPE
+                    archive.addfile(info, io.BytesIO(data))
+
+
 def load_overrides():
     root = HERE / "player-overrides"
     manifest_path = root / "manifest.json"
@@ -85,6 +121,21 @@ def load_overrides():
     return manifest, files, hashlib.sha256(canonical).hexdigest()
 
 
+def check_toolchain(lock):
+    expected = lock["player"].get("toolchain", {})
+    actual = {
+        "node": run(["node", "--version"], capture_output=True, text=True).stdout.strip(),
+        "npm": run(["npm", "--version"], capture_output=True, text=True).stdout.strip(),
+        "python": platform.python_version(),
+        "zlib": zlib.ZLIB_VERSION,
+    }
+    for key, value in expected.items():
+        if actual.get(key) != value:
+            raise ValueError("Unsupported player build toolchain %s: expected %s, got %s"
+                             % (key, value, actual.get(key)))
+    return actual
+
+
 def build(source, work, output):
     lock = json.loads((HERE / "player-lock.json").read_text())
     source, work, output = source.resolve(), work.absolute(), output.absolute()
@@ -93,19 +144,31 @@ def build(source, work, output):
         raise ValueError("The source checkout must be at the revision in tools/player-lock.json")
     if run(["git", "status", "--porcelain", "--untracked-files=no"], source, capture_output=True, text=True).stdout:
         raise ValueError("The player source has tracked modifications; refusing to use it")
-    if hashlib.sha256((source / "package-lock.json").read_bytes()).hexdigest() != lock["player"].get("upstream_package_lock_sha256"):
-        raise ValueError("Unexpected upstream dependency lockfile")
+    check_toolchain(lock)
     if work.exists() or output.exists():
         raise ValueError("Build work and output directories must not exist")
     work.mkdir(parents=True)
-    # Export only tracked source files, never upstream node_modules or private files.
-    paths = run(["git", "ls-files", "-z"], source, capture_output=True).stdout.decode().split("\0")
-    for name in filter(None, paths):
-        original = source / name
-        if original.is_symlink() or not original.is_file():
+    # Export tracked blobs from the pinned commit, not the mutable worktree.
+    listing = run(["git", "ls-tree", "-r", "-z", "HEAD"], source, capture_output=True).stdout
+    paths, modes = [], {}
+    for line in listing.split(b"\0"):
+        if not line:
+            continue
+        metadata, name = line.split(b"\t", 1)
+        mode, kind, oid = metadata.split(b" ")
+        if kind != b"blob" or mode not in (b"100644", b"100755"):
             raise ValueError("Unsupported source entry")
-        write(work, name, original.read_bytes())
+        relative = name.decode("utf-8")
+        paths.append(relative)
+        modes[relative] = mode.decode("ascii")
+        body = run(["git", "cat-file", "blob", oid.decode("ascii")], source,
+                   capture_output=True).stdout
+        write(work, relative, body)
 
+    if hashlib.sha256((work / "package-lock.json").read_bytes()).hexdigest() != lock["player"].get("upstream_package_lock_sha256"):
+        raise ValueError("Unexpected upstream dependency lockfile")
+    if hashlib.sha256((work / "package.json").read_bytes()).hexdigest() != lock["player"].get("package_json_sha256"):
+        raise ValueError("Upstream package metadata does not match player-lock.json")
     tracked_lock = (HERE / "player-package-lock.json").read_bytes()
     if hashlib.sha256(tracked_lock).hexdigest() != lock["player"].get("package_lock_sha256"):
         raise ValueError("Tracked player package lock does not match player-lock.json")
@@ -181,24 +244,50 @@ def build(source, work, output):
     html = work / "public/index.html"
     html.write_text(html.read_text().replace("</head>", '<link rel="stylesheet" href="%PUBLIC_URL%/offline-assets/v1-fonts.css" />\n  </head>'))
 
-    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], work)
-    # CRA embeds every REACT_APP_* variable; never inherit unrelated app values.
-    env = {key: value for key, value in os.environ.items() if not key.startswith("REACT_APP_")}
-    env.update(PUBLIC_URL=".", REACT_APP_NO_ROUTER="1", GENERATE_SOURCEMAP="false",
-               REACT_APP_BBB_PLAYBACK_BUILD=revision)
-    run(["npm", "run", "build"], work, env=env)
+    npm_env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(work / ".home"),
+        "TMPDIR": str(work / ".tmp"),
+        "CI": "false",
+        "TZ": "UTC",
+        "LC_ALL": "C",
+        "NODE_OPTIONS": "",
+        "NPM_CONFIG_USERCONFIG": str(work / ".npmrc"),
+        "NPM_CONFIG_CACHE": str(work / ".npm-cache"),
+    }
+    for path in (work / ".home", work / ".tmp", work / ".npm-cache"):
+        path.mkdir(parents=True, exist_ok=True)
+    (work / ".npmrc").write_text("", encoding="utf-8")
+    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], work, env=npm_env)
+    build_env = dict(npm_env)
+    build_env.update(PUBLIC_URL=".", REACT_APP_NO_ROUTER="1", GENERATE_SOURCEMAP="false",
+                     REACT_APP_BBB_PLAYBACK_BUILD=revision)
+    run(["npm", "run", "build"], work, env=build_env)
 
-    # Include exact modified application source and dependency lockfile.
+    source_names = [p for p in paths if p] + ["src/offline.js"]
+    entries = canonical_source_entries(
+        work, source_names,
+        {name: modes.get(name, "100644") for name in source_names})
+    for path in sorted(assets.rglob("*"), key=lambda item: item.as_posix().encode("utf-8")):
+        if path.is_file():
+            entries.append(("public/offline-assets/" + path.relative_to(assets).as_posix(),
+                             path.read_bytes(), 0o644))
+    embedded_lock = json.loads((HERE / "player-lock.json").read_text())
+    embedded_lock["player"].pop("source_archive_sha256", None)
+    entries.extend([
+        ("player-overrides.json", (HERE / "player-overrides/manifest.json").read_bytes(), 0o644),
+        ("build_player.py", (HERE / "build_player.py").read_bytes(), 0o644),
+        ("bundle_player.py", (HERE / "bundle_player.py").read_bytes(), 0o644),
+        ("player-lock.json", (json.dumps(embedded_lock, indent=2) + "\n").encode(), 0o644),
+        ("player-package.json", (HERE / "player-package.json").read_bytes(), 0o644),
+        ("bbb-playback-LICENSE", (work / "LICENSE").read_bytes(), 0o644),
+    ])
     sources = work / "build/sources"
     sources.mkdir()
-    with tarfile.open(sources / "bbb-playback.tar.gz", "w:gz") as archive:
-        for name in [p for p in paths if p] + ["src/offline.js"]:
-            archive.add(work / name, arcname="bbb-playback/" + name, recursive=False)
-        archive.add(assets, arcname="bbb-playback/public/offline-assets")
-        archive.add(HERE / "player-overrides/manifest.json",
-                    arcname="bbb-playback/player-overrides.json", recursive=False)
+    write_source_archive(sources / "bbb-playback.tar.gz", entries)
     shutil.copyfile(HERE / "build_player.py", sources / "build_player.py")
-    shutil.copyfile(HERE / "player-lock.json", sources / "player-lock.json")
+    (sources / "player-lock.json").write_text(
+        json.dumps(embedded_lock, indent=2) + "\n", encoding="utf-8")
     shutil.copyfile(HERE / "player-overrides/manifest.json", sources / "player-overrides.json")
     shutil.copyfile(work / "LICENSE", sources / "bbb-playback-LICENSE")
     # Retain dependency license notices, including nested dependencies.
@@ -214,6 +303,7 @@ def build(source, work, output):
               "revision": revision, "standalone": True,
               "adaptation": manifest.get("adaptation"),
               "overrides_sha256": overrides_sha256,
+              "toolchain": check_toolchain(lock),
               "asset_packages": [{"name": a["name"], "version": a["version"], "integrity": a["integrity"]} for a in lock["assets"]]}
     (work / "build/player.json").write_text(json.dumps(player, indent=2) + "\n")
     output.parent.mkdir(parents=True, exist_ok=True)

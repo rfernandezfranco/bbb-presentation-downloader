@@ -134,11 +134,17 @@ def _verify_player_source(lock):
     try:
         with zipfile.ZipFile(player_zip) as archive:
             source = archive.read('sources/bbb-playback.tar.gz')
+            outer_lock = json.loads(archive.read('sources/player-lock.json'))
         if hashlib.sha256(source).hexdigest() != lock['player'].get('source_archive_sha256'):
             raise ValueError('Player source archive does not match the lock')
         with tarfile.open(fileobj=io.BytesIO(source), mode='r:gz') as archive:
             package_lock = archive.extractfile('bbb-playback/package-lock.json').read()
             package_json = archive.extractfile('bbb-playback/package.json').read()
+            embedded_lock = json.loads(archive.extractfile('bbb-playback/player-lock.json').read())
+        expected_lock = json.loads(json.dumps(lock))
+        expected_lock['player'].pop('source_archive_sha256', None)
+        if embedded_lock != expected_lock or outer_lock != expected_lock:
+            raise ValueError('Embedded player lock is not the reviewed lock')
         tracked_lock = (ROOT / 'tools/player-package-lock.json').read_bytes()
         tracked_package = (ROOT / 'tools/player-package.json').read_bytes()
         if (hashlib.sha256(package_lock).hexdigest() != lock['player'].get('package_lock_sha256')
@@ -164,6 +170,7 @@ def _player_metadata(lock):
             or metadata.get('version') != lock['player'].get('version')
             or metadata.get('adaptation') != lock['player'].get('adaptation')
             or metadata.get('overrides_sha256') != lock['player'].get('overrides_sha256')
+            or metadata.get('toolchain') != lock['player'].get('toolchain')
             or override_digest != lock['player'].get('overrides_sha256')):
         raise ValueError('Player provenance does not match tools/player-lock.json')
     try:
@@ -174,6 +181,8 @@ def _player_metadata(lock):
                 for asset in lock.get('assets', [])]
     if player.get('asset_packages') != expected:
         raise ValueError('Player asset packages do not match tools/player-lock.json')
+    if player.get('toolchain') != lock['player'].get('toolchain'):
+        raise ValueError('Player toolchain does not match tools/player-lock.json')
     return metadata, files
 
 
@@ -399,13 +408,14 @@ def _provenance(app_entries, player_metadata, player_lock, lock_hash, identity,
             'key_custody': 'pending',
             'sca': 'not-run',
             'ci': 'not-run',
-            'player_rebuild': 'pending',
+            'player_rebuild': 'pinned-toolchain-local',
             'independent_rebuild': 'pending',
         },
         'reproducibility': {
             'scope': ('Same application source bytes, player bundle, CPython runtime '
                       'and deterministic ZIP writer produce identical application and '
-                      'download bytes. Player rebuild and cross-platform builds are out of scope.'),
+                      'download bytes. Player rebuild is verified only on the pinned local toolchain; '
+                      'independent CI and cross-platform builds remain out of scope.'),
         },
     }
 

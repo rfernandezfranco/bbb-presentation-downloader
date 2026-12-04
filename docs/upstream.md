@@ -19,8 +19,10 @@
 - `tools/player-lock.json` pins the lockfile hash and additional asset packages
   with their integrity values. `tools/player-package.json` and
   `tools/player-package-lock.json` are tracked copies of the reviewed metadata;
-  packaging verifies them against the source archive. Do not confuse the player
-  version with the BBB server version.
+  packaging verifies them against the source archive. The player source archive
+  and bundle are reproducible on the pinned Node/npm/Python/zlib toolchain;
+  independent CI and cross-platform rebuild evidence remain pending. Do not
+  confuse the player version with the BBB server version.
 - Upstream license: LGPL-3.0; preserved in generated archives.
 - Format sources: `src/config.js`, `src/utils/builder.js`,
   `src/utils/data/storage.js`, `src/components/screenshare/index.js`.

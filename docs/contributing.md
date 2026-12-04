@@ -69,8 +69,8 @@ dependency inventory from the tracked player lock. The build record is local,
 unsigned evidence, not the release attestation; release tags use the keyless
 GitHub/Sigstore workflow. Runtime and build-chain SCA gates run in CI with exact
 build-only exceptions; residual build-only remediation remains SH-09 work.
-Rebuilding the player itself remains non-reproducible and is outside this
-packaging slice.
+Rebuilding the player is reproducible on the pinned local toolchain; independent
+CI and cross-platform rebuild evidence remain pending.
 
 ## Rebuild the included player
 
@@ -91,9 +91,10 @@ preserves the upstream checkout while applying the reviewed files in
 adaptation name and per-file hashes. `tools/bundle_player.py` regenerates the
 tracked `resources/player.zip` and `resources/player-bundle.json`; do not edit
 these generated assets by hand. Fixed ZIP timestamps and ordering make bundling
-the same already-built player files reproducible. A full player rebuild is not
-yet byte-reproducible because the npm/Node toolchain, gzip source archive
-timestamps and nested dependency output are not pinned. Both the player source
+the same already-built player files reproducible. The full player rebuild is
+byte-reproducible on the pinned Node/npm/Python/zlib toolchain with the
+deterministic tar and stored ZIP writers; independent CI and cross-platform
+rebuild evidence remain pending. Both the player source
 and third-party notices are included in the bundle. Re-run application packaging
 after changing it. After reviewing a new player bundle, update the independent
 `BUNDLE_PIN` in `player.py` (revision, version, adaptation, overrides digest,

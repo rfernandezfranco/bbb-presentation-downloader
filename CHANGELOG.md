@@ -11,8 +11,8 @@ Notable changes are recorded following Keep a Changelog.
   SVG/TLdraw URL/style validation and malicious browser fixtures. Record
   adaptation/override hashes in the player metadata and application pin.
   SVG/TLdraw URL/style policy and unsafe SVG/TLdraw fixtures are covered;
-  captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and a
-  reproducible player rebuild remain pending.
+  captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and
+  independent/cross-platform player rebuild evidence remain pending.
 - Add deterministic application packaging with a byte-reproducible zipapp and
   launcher ZIP, SHA-256 release checksums, an SPDX SBOM for the application and
   opaque player bundle, and an unsigned local build record. Add tracked player
@@ -20,8 +20,8 @@ Notable changes are recorded following Keep a Changelog.
   owner/expiry exceptions, SHA-pinned CI and a keyless GitHub/Sigstore release
   attestation workflow. A test tag `v0.0.0` produced and independently verified
   attestations for all release/evidence assets. Complete player-build SBOM,
-  residual build-only remediation, key custody and player rebuild
-  reproducibility remain pending.
+  residual build-only remediation, key custody and independent/cross-platform
+  player rebuild evidence remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

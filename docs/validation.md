@@ -6,7 +6,7 @@
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **214 tests passed**, with no skips.
+- Full Python suite: **217 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The player bundle was rebuilt from the pinned upstream revision with ten
   maintained overrides. The source archive contains the sanitizer, content
@@ -44,11 +44,36 @@ remains Partial.
 
 
 
+
+## Reproducible player build
+
+Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, npm 10.9.8 and
+zlib 1.2.11.
+
+- Full Python suite: **217 tests passed**, with no skips.
+- Two clean local rebuilds from the pinned upstream revision and overrides
+  produced byte-identical `sources/bbb-playback.tar.gz`, `player.zip` and
+  `player-bundle.json`. The source tar was
+  `aa79d5c2c469f4618d075675ea22723465a65433e8119b13e942ef6419262cf4`,
+  the player ZIP
+  `2b22fb887a77a8fb04f996b22273383758f3de6b15a83e7b9767b9ae7a8f1b21`
+  and the ZIP is 10,347,792 bytes.
+- The build exports tracked blobs from the pinned Git commit, verifies upstream
+  `package.json` and both package locks, checks the exact toolchain, uses an
+  allowlisted environment with isolated HOME/cache/npm userconfig, and writes
+  canonical tar/PAX entries and a stored ZIP with fixed metadata.
+- Tests cover deterministic source archives, canonical tar metadata, executable
+  modes and deterministic stored player ZIPs.
+
+Not covered: two rebuilds in fully isolated CI jobs/runners, cross-platform
+Node/zlib/filesystem behavior, the complete SCA dependency remediation, and a
+production release. SH-09 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
 
-- Full Python suite: **214 tests passed**, with no skips.
+- Full Python suite: **217 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - `.github/workflows/release.yml` is triggered only by `v*` tags and has
   separate build, attestation and publication jobs. Build has read-only
@@ -85,7 +110,7 @@ BBB and clean-machine release installation. SH-09 remains Partial.
 
 Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 
-- Full Python suite: **214 tests passed**, with no skips.
+- Full Python suite: **217 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The reviewed player package lock and package metadata are tracked and their
   hashes are recorded in `tools/player-lock.json`; packaging verifies the source
@@ -119,7 +144,7 @@ remains Partial.
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **214 tests passed**, with no skips.
+- Full Python suite: **217 tests passed**, with no skips.
 - The player was rebuilt with the `sh06b2-content-policy-v1` overrides. The
   source tar, override manifest, player metadata, lock, bundle and application
   pin agree on revision, adaptation and override digest; bundle/pin also agree
