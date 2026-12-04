@@ -24,6 +24,26 @@ class SupplyChainEvidenceTests(unittest.TestCase):
         self.assertTrue(any("pkg:npm/%40babel/code-frame@" in purl for purl in purls))
         self.assertEqual(sbom, supply_chain.player_sbom(packages, "a" * 64))
 
+    def test_exact_exceptions_suppress_only_matching_findings(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audit = root / "audit.json"
+            audit.write_text(json.dumps({"vulnerabilities": {
+                "bad": {"severity": "high", "range": "1", "via": [{
+                    "source": 1, "title": "fixture", "url": "https://example.invalid/a", "severity": "high"}]},
+            }}))
+            report = supply_chain.parse_audit(audit)
+            exceptions = [{"package": "bad", "range": "1",
+                           "advisories": {"https://example.invalid/a"},
+                           "owner": "owner", "expires": __import__("datetime").date(2099, 1, 1),
+                           "reason": "fixture"}]
+            outcome = supply_chain.fail_threshold(report, "high", exceptions,
+                                                  __import__("datetime").date(2026, 1, 1))
+            self.assertEqual(outcome["findings"], [])
+            with self.assertRaises(ValueError):
+                supply_chain.fail_threshold(report, "high", exceptions,
+                                            __import__("datetime").date(2100, 1, 1))
+
     def test_audit_threshold_and_missing_data_fail_closed(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

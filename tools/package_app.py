@@ -102,7 +102,7 @@ def _verify_clean_sources(check_status=True):
     blobs = _head_blobs()
     required = ['bbb_presentation_downloader/' + name for name in APPLICATION_FILES]
     required += ['Start.bat', 'Start.command', 'Start.sh', 'LICENSE', 'tools/player-lock.json',
-                 'tools/player-package.json', 'tools/player-package-lock.json']
+                 'tools/player-package.json', 'tools/player-package-lock.json', 'tools/sca-exceptions.json']
     required += [path.relative_to(ROOT).as_posix()
                  for path in sorted((ROOT / 'tools/player-overrides').rglob('*'))
                  if path.is_file()]

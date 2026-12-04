@@ -23,8 +23,8 @@ from .transfer import confined, file_hash
 # an integrity anchor inside the app, not an external release signature.
 BUNDLE_PIN = {'revision': 'a55b2d29451d3eca53796f9574dab70c69f81465',
               'version': '5.5.0', 'adaptation': 'sh06b2-content-policy-v1',
-              'overrides_sha256': '29411962e6e24d18a3bbba96b705576347e9efe8edd05e659adc449b9b537726', 'size': 5951383,
-              'sha256': 'c48cc5c350b7b268f9ac9c1eebf8b290990eb736bed203dc126ac27f8e0d4afd'}
+              'overrides_sha256': '29411962e6e24d18a3bbba96b705576347e9efe8edd05e659adc449b9b537726', 'size': 5951090,
+              'sha256': '86c6875d14ff2fb5c305e8c5b378285f198be54e5959722316361e1ec22b7c97'}
 
 
 def _bundle():

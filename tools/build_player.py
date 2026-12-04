@@ -93,7 +93,7 @@ def build(source, work, output):
         raise ValueError("The source checkout must be at the revision in tools/player-lock.json")
     if run(["git", "status", "--porcelain", "--untracked-files=no"], source, capture_output=True, text=True).stdout:
         raise ValueError("The player source has tracked modifications; refusing to use it")
-    if hashlib.sha256((source / "package-lock.json").read_bytes()).hexdigest() != lock["player"]["package_lock_sha256"]:
+    if hashlib.sha256((source / "package-lock.json").read_bytes()).hexdigest() != lock["player"].get("upstream_package_lock_sha256"):
         raise ValueError("Unexpected upstream dependency lockfile")
     if work.exists() or output.exists():
         raise ValueError("Build work and output directories must not exist")
@@ -105,6 +105,11 @@ def build(source, work, output):
         if original.is_symlink() or not original.is_file():
             raise ValueError("Unsupported source entry")
         write(work, name, original.read_bytes())
+
+    tracked_lock = (HERE / "player-package-lock.json").read_bytes()
+    if hashlib.sha256(tracked_lock).hexdigest() != lock["player"].get("package_lock_sha256"):
+        raise ValueError("Tracked player package lock does not match player-lock.json")
+    write(work, "package-lock.json", tracked_lock)
 
     manifest, overrides, overrides_sha256 = load_overrides()
     if manifest.get("base_revision") != revision:

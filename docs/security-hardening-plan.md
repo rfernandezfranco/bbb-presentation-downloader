@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, unsigned build record, tracked player lock, dependency SBOM, report-only SCA and CI; signatures/trust anchor, fail-closed SCA, key custody and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, unsigned build record, tracked player lock/dependencies, SCA gate with exact build-only exceptions and CI; signatures/trust anchor, key custody and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -529,16 +529,16 @@ Implemented as SH-09b1:
   and exceptions/remediation remain open.
 - Add a read-only GitHub Actions CI workflow with SHA-pinned actions, fixed
   Ubuntu/Python/Node lines, full Python/Node tests, two clean package builds,
-  reproducibility comparison, `--verify`, dependency evidence and SCA report
-  artifacts.
+  reproducibility comparison, `--verify`, dependency evidence, a clean runtime
+  SCA gate and a full build-chain gate with exact exceptions.
 - Add a public `SECURITY.md` with GitHub private vulnerability reporting and
   sensitive-data guidance. The repository is now public; signature/attestation
   work can use GitHub/Sigstore keyless identity later.
 
-SH-09 remains Partial. Signatures/trust anchor, key custody, fail-closed SCA,
-dependency remediation/exceptions, player rebuild reproducibility, release
-publication and independent review of signed artifacts remain for SH-09b2.
-SH-01/SH-05 activation still depends on those items.
+SH-09 remains Partial. Signatures/trust anchor, key custody, residual build-only
+SCA remediation, player rebuild reproducibility, release publication and
+independent review of signed artifacts remain for SH-09b2. SH-01/SH-05
+activation still depends on those items.
 
 ## Target architecture decisions
 

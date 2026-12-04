@@ -30,3 +30,6 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("diff -r", self.text)
         self.assertIn("npm audit", self.text)
         self.assertIn("--audit-file", self.text)
+        self.assertIn("--fail-on high", self.text)
+        self.assertIn("--exceptions tools/sca-exceptions.json", self.text)
+        self.assertIn("--omit=dev", self.text)

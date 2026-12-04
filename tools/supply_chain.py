@@ -2,6 +2,7 @@
 """Generate player dependency evidence and normalize npm audit results."""
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 from pathlib import Path
@@ -150,13 +151,74 @@ def parse_audit(path):
             "findings": findings, "counts": counts, "total": len(findings)}
 
 
-def fail_threshold(report, threshold):
+def load_exceptions(path):
+    data = _load_json(path)
+    if not isinstance(data, dict) or not isinstance(data.get("exceptions"), list):
+        raise ValueError("invalid SCA exceptions file")
+    result = []
+    seen = set()
+    for item in data["exceptions"]:
+        if not isinstance(item, dict):
+            raise ValueError("invalid SCA exception")
+        package = item.get("package")
+        owner = item.get("owner")
+        expires = item.get("expires")
+        reason = item.get("reason")
+        advisories = item.get("advisories", [])
+        if (not isinstance(package, str) or not package or "*" in package
+                or not isinstance(owner, str) or not owner
+                or not isinstance(reason, str) or not reason
+                or not isinstance(advisories, list)
+                or any(not isinstance(value, str) or not value for value in advisories)):
+            raise ValueError("invalid SCA exception fields")
+        try:
+            expiry = dt.date.fromisoformat(expires)
+        except (TypeError, ValueError):
+            raise ValueError("invalid SCA exception expiry") from None
+        key = (package, item.get("range"), tuple(sorted(advisories)))
+        if key in seen:
+            raise ValueError("duplicate SCA exception")
+        seen.add(key)
+        result.append({"package": package, "range": item.get("range"),
+                       "advisories": set(advisories), "owner": owner,
+                       "expires": expiry, "reason": reason})
+    return result
+
+
+def apply_exceptions(report, exceptions, now=None):
+    now = now or dt.date.today()
+    for item in exceptions:
+        if item["expires"] < now:
+            raise ValueError("expired SCA exception: " + item["package"])
+    remaining = []
+    suppressed = []
+    for finding in report["findings"]:
+        advisory_ids = {detail.get("url") or str(detail.get("id"))
+                        for detail in finding.get("advisories", [])}
+        match = next((item for item in exceptions
+                      if item["package"] == finding["package"]
+                      and item["range"] == finding.get("range")
+                      and item["advisories"] == advisory_ids), None)
+        if match is None:
+            remaining.append(finding)
+        else:
+            suppressed.append({"package": finding["package"], "owner": match["owner"],
+                               "expires": match["expires"].isoformat()})
+    return remaining, suppressed
+
+
+def fail_threshold(report, threshold, exceptions=None, now=None):
     if threshold == "none":
-        return
+        return report
     rank = SEVERITIES.index(threshold)
-    if any(SEVERITIES.index(item["severity"]) >= rank for item in report["findings"]
+    findings = report["findings"]
+    suppressed = []
+    if exceptions:
+        findings, suppressed = apply_exceptions(report, exceptions, now)
+    if any(SEVERITIES.index(item["severity"]) >= rank for item in findings
            if item["severity"] in SEVERITIES):
         raise ValueError("SCA findings meet or exceed the %s threshold" % threshold)
+    return {"findings": findings, "suppressed": suppressed}
 
 
 def main(argv=None):
@@ -165,6 +227,8 @@ def main(argv=None):
     parser.add_argument("--audit-file", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--fail-on", choices=("none",) + SEVERITIES, default="none")
+    parser.add_argument("--exceptions", type=Path)
+    parser.add_argument("--now", type=dt.date.fromisoformat)
     args = parser.parse_args(argv)
     try:
         package_lock = _load_json(args.package_lock)
@@ -182,9 +246,12 @@ def main(argv=None):
         if args.audit_file:
             report = parse_audit(args.audit_file)
             report["lock_sha256"] = lock_hash
+            exceptions = load_exceptions(args.exceptions) if args.exceptions else []
+            outcome = fail_threshold(report, args.fail_on, exceptions, args.now)
+            report["suppressed"] = outcome["suppressed"] if outcome else []
+            report["remaining"] = outcome["findings"] if outcome else report["findings"]
             (args.output_dir / "sca-report.json").write_text(
                 json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            fail_threshold(report, args.fail_on)
             result["sca"] = report["counts"]
         print(json.dumps(result, sort_keys=True))
         return 0

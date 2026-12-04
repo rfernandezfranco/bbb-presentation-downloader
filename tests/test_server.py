@@ -362,7 +362,9 @@ class ServerTests(unittest.TestCase):
         data = "http://127.0.0.1:%d/%s/" % (server.server_port, server.capability)
         with urlopen(data + "clip.webm") as response:
             self.assertEqual(response.read(), b"0123456789")
-        (self.root / "clip.webm").write_bytes(b"abcdefghij")
+        replacement = self.root / "replacement.webm"
+        replacement.write_bytes(b"abcdefghij")
+        os.replace(replacement, self.root / "clip.webm")
         with self.assertRaises(HTTPError) as caught:
             urlopen(data + "clip.webm")
         self.assertEqual(caught.exception.code, 404)

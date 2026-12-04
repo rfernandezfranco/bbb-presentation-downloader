@@ -129,7 +129,7 @@ class SupplyChainTests(unittest.TestCase):
             shutil.copyfile(package_app.ROOT / "bbb_presentation_downloader/resources/player.zip",
                             resources / "player.zip")
             (root / "tools").mkdir()
-            for name in ("player-lock.json", "player-package.json", "player-package-lock.json"):
+            for name in ("player-lock.json", "player-package.json", "player-package-lock.json", "sca-exceptions.json"):
                 shutil.copyfile(package_app.ROOT / "tools" / name, root / "tools" / name)
             lock = json.loads((root / "tools/player-lock.json").read_text())
             with patch.object(package_app, "ROOT", root):
@@ -143,7 +143,7 @@ class SupplyChainTests(unittest.TestCase):
             root = Path(temporary)
             shutil.copytree(package_app.ROOT / "bbb_presentation_downloader", root / "bbb_presentation_downloader")
             (root / "tools").mkdir()
-            for name in ("player-lock.json", "player-package.json", "player-package-lock.json"):
+            for name in ("player-lock.json", "player-package.json", "player-package-lock.json", "sca-exceptions.json"):
                 shutil.copyfile(package_app.ROOT / "tools" / name, root / "tools" / name)
             shutil.copytree(package_app.ROOT / "tools/player-overrides", root / "tools/player-overrides")
             for name in ("Start.bat", "Start.command", "Start.sh", "LICENSE", ".gitignore"):

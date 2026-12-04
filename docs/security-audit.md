@@ -307,7 +307,8 @@ Remaining risks include:
 
 - No external signature or trust anchor yet; SH-09a/b1 publishes local
   checksums, SPDX evidence, a dependency inventory and an unsigned build record,
-  but these are not authenticity. SCA is report-only with unresolved findings.
+  but these are not authenticity. SCA gates runtime and build chains with
+  exact build-only exceptions and owner/expiry.
 - Runtime bundle checks establish internal consistency, not authenticity against
   an independently trusted expected digest.
 - Application packaging now uses an explicit reviewed inventory and deterministic
