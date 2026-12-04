@@ -16,9 +16,11 @@ Notable changes are recorded following Keep a Changelog.
 - Add deterministic application packaging with a byte-reproducible zipapp and
   launcher ZIP, SHA-256 release checksums, an SPDX SBOM for the application and
   opaque player bundle, and an unsigned local build record. Add tracked player
-  dependency locks, SPDX dependency evidence, report-only SCA and SHA-pinned CI.
-  Complete player-build SBOM, fail-closed SCA/remediation, signatures/trust
-  anchors, key custody and player rebuild reproducibility remain pending.
+  dependency locks, SPDX dependency evidence, runtime/build SCA gates with
+  owner/expiry exceptions, SHA-pinned CI and a keyless GitHub/Sigstore release
+  attestation workflow. Complete player-build SBOM, residual build-only
+  remediation, a real attested release, key custody and player rebuild
+  reproducibility remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

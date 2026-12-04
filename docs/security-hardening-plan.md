@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, unsigned build record, tracked player lock/dependencies, SCA gate with exact build-only exceptions and CI; signatures/trust anchor, key custody and player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates and CI; GitHub/Sigstore keyless release attestation workflow added, pending a real tagged release; player rebuild pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums and dependency SBOM/report-only SCA/CI shipped in Deliveries 11 and 14; signatures/trust anchor, fail-closed SCA, key custody and player rebuild reproducibility remain. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless GitHub/Sigstore attestation workflow added in Delivery 15. Player rebuild reproducibility and a real signed release remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -524,21 +524,46 @@ Implemented as SH-09b1:
   lock (`tools/supply_chain.py`). It preserves install paths, duplicate package
   versions, declared licenses or `NOASSERTION`, npm purls and integrity comments.
 - Normalize `npm audit --package-lock-only` output into a report with severity
-  counts and advisory details. This slice is **report-only**: the current lock
-  has two critical and seven high findings, so it is not yet a fail-closed gate
-  and exceptions/remediation remain open.
+  counts and advisory details. Runtime SCA is a clean fail-closed gate; the full
+  build chain is fail-closed with exact build-only exceptions. The updated lock
+  reduces the build-only set to 1 critical, 3 high, 2 moderate and 1 low, with
+  owner/expiry-scoped exceptions for the remainder.
 - Add a read-only GitHub Actions CI workflow with SHA-pinned actions, fixed
   Ubuntu/Python/Node lines, full Python/Node tests, two clean package builds,
   reproducibility comparison, `--verify`, dependency evidence, a clean runtime
   SCA gate and a full build-chain gate with exact exceptions.
 - Add a public `SECURITY.md` with GitHub private vulnerability reporting and
-  sensitive-data guidance. The repository is now public; signature/attestation
-  work can use GitHub/Sigstore keyless identity later.
+  sensitive-data guidance. The repository is now public; release attestation
+  uses the GitHub/Sigstore keyless identity.
 
 SH-09 remains Partial. Signatures/trust anchor, key custody, residual build-only
 SCA remediation, player rebuild reproducibility, release publication and
 independent review of signed artifacts remain for SH-09b2. SH-01/SH-05
 activation still depends on those items.
+
+### Delivery 15: keyless release attestation, 2026-12-03
+
+Implemented as SH-09b2:
+
+- Added a tag-triggered release workflow with separate build, attestation and
+  publication jobs. The build job has read-only permissions; the attestation job
+  alone receives `id-token: write` and `attestations: write`; publication alone
+  receives `contents: write` and uses `gh release create --verify-tag`.
+- Release builds run full tests, a clean `--require-clean` package build, runtime
+  and build-chain SCA gates, dependency evidence, and `--verify`. Actions are
+  pinned by full commit SHA and the workflow rejects a dirty worktree or a tag
+  that does not point at the checked-out commit.
+- `actions/attest-build-provenance` uses GitHub OIDC and Sigstore for keyless
+  build provenance over the application, launcher, SBOM, provenance and SCA
+  evidence. `docs/release-verification.md` documents independent verification;
+  no private key or long-lived signing secret is stored in the repository.
+- The repository is public, so the GitHub/Sigstore trust anchor is externally
+  verifiable; Private Vulnerability Reporting is enabled for `SECURITY.md`.
+
+SH-09 remains Partial until a tagged release is executed and independently
+verified, the remaining build-only SCA exceptions are remediated or accepted
+again, and player rebuild reproducibility is addressed. SH-01/SH-05 activation
+still depends on those items.
 
 ## Target architecture decisions
 

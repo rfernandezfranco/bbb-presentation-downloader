@@ -305,10 +305,11 @@ and notices, and SHA-256 verification of the bundled player before extraction.
 
 Remaining risks include:
 
-- No external signature or trust anchor yet; SH-09a/b1 publishes local
-  checksums, SPDX evidence, a dependency inventory and an unsigned build record,
-  but these are not authenticity. SCA gates runtime and build chains with
-  exact build-only exceptions and owner/expiry.
+- SH-09a/b1 publishes local checksums, SPDX evidence, a dependency inventory and
+  an unsigned build record. SH-09b2 adds keyless GitHub/Sigstore release
+  attestations in a tag workflow; no release has yet been attested and locally
+  generated artifacts remain local evidence, not authenticity. SCA gates
+  runtime and build chains with exact build-only exceptions and owner/expiry.
 - Runtime bundle checks establish internal consistency, not authenticity against
   an independently trusted expected digest.
 - Application packaging now uses an explicit reviewed inventory and deterministic

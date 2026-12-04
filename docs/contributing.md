@@ -66,9 +66,11 @@ The application ZIP and launcher are byte-reproducible for the same source,
 player bytes, CPython runtime and deterministic writer. The release SBOM treats the player as an
 opaque pinned bundle; `tools/supply_chain.py` separately emits the complete npm
 dependency inventory from the tracked player lock. The build record is local,
-unsigned evidence, not a signature, SCA result or trust anchor; signatures,
-trust-anchor setup and fail-closed SCA remain SH-09 work. Rebuilding the player
-itself remains non-reproducible and is outside this packaging slice.
+unsigned evidence, not the release attestation; release tags use the keyless
+GitHub/Sigstore workflow. Runtime and build-chain SCA gates run in CI with exact
+build-only exceptions; residual build-only remediation remains SH-09 work.
+Rebuilding the player itself remains non-reproducible and is outside this
+packaging slice.
 
 ## Rebuild the included player
 

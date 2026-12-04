@@ -43,9 +43,9 @@ jobs:
           cp tools/player-package.json "$audit/package.json"
           cp tools/player-package-lock.json "$audit/package-lock.json"
           (cd "$audit" && npm audit --package-lock-only --json --omit=dev > "$RUNNER_TEMP/runtime-audit.json") || true
-          python -B tools/supply_chain.py --output-dir "$RUNNER_TEMP/evidence/runtime"             --audit-file "$RUNNER_TEMP/runtime-audit.json" --fail-on high
+          python -B tools/supply_chain.py --output-dir "$RUNNER_TEMP/evidence/runtime" --prefix runtime             --audit-file "$RUNNER_TEMP/runtime-audit.json" --fail-on high
           (cd "$audit" && npm audit --package-lock-only --json > "$RUNNER_TEMP/build-audit.json") || true
-          python -B tools/supply_chain.py --output-dir "$RUNNER_TEMP/evidence/build"             --audit-file "$RUNNER_TEMP/build-audit.json" --fail-on high             --exceptions tools/sca-exceptions.json
+          python -B tools/supply_chain.py --output-dir "$RUNNER_TEMP/evidence/build" --prefix build             --audit-file "$RUNNER_TEMP/build-audit.json" --fail-on high             --exceptions tools/sca-exceptions.json
       - name: Upload release and supply-chain evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

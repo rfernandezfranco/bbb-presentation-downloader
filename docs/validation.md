@@ -6,7 +6,7 @@
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **211 tests passed**, with no skips.
+- Full Python suite: **214 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The player bundle was rebuilt from the pinned upstream revision with ten
   maintained overrides. The source archive contains the sanitizer, content
@@ -43,11 +43,37 @@ remains Partial.
 
 
 
+
+## Release attestation workflow
+
+Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
+
+- Full Python suite: **214 tests passed**, with no skips.
+- Direct frontend and i18n runs: **31 contracts passed**.
+- `.github/workflows/release.yml` is triggered only by `v*` tags and has
+  separate build, attestation and publication jobs. Build has read-only
+  permissions and runs tests, a clean `--require-clean` build, SCA gates,
+  dependency evidence and `--verify`; attestation alone receives OIDC and
+  `attestations: write`; publication alone receives `contents: write` and uses
+  `gh release create --verify-tag`.
+- All actions are pinned by full commit SHA; the workflow checks the tag,
+  `GITHUB_SHA`, and a clean worktree. `actions/attest-build-provenance` signs
+  keyless provenance over the release files through GitHub OIDC/Sigstore; no
+  signing key or long-lived secret is stored in the repository.
+- `docs/release-verification.md` documents `gh attestation verify` using the
+  repository, signer workflow and tag identity, followed by checksum
+  verification. This workflow has not yet been executed by a tagged release.
+
+Not covered: a real tagged release and independent verification of its
+attestation, remaining build-only SCA exceptions/remediation, player rebuild
+reproducibility, Firefox/Safari/real BBB and clean-machine release installation.
+SH-09 remains Partial.
+
 ## Dependency evidence and CI policy
 
 Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 
-- Full Python suite: **211 tests passed**, with no skips.
+- Full Python suite: **214 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The reviewed player package lock and package metadata are tracked and their
   hashes are recorded in `tools/player-lock.json`; packaging verifies the source
@@ -55,8 +81,8 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 - `tools/supply_chain.py` emits a deterministic SPDX inventory for all 1,769
   lock entries (including duplicate versions and build/optional scopes) with
   declared license expressions or `NOASSERTION`, npm purls and integrity
-  comments. It also normalizes npm audit output into a report with 2 critical,
-  7 high, 2 moderate and 1 low findings for the current pinned player.
+  comments. The updated lock removes five prior findings; the full build-chain
+  report currently has 1 critical, 3 high, 2 moderate and 1 low finding.
 - SCA is fail-closed in CI: the runtime audit (`--omit=dev`) is clean; the full
   build-chain audit has 1 critical, 3 high, 2 moderate and 1 low finding after
   the lock update, all suppressed only by exact build-only exceptions with owner
@@ -64,21 +90,22 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
   advisory cache.
 - The CI workflow uses SHA-pinned actions, read-only permissions, fixed runner
   and tool lines, full Python/Node tests, two `--require-clean` package builds
-  compared byte-for-byte, `--verify`, dependency evidence and the SCA report.
-  Workflow policy tests check action pinning, permissions, clean release builds
-  and the absence of `pull_request_target`/write-all/secrets inheritance.
+  compared byte-for-byte, `--verify`, runtime/build SCA gates and dependency
+  evidence. Workflow policy tests check action pinning, permissions, release
+  job separation, tag checks, clean builds and the absence of
+  `pull_request_target`/write-all/secrets inheritance.
 
-Not covered: signature/attestation and trust-anchor setup, key custody,
-remaining build-only SCA remediation, player rebuild reproducibility,
-Firefox/Safari/real BBB, clean-machine release publication and independent
-signed-release review. SH-09 remains Partial.
+Not covered: a real tagged release and independent verification of its
+attestation, key custody, remaining build-only SCA remediation, player rebuild
+reproducibility, Firefox/Safari/real BBB and clean-machine release installation.
+SH-09 remains Partial.
 
 ## SVG/TLdraw content policy
 
 Date: 2026-12-03. Linux, CPython 3.11.13, Node.js 22.23.2, Google Chrome and
 FFmpeg.
 
-- Full Python suite: **211 tests passed**, with no skips.
+- Full Python suite: **214 tests passed**, with no skips.
 - The player was rebuilt with the `sh06b2-content-policy-v1` overrides. The
   source tar, override manifest, player metadata, lock, bundle and application
   pin agree on revision, adaptation and override digest; bundle/pin also agree
@@ -138,10 +165,10 @@ Date: 2026-12-03. Linux, CPython 3.11.13, and Node.js 22.23.2.
 Not covered in that earlier slice: external signing/trust anchor, key custody,
 dependency vulnerability/license SCA, CI isolation, player rebuild
 reproducibility, complete player-build dependency SBOM, cross-platform
-zlib/build reproducibility, security policy and public verification. Delivery 14
-subsequently added a tracked dependency inventory, report-only SCA and CI;
-signatures, fail-closed SCA and player rebuild reproducibility remain. Local
-checksums/provenance do not establish authenticity.
+zlib/build reproducibility, security policy and public verification. Delivery 14 subsequently added a tracked dependency inventory, runtime/build
+SCA gates and CI; Delivery 15 added keyless release attestations. A real release
+attestation, player rebuild reproducibility and residual build-only remediation
+remain. Local checksums/provenance alone do not establish authenticity.
 SH-09 remains Partial.
 
 ## Verified consumption and durable metadata
