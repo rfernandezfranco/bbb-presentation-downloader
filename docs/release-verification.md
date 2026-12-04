@@ -8,29 +8,29 @@ repository.
 
 Release operations must configure a protected `release` environment with the
 required reviewers, a tag ruleset that prevents moving or deleting `v*` tags,
-and immutable releases where available. The workflow is fail-closed if these
-operational prerequisites are absent.
+and immutable releases where available. The workflow does not verify those
+repository settings; operators must confirm them before tagging.
 
-Download the `dist` assets into `release-dist/` and the evidence assets into a
-separate directory. Verify each artifact's provenance before trusting it:
+Download the `dist` assets into `release-dist/` and the evidence assets into
+`release-evidence/`. Set `COMMIT_SHA` to the commit peeled from the tag, then
+verify each artifact's provenance before trusting it:
 
 ```bash
-gh attestation verify BBB-Presentation-Downloader.pyz \
+COMMIT_SHA=<commit-sha>
+gh attestation verify release-dist/BBB-Presentation-Downloader.pyz \
   --repo rfernandezfranco/bbb-presentation-downloader \
   --signer-workflow rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml \
-  --source-ref refs/tags/vX.Y.Z --source-digest <commit-sha>
+  --source-ref refs/tags/vX.Y.Z --source-digest "$COMMIT_SHA"
 
-gh attestation verify BBB-Presentation-Downloader.zip \
+gh attestation verify release-dist/BBB-Presentation-Downloader.zip \
   --repo rfernandezfranco/bbb-presentation-downloader \
   --signer-workflow rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml \
-  --source-ref refs/tags/vX.Y.Z --source-digest <commit-sha>
+  --source-ref refs/tags/vX.Y.Z --source-digest "$COMMIT_SHA"
 
-# Repeat for the SBOM, provenance and SCA/dependency evidence assets.
-for asset in *-sca-report.json *-player-dependencies.spdx.json \
-  BBB-Presentation-Downloader.spdx.json BBB-Presentation-Downloader.provenance.json; do
+for asset in release-evidence/*; do
   gh attestation verify "$asset" --repo rfernandezfranco/bbb-presentation-downloader \
     --signer-workflow rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml \
-    --source-ref refs/tags/vX.Y.Z --source-digest <commit-sha>
+    --source-ref refs/tags/vX.Y.Z --source-digest "$COMMIT_SHA"
 done
 ```
 

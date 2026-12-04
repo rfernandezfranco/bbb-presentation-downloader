@@ -30,9 +30,12 @@ class WorkflowPolicyTests(unittest.TestCase):
         doc = (ROOT / "docs/release-verification.md").read_text()
         self.assertIn("rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml", doc)
         self.assertIn("--source-digest", doc)
-        self.assertIn("release-dist", doc)
+        self.assertIn("release-dist/", doc)
+        self.assertIn("release-evidence/", doc)
+        self.assertIn("COMMIT_SHA", doc)
         self.assertIn("sha256sum -c SHA256SUMS", doc)
         self.assertNotIn("--signer-workflow .github/", doc)
+        self.assertNotIn("workflow is fail-closed", doc)
 
     def test_release_build_is_clean_and_reproducible(self):
         self.assertIn("--require-clean", self.text)
