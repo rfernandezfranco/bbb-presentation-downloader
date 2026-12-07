@@ -15,7 +15,7 @@ METADATA = ROOT / "bbb_presentation_downloader/resources/player-bundle.json"
 
 
 class PlayerPlatformTests(unittest.TestCase):
-    def candidate(self, root, mutate=None):
+    def candidate(self, root, mutate=None, metadata_mutate=None):
         build = root / "build"
         bundle = root / "bundle"
         (build / "sources").mkdir(parents=True)
@@ -34,6 +34,8 @@ class PlayerPlatformTests(unittest.TestCase):
                 for name in sorted(entries):
                     archive.writestr(name, entries[name])
         metadata = json.loads(METADATA.read_text())
+        if metadata_mutate is not None:
+            metadata_mutate(metadata)
         payload = (bundle / "player.zip").read_bytes()
         metadata["sha256"] = hashlib.sha256(payload).hexdigest()
         metadata["size"] = len(payload)
@@ -78,6 +80,22 @@ class PlayerPlatformTests(unittest.TestCase):
             build, bundle = self.candidate(root / "unknown", add_unknown_license)
             self.assertEqual(verify_player_platforms.main(
                 self.args(build, bundle, platform="macos", cpu="arm64")), 1)
+
+    def test_python_patch_difference_is_accepted(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            def patch_player(entries):
+                player = json.loads(entries["player.json"])
+                player["toolchain"]["python"] = "3.11.9"
+                entries["player.json"] = json.dumps(player).encode()
+
+            def patch_metadata(metadata):
+                metadata["toolchain"]["python"] = "3.11.9"
+
+            build, bundle = self.candidate(root, patch_player, patch_metadata)
+            self.assertEqual(verify_player_platforms.main(
+                self.args(build, bundle, platform="macos", cpu="x64")), 0)
 
     def test_runtime_difference_is_rejected(self):
         with TemporaryDirectory() as temporary:

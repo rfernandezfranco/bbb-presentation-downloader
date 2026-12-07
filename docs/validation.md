@@ -130,23 +130,25 @@ SH-09 remains Partial.
 
 Date: 2026-12-07. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
 
-- Full Python suite: **226 tests passed**, with no skips.
+- Full Python suite: **227 tests passed**, with no skips.
 - Direct frontend and i18n runs: **31 contracts passed**.
 - The builder now resolves `npm`/`npm.cmd`, preserves only the required Windows
   system environment, isolates HOME/TEMP/cache, writes generated files as LF
   bytes, rejects unsafe paths/case collisions, and relies on `.gitattributes`
   for LF checkout of embedded text files.
 - The new `.github/workflows/player-platforms.yml` matrix covers Ubuntu 24.04,
-  macOS 14 and Windows 2022 with exact toolchain pins, read-only permissions and
-  no cache. `tools/verify_player_platforms.py` requires the source tar and all
-  non-license ZIP members to match the reviewed Linux bundle and records only
-  platform-specific dependency-license additions/removals.
+  macOS 13 x64 and Windows 2022 with exact Node/npm versions, read-only
+  permissions and no cache. Linux uses Python 3.11.13; the other runners use
+  3.11.9 because 3.11.13 is unavailable, with a narrow patch-level allowance.
+  `tools/verify_player_platforms.py` requires the source tar, runtime assets and
+  manifest fields (except Python patch level) to match the reviewed Linux bundle
+  and records only platform-specific dependency-license additions/removals.
 - Two clean Linux rebuilds produced byte-identical source tar
-  `04475c5c841071efc9c64319d84ddbc0c70702f869380ff3129c6d3f11be9349`,
+  `5898244715c2cddead415dcc0804c261ab855760fdb7d32a210a6585abcdf96f`,
   player ZIP
-  `c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a`
-  (12,557,347 bytes) and metadata
-  `d411770db38ddbb115116a24b50d1510fd6b3aa7fc57f687597ed90a51d3b6bb`.
+  `23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7`
+  (12,557,845 bytes) and metadata
+  `7bd92bb5b87324c89467be26f46ad6ed8bd81e9e62c1b615b3b81990093bd800`.
   The existing strict verifier and the new platform verifier passed locally.
 - The workflow has not yet run on GitHub. macOS/Windows build success, actual
   license-difference paths and cross-platform runtime byte equality remain

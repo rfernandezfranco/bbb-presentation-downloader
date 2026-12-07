@@ -684,19 +684,22 @@ Implemented as SH-09e, pending its first GitHub Actions run:
   case-colliding Git-tree entries. `.gitattributes` enforces LF checkout for
   text files embedded in the source archive.
 - `.github/workflows/player-platforms.yml` builds and verifies the pinned player
-  on Ubuntu 24.04, macOS 14 and Windows 2022 with exact Node/npm/Python versions,
-  read-only permissions, no cache and no pin writes. The new
-  `tools/verify_player_platforms.py` requires the source tar and all non-license
-  ZIP members to match the reviewed Linux bundle, and records only
-  platform-specific dependency-license additions/removals.
+  on Ubuntu 24.04 (Python 3.11.13), macOS 13 x64 and Windows 2022 (Python
+  3.11.9), with exact Node/npm versions, read-only permissions, no cache and no
+  pin writes. Python patch-level differences are accepted only on the
+  non-Linux runners because 3.11.13 is unavailable there. The new
+  `tools/verify_player_platforms.py` requires the source tar, runtime assets and
+  manifest fields (except the Python patch level) to match the reviewed Linux
+  bundle, and records only platform-specific dependency-license
+  additions/removals.
 - The portability changes alter the embedded builder files, so the player was
   rebuilt twice and re-pinned: source tar
-  `04475c5c841071efc9c64319d84ddbc0c70702f869380ff3129c6d3f11be9349`,
+  `5898244715c2cddead415dcc0804c261ab855760fdb7d32a210a6585abcdf96f`,
   player ZIP
-  `c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a`
-  (12,557,347 bytes) and metadata
-  `d411770db38ddbb115116a24b50d1510fd6b3aa7fc57f687597ed90a51d3b6bb`.
-  The suite increased to 226 tests.
+  `23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7`
+  (12,557,845 bytes) and metadata
+  `7bd92bb5b87324c89467be26f46ad6ed8bd81e9e62c1b615b3b81990093bd800`.
+  The suite increased to 227 tests.
 - The previous SH-09d independent CI run applies to the previous pin. SH-09e
   remains pending until the new workflow passes on all three runners; no
   macOS/Windows success is claimed yet.

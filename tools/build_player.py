@@ -158,7 +158,7 @@ def load_overrides():
     return manifest, files, hashlib.sha256(canonical).hexdigest()
 
 
-def check_toolchain(lock):
+def check_toolchain(lock, allow_python_patch=False):
     expected = lock["player"].get("toolchain", {})
     actual = {
         "node": run(["node", "--version"], capture_output=True, text=True).stdout.strip(),
@@ -166,13 +166,19 @@ def check_toolchain(lock):
         "python": platform.python_version(),
     }
     for key, value in expected.items():
-        if actual.get(key) != value:
+        actual_value = actual.get(key)
+        if key == "python" and allow_python_patch:
+            matches = (isinstance(actual_value, str) and isinstance(value, str)
+                       and ".".join(actual_value.split(".")[:2]) == ".".join(value.split(".")[:2]))
+        else:
+            matches = actual_value == value
+        if not matches:
             raise ValueError("Unsupported player build toolchain %s: expected %s, got %s"
-                             % (key, value, actual.get(key)))
+                             % (key, value, actual_value))
     return actual
 
 
-def build(source, work, output):
+def build(source, work, output, allow_python_patch=False):
     lock = json.loads((HERE / "player-lock.json").read_text())
     source, work, output = source.resolve(), work.absolute(), output.absolute()
     revision = run(["git", "rev-parse", "HEAD"], source, capture_output=True, text=True).stdout.strip()
@@ -180,7 +186,7 @@ def build(source, work, output):
         raise ValueError("The source checkout must be at the revision in tools/player-lock.json")
     if run(["git", "status", "--porcelain", "--untracked-files=no"], source, capture_output=True, text=True).stdout:
         raise ValueError("The player source has tracked modifications; refusing to use it")
-    check_toolchain(lock)
+    check_toolchain(lock, allow_python_patch)
     if work.exists() or output.exists():
         raise ValueError("Build work and output directories must not exist")
     work.mkdir(parents=True)
@@ -342,7 +348,7 @@ def build(source, work, output):
               "revision": revision, "standalone": True,
               "adaptation": manifest.get("adaptation"),
               "overrides_sha256": overrides_sha256,
-              "toolchain": check_toolchain(lock),
+              "toolchain": check_toolchain(lock, allow_python_patch),
               "asset_packages": [{"name": a["name"], "version": a["version"], "integrity": a["integrity"]} for a in lock["assets"]]}
     (work / "build/player.json").write_bytes((json.dumps(player, indent=2) + "\n").encode("utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -355,8 +361,9 @@ if __name__ == "__main__":
     parser.add_argument("--source", required=True, type=Path)
     parser.add_argument("--work-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--allow-python-patch", action="store_true")
     args = parser.parse_args()
     try:
-        build(args.source, args.work_dir, args.output)
+        build(args.source, args.work_dir, args.output, args.allow_python_patch)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, "Build failed: " + str(error) + "\n")

@@ -87,6 +87,17 @@ def check_reference(bundle, metadata_path, pin_path):
     return metadata, read_zip(bundle)
 
 
+def toolchain_matches(candidate, reference):
+    if not isinstance(candidate, dict) or not isinstance(reference, dict):
+        return False
+    if candidate.get("node") != reference.get("node") or candidate.get("npm") != reference.get("npm"):
+        return False
+    candidate_python = candidate.get("python")
+    reference_python = reference.get("python")
+    return (isinstance(candidate_python, str) and isinstance(reference_python, str)
+            and ".".join(candidate_python.split(".")[:2]) == ".".join(reference_python.split(".")[:2]))
+
+
 def check_candidate(build, bundle, lock, reference_metadata):
     source = Path(build) / "sources/bbb-playback.tar"
     if source.stat().st_size > MAX_ARCHIVE_BYTES:
@@ -102,15 +113,18 @@ def check_candidate(build, bundle, lock, reference_metadata):
     if (metadata.get("sha256") != payload_hash
             or metadata.get("size") != payload.stat().st_size):
         raise ValueError("player bundle checksum/size mismatch")
-    for key in ("schema_version", "revision", "version", "adaptation",
-                "overrides_sha256", "toolchain"):
+    for key in ("schema_version", "revision", "version", "adaptation", "overrides_sha256"):
         if metadata.get(key) != reference_metadata.get(key):
             raise ValueError("player metadata does not match the reference: " + key)
+    if not toolchain_matches(metadata.get("toolchain"), reference_metadata.get("toolchain")):
+        raise ValueError("player toolchain does not match the reference")
     files = read_zip(payload)
     player = json.loads(files.get("player.json", b"{}"))
-    for key in ("revision", "version", "adaptation", "overrides_sha256", "toolchain"):
+    for key in ("revision", "version", "adaptation", "overrides_sha256"):
         if player.get(key) != lock["player"].get(key):
             raise ValueError("player metadata does not match the lock: " + key)
+    if not toolchain_matches(player.get("toolchain"), lock["player"].get("toolchain")):
+        raise ValueError("player toolchain does not match the lock")
     if files.get("sources/bbb-playback.tar") != source.read_bytes():
         raise ValueError("player ZIP contains a different source archive")
     return source_hash, payload_hash, metadata, files
@@ -144,6 +158,20 @@ def compare(reference, candidate, package_lock, platform, cpu):
     differences = []
     roots = platform_roots(package_lock)
     for name in sorted(set(reference) | set(candidate)):
+        if name == "player.json":
+            if name not in reference or name not in candidate:
+                raise ValueError("player manifest is missing")
+            reference_player = json.loads(reference[name])
+            candidate_player = json.loads(candidate[name])
+            for key in set(reference_player) | set(candidate_player):
+                if key == "toolchain":
+                    continue
+                if reference_player.get(key) != candidate_player.get(key):
+                    raise ValueError("player manifest differs from the reference: " + key)
+            if not toolchain_matches(candidate_player.get("toolchain"),
+                                     reference_player.get("toolchain")):
+                raise ValueError("player manifest toolchain differs from the reference")
+            continue
         if name.startswith(LICENSE_PREFIX):
             if not re.fullmatch(r"(?:license|licence|copying|notice)(?:[.\-_].*)?",
                                 Path(name).name, re.I):
@@ -192,6 +220,7 @@ def main(argv=None):
             "bundle_sha256": payload_hash,
             "bundle_size": metadata["size"],
             "reference_sha256": sha256_bytes(Path(args.reference_bundle).read_bytes()),
+            "toolchain": metadata.get("toolchain"),
             "license_differences": differences,
         }
         encoded = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")

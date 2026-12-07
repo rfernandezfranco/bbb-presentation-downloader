@@ -59,12 +59,18 @@ jobs:
           - platform: linux
             runner: ubuntu-24.04
             cpu: x64
+            python: '3.11.13'
+            allow_python_patch: false
           - platform: macos
-            runner: macos-14
-            cpu: arm64
+            runner: macos-13
+            cpu: x64
+            python: '3.11.9'
+            allow_python_patch: true
           - platform: windows
             runner: windows-2022
             cpu: x64
+            python: '3.11.9'
+            allow_python_patch: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
@@ -85,7 +91,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: '3.11.13'
+          python-version: ${{ matrix.python }}
           check-latest: false
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -107,7 +113,7 @@ jobs:
           fi
           test "$(node --version | tr -d '\r')" = "v22.23.2"
           test "$(npm --version | tr -d '\r')" = "10.9.8"
-          test "$(python -c 'import platform; print(platform.python_version())' | tr -d '\r')" = "3.11.13"
+          test "$(python -c 'import platform; print(platform.python_version())' | tr -d '\r')" = "${{ matrix.python }}"
       - name: Player unit tests
         run: python -B -m unittest tests.test_player_build tests.test_player_overrides tests.test_player_platforms
       - name: Clone pinned player source
@@ -122,10 +128,15 @@ jobs:
           test "$(git -C "$target" rev-parse HEAD | tr -d '\r')" = "$PLAYER_REVISION"
       - name: Build, bundle and verify
         run: |
+          patch_arg=""
+          if [[ "${{ matrix.allow_python_patch }}" == "true" ]]; then
+            patch_arg="--allow-python-patch"
+          fi
           python -B tools/build_player.py \
             --source "$RUNNER_TEMP/${{ matrix.platform }}/upstream" \
             --work-dir "$RUNNER_TEMP/${{ matrix.platform }}/work" \
-            --output "$RUNNER_TEMP/${{ matrix.platform }}/player"
+            --output "$RUNNER_TEMP/${{ matrix.platform }}/player" \
+            $patch_arg
           python -B tools/bundle_player.py \
             --source "$RUNNER_TEMP/${{ matrix.platform }}/player" \
             --output "$RUNNER_TEMP/${{ matrix.platform }}/bundle"

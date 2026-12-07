@@ -32,8 +32,9 @@ Notable changes are recorded following Keep a Changelog.
   independent CI passed for that pin (run 47839266651).
 - Make the player builder portable (npm resolution, Windows environment, LF
   byte I/O, path/case safety), re-pin the rebuilt player and add a Linux/macOS/
-  Windows rebuild workflow with a bounded cross-platform verifier. The first
-  cross-platform run is pending.
+  Windows rebuild workflow with a bounded cross-platform verifier. macOS/Windows
+  use Python 3.11.9 with a patch-level allowance; the first cross-platform run
+  is pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

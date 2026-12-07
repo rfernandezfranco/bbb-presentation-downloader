@@ -321,8 +321,8 @@ Remaining risks include:
   the maintainer environment.
 - A tracked player lock, dependency inventory, fail-closed runtime/build SCA
   gates and independent CI rebuild evidence now exist. A portable Linux/macOS/
-  Windows player workflow is added but has not run; production release
-  governance also remains.
+  Windows player workflow is added (macOS/Windows use a Python patch-level
+  allowance) but has not run; production release governance also remains.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and

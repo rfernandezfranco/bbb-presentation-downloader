@@ -72,8 +72,8 @@ build chain currently has no critical, high or low findings and three moderate
 development-server-only findings with exact owner/expiry exceptions. The reviewed
 package manifest is applied during the player build. Rebuilding the player is
 reproducible on the pinned local toolchain. A Linux/macOS/Windows workflow now
-verifies the portable builder; its first run is pending, so cross-platform
-evidence is not yet claimed.
+verifies the portable builder; macOS/Windows use Python 3.11.9 with a narrow
+patch-level allowance, and the first run is pending.
 
 ## Rebuild the included player
 

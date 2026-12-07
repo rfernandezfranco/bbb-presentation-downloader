@@ -133,12 +133,12 @@ class PlayerBuildTests(unittest.TestCase):
             pin = work / "player.py"
             pin_text = (root / "bbb_presentation_downloader/player.py").read_text()
             pin.write_text(pin_text.replace(
-                "c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a", "0" * 64))
+                "23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7", "0" * 64))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             pin.write_text(pin_text.replace("'version': '5.5.0', ", ""))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
-            pin.write_text(pin_text.replace("'sha256': 'c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a'",
-                                            "'sha256': 'c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a', 'extra': 1"))
+            pin.write_text(pin_text.replace("'sha256': '23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7'",
+                                            "'sha256': '23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7', 'extra': 1"))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             (build / "sources/bbb-playback.tar").write_bytes(source + b"x")
             self.assertEqual(verify_player_rebuild.main(args), 1)
