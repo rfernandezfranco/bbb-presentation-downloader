@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 RELEASE = ROOT / ".github/workflows/release.yml"
 PLAYER = ROOT / ".github/workflows/player-rebuild.yml"
+PLATFORMS = ROOT / ".github/workflows/player-platforms.yml"
 
 
 class WorkflowPolicyTests(unittest.TestCase):
@@ -50,6 +51,32 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn('--other-build "$RUNNER_TEMP/b/player"', text)
         self.assertIn('--other-bundle "$RUNNER_TEMP/b/bundle"', text)
         self.assertIn("git status --porcelain", text)
+        self.assertNotIn("actions/cache", text)
+        self.assertNotIn("cache: npm", text)
+        self.assertNotIn("pull_request_target", text)
+        self.assertNotIn("contents: write", text)
+        uses = re.findall(r"uses:\s*([^\s#]+)", text)
+        self.assertTrue(uses)
+        self.assertTrue(all(re.search(r"@[0-9a-f]{40}$", item) for item in uses), uses)
+
+    def test_player_platforms_workflow_covers_linux_macos_and_windows(self):
+        text = PLATFORMS.read_text()
+        self.assertIn("platform: linux", text)
+        self.assertIn("runner: ubuntu-24.04", text)
+        self.assertIn("platform: macos", text)
+        self.assertIn("runner: macos-14", text)
+        self.assertIn("platform: windows", text)
+        self.assertIn("runner: windows-2022", text)
+        self.assertIn("shell: bash", text)
+        self.assertIn("verify_player_platforms.py", text)
+        self.assertIn("--reference-bundle", text)
+        self.assertIn("--reference-metadata", text)
+        self.assertIn("--package-lock", text)
+        self.assertIn("--cpu", text)
+        self.assertIn("PLAYER_NPM", text)
+        self.assertIn("platform-evidence.json", text)
+        self.assertIn("git status --porcelain", text)
+        self.assertIn("paths:", text)
         self.assertNotIn("actions/cache", text)
         self.assertNotIn("cache: npm", text)
         self.assertNotIn("pull_request_target", text)

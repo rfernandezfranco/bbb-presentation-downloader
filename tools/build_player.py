@@ -48,11 +48,51 @@ def assets_package(info):
 
 def write(root, name, data):
     parts = PurePosixPath(name).parts
-    if not parts or ".." in parts or name.startswith("/"):
+    reserved = {"CON", "PRN", "AUX", "NUL"} | {"COM" + str(i) for i in range(1, 10)} | {"LPT" + str(i) for i in range(1, 10)}
+    if (not parts or ".." in parts or name.startswith("/")
+            or "\\" in name or ":" in name or any(part in ("", ".") for part in parts)
+            or any(ord(char) < 32 or char in '<>"|?*' for char in name)
+            or any(part.endswith((" ", ".")) or part.split(".")[0].upper() in reserved
+                   for part in parts)):
         raise ValueError("Unsafe build output path")
     target = root / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
+
+
+def npm_command():
+    explicit = os.environ.get("PLAYER_NPM")
+    if explicit:
+        return explicit
+    name = "npm.cmd" if os.name == "nt" else "npm"
+    return shutil.which(name) or name
+
+
+def build_environment(work):
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(work / ".home"),
+        "TMPDIR": str(work / ".tmp"),
+        "CI": "false",
+        "TZ": "UTC",
+        "LC_ALL": "C",
+        "NODE_OPTIONS": "",
+        "NPM_CONFIG_USERCONFIG": str(work / ".npmrc"),
+        "NPM_CONFIG_CACHE": str(work / ".npm-cache"),
+    }
+    if os.name == "nt":
+        for key in ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "NUMBER_OF_PROCESSORS",
+                    "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "OS"):
+            if key in os.environ:
+                environment[key] = os.environ[key]
+        environment.update({
+            "USERPROFILE": str(work / ".home"),
+            "APPDATA": str(work / ".home/AppData/Roaming"),
+            "LOCALAPPDATA": str(work / ".home/AppData/Local"),
+            "TEMP": str(work / ".tmp"),
+            "TMP": str(work / ".tmp"),
+        })
+    return environment
 
 
 def canonical_source_entries(root, names, modes):
@@ -90,7 +130,7 @@ def write_source_archive(target, entries):
 def load_overrides():
     root = HERE / "player-overrides"
     manifest_path = root / "manifest.json"
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_bytes())
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
         raise ValueError("Invalid player override manifest")
     files = {}
@@ -122,7 +162,7 @@ def check_toolchain(lock):
     expected = lock["player"].get("toolchain", {})
     actual = {
         "node": run(["node", "--version"], capture_output=True, text=True).stdout.strip(),
-        "npm": run(["npm", "--version"], capture_output=True, text=True).stdout.strip(),
+        "npm": run([npm_command(), "--version"], capture_output=True, text=True).stdout.strip(),
         "python": platform.python_version(),
     }
     for key, value in expected.items():
@@ -160,6 +200,8 @@ def build(source, work, output):
         body = run(["git", "cat-file", "blob", oid.decode("ascii")], source,
                    capture_output=True).stdout
         write(work, relative, body)
+    if len(paths) != len({name.casefold() for name in paths}):
+        raise ValueError("Player source contains case-colliding paths")
 
     if hashlib.sha256((work / "package-lock.json").read_bytes()).hexdigest() != lock["player"].get("upstream_package_lock_sha256"):
         raise ValueError("Unexpected upstream dependency lockfile")
@@ -237,33 +279,26 @@ def build(source, work, output):
     )
     write(work, "src/offline.js", offline_js.encode())
     index = work / "src/index.js"
-    original = index.read_text()
-    anchor = "import './index.scss';"
+    original = index.read_bytes()
+    anchor = b"import './index.scss';"
     if original.count(anchor) != 1:
         raise ValueError("Upstream entry point changed")
-    index.write_text(original.replace(anchor, anchor + "\nimport './offline';"))
+    index.write_bytes(original.replace(anchor, anchor + b"\nimport './offline';"))
     html = work / "public/index.html"
-    html.write_text(html.read_text().replace("</head>", '<link rel="stylesheet" href="%PUBLIC_URL%/offline-assets/v1-fonts.css" />\n  </head>'))
+    html.write_bytes(html.read_bytes().replace(
+        b"</head>", b'<link rel="stylesheet" href="%PUBLIC_URL%/offline-assets/v1-fonts.css" />\n  </head>'))
 
-    npm_env = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": str(work / ".home"),
-        "TMPDIR": str(work / ".tmp"),
-        "CI": "false",
-        "TZ": "UTC",
-        "LC_ALL": "C",
-        "NODE_OPTIONS": "",
-        "NPM_CONFIG_USERCONFIG": str(work / ".npmrc"),
-        "NPM_CONFIG_CACHE": str(work / ".npm-cache"),
-    }
-    for path in (work / ".home", work / ".tmp", work / ".npm-cache"):
+    npm_env = build_environment(work)
+    for path in (work / ".home", work / ".tmp", work / ".npm-cache",
+                 work / ".home/AppData/Roaming", work / ".home/AppData/Local"):
         path.mkdir(parents=True, exist_ok=True)
-    (work / ".npmrc").write_text("", encoding="utf-8")
-    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], work, env=npm_env)
+    (work / ".npmrc").write_bytes(b"")
+    npm = npm_command()
+    run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], work, env=npm_env)
     build_env = dict(npm_env)
     build_env.update(PUBLIC_URL=".", REACT_APP_NO_ROUTER="1", GENERATE_SOURCEMAP="false",
                      REACT_APP_BBB_PLAYBACK_BUILD=revision)
-    run(["npm", "run", "build"], work, env=build_env)
+    run([npm, "run", "build"], work, env=build_env)
 
     source_names = [p for p in paths if p] + ["src/offline.js"]
     entries = canonical_source_entries(
@@ -273,7 +308,9 @@ def build(source, work, output):
         if path.is_file():
             entries.append(("public/offline-assets/" + path.relative_to(assets).as_posix(),
                              path.read_bytes(), 0o644))
-    embedded_lock = json.loads((HERE / "player-lock.json").read_text())
+    if len(entries) != len({name.casefold() for name, _data, _mode in entries}):
+        raise ValueError("Player source contains case-colliding entries")
+    embedded_lock = json.loads((HERE / "player-lock.json").read_bytes())
     embedded_lock["player"].pop("source_archive_sha256", None)
     entries.extend([
         ("player-overrides.json", (HERE / "player-overrides/manifest.json").read_bytes(), 0o644),
@@ -288,8 +325,8 @@ def build(source, work, output):
     sources.mkdir()
     write_source_archive(sources / "bbb-playback.tar", entries)
     shutil.copyfile(HERE / "build_player.py", sources / "build_player.py")
-    (sources / "player-lock.json").write_text(
-        json.dumps(embedded_lock, indent=2) + "\n", encoding="utf-8")
+    (sources / "player-lock.json").write_bytes(
+        (json.dumps(embedded_lock, indent=2) + "\n").encode("utf-8"))
     shutil.copyfile(HERE / "player-overrides/manifest.json", sources / "player-overrides.json")
     shutil.copyfile(work / "LICENSE", sources / "bbb-playback-LICENSE")
     # Retain dependency license notices, including nested dependencies.
@@ -301,13 +338,13 @@ def build(source, work, output):
                 path = Path(directory) / name
                 if path.is_file() and not path.is_symlink() and path.stat().st_size < 1024 * 1024:
                     write(work / "build/licenses/dependencies", path.relative_to(modules).as_posix(), path.read_bytes())
-    player = {"name": "bbb-playback", "version": json.loads((work / "package.json").read_text())["version"],
+    player = {"name": "bbb-playback", "version": json.loads((work / "package.json").read_bytes())["version"],
               "revision": revision, "standalone": True,
               "adaptation": manifest.get("adaptation"),
               "overrides_sha256": overrides_sha256,
               "toolchain": check_toolchain(lock),
               "asset_packages": [{"name": a["name"], "version": a["version"], "integrity": a["integrity"]} for a in lock["assets"]]}
-    (work / "build/player.json").write_text(json.dumps(player, indent=2) + "\n")
+    (work / "build/player.json").write_bytes((json.dumps(player, indent=2) + "\n").encode("utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(work / "build", output)
     print("Standalone player built at " + str(output))

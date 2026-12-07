@@ -412,13 +412,14 @@ def _provenance(app_entries, player_metadata, player_lock, lock_hash, identity,
             'sca': 'not-run',
             'ci': 'not-run',
             'player_rebuild': 'pinned-toolchain-local',
-            'independent_rebuild': 'validated-github-actions',
+            'independent_rebuild': 'pending',
         },
         'reproducibility': {
             'scope': ('Same application source bytes, player bundle, CPython runtime '
                       'and deterministic ZIP writer produce identical application and '
-                      'download bytes. Player rebuild is verified on the pinned local toolchain and '
-                      'by independent GitHub Actions; cross-platform builds remain out of scope.'),
+                      'download bytes. Player rebuild is verified on the pinned local toolchain; '
+                      'independent CI for the current pin is pending; cross-platform '
+                      'player build evidence is also pending.'),
         },
     }
 

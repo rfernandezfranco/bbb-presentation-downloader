@@ -71,9 +71,9 @@ GitHub/Sigstore workflow. Runtime and build-chain SCA gates run in CI; the full
 build chain currently has no critical, high or low findings and three moderate
 development-server-only findings with exact owner/expiry exceptions. The reviewed
 package manifest is applied during the player build. Rebuilding the player is
-reproducible on the pinned local toolchain; independent CI passed for the
-pre-SH-09d pin and for the current SH-09d pin, while cross-platform evidence
-remains pending.
+reproducible on the pinned local toolchain. A Linux/macOS/Windows workflow now
+verifies the portable builder; its first run is pending, so cross-platform
+evidence is not yet claimed.
 
 ## Rebuild the included player
 
@@ -97,8 +97,8 @@ these generated assets by hand. Fixed ZIP timestamps and ordering make bundling
 the same already-built player files reproducible. The full player rebuild is
 byte-reproducible on the pinned Node/npm/Python toolchain with the
 deterministic tar and stored ZIP writers; independent CI rebuild passed in
-run 47417909877 for the pre-SH-09d pin and run 47839266651 for the current pin;
-cross-platform evidence remains pending. Both the player source
+run 47417909877 for the pre-SH-09d pin and run 47839266651 for the SH-09d pin;
+the SH-09e cross-platform workflow has not yet run. Both the player source
 and third-party notices are included in the bundle. Re-run application packaging
 after changing it. After reviewing a new player bundle, update the independent
 `BUNDLE_PIN` in `player.py` (revision, version, adaptation, overrides digest,

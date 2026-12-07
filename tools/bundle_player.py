@@ -10,8 +10,8 @@ import zipfile
 
 
 def bundle(source, output):
-    lock = json.loads((Path(__file__).parent / "player-lock.json").read_text())
-    player = json.loads((source / "player.json").read_text())
+    lock = json.loads((Path(__file__).parent / "player-lock.json").read_bytes())
+    player = json.loads((source / "player.json").read_bytes())
     if (player.get("standalone") is not True or player.get("revision") != lock["player"]["revision"]
             or player.get("version") != lock["player"].get("version")
             or player.get("adaptation") != lock["player"].get("adaptation")
@@ -53,7 +53,7 @@ def bundle(source, output):
                 "adaptation": player["adaptation"], "overrides_sha256": player["overrides_sha256"],
                 "toolchain": player.get("toolchain"),
                 "sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)}
-    (output / "player-bundle.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    (output / "player-bundle.json").write_bytes((json.dumps(metadata, indent=2) + "\n").encode("utf-8"))
     print("Bundled player: %d bytes" % len(payload))
 
 

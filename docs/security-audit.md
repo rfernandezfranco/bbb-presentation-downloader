@@ -320,8 +320,9 @@ Remaining risks include:
 - Build tooling executes installed JavaScript tooling while inheriting most of
   the maintainer environment.
 - A tracked player lock, dependency inventory, fail-closed runtime/build SCA
-  gates and independent CI rebuild evidence now exist. Remaining SH-09 work is
-  cross-platform rebuild evidence and production release governance.
+  gates and independent CI rebuild evidence now exist. A portable Linux/macOS/
+  Windows player workflow is added but has not run; production release
+  governance also remains.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and

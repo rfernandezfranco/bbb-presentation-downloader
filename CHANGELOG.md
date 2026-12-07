@@ -29,7 +29,11 @@ Notable changes are recorded following Keep a Changelog.
   package metadata before `npm ci`. The full build-chain audit now has no
   critical, high or low findings and three moderate development-server-only
   findings with exact owner/expiry exceptions. Rebuild and re-pin the player;
-  independent CI passed for the current pin (run 47839266651).
+  independent CI passed for that pin (run 47839266651).
+- Make the player builder portable (npm resolution, Windows environment, LF
+  byte I/O, path/case safety), re-pin the rebuilt player and add a Linux/macOS/
+  Windows rebuild workflow with a bounded cross-platform verifier. The first
+  cross-platform run is pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

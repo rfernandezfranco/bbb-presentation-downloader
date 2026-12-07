@@ -1,0 +1,154 @@
+name: Player platforms
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - '.github/workflows/player-platforms.yml'
+      - '.gitattributes'
+      - 'tools/build_player.py'
+      - 'tools/bundle_player.py'
+      - 'tools/verify_player_platforms.py'
+      - 'tools/verify_player_rebuild.py'
+      - 'tools/player-lock.json'
+      - 'tools/player-package.json'
+      - 'tools/player-package-lock.json'
+      - 'tools/player-overrides/**'
+      - 'bbb_presentation_downloader/player.py'
+      - 'bbb_presentation_downloader/resources/player.zip'
+      - 'bbb_presentation_downloader/resources/player-bundle.json'
+      - 'tests/test_player_build.py'
+      - 'tests/test_player_overrides.py'
+      - 'tests/test_player_platforms.py'
+      - 'tests/test_workflows.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/player-platforms.yml'
+      - '.gitattributes'
+      - 'tools/build_player.py'
+      - 'tools/bundle_player.py'
+      - 'tools/verify_player_platforms.py'
+      - 'tools/verify_player_rebuild.py'
+      - 'tools/player-lock.json'
+      - 'tools/player-package.json'
+      - 'tools/player-package-lock.json'
+      - 'tools/player-overrides/**'
+      - 'bbb_presentation_downloader/player.py'
+      - 'bbb_presentation_downloader/resources/player.zip'
+      - 'bbb_presentation_downloader/resources/player-bundle.json'
+      - 'tests/test_player_build.py'
+      - 'tests/test_player_overrides.py'
+      - 'tests/test_player_platforms.py'
+      - 'tests/test_workflows.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-platforms-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+            cpu: x64
+          - platform: macos
+            runner: macos-14
+            cpu: arm64
+          - platform: windows
+            runner: windows-2022
+            cpu: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Configure line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11.13'
+          check-latest: false
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.23.2'
+          check-latest: false
+      - name: Pin npm and verify toolchain
+        env:
+          NPM_TARBALL: https://registry.npmjs.org/npm/-/npm-10.9.8.tgz
+          NPM_INTEGRITY: sha512-fYwb6ODSmHkqrJQQaCxY3M2lPf/mpgC7ik0HSzzIwG5CGtabRp4bNqikatvCoT42b5INQSqudVH0R7yVmC9hVg==
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$RUNNER_TEMP/npm-10.9.8.tgz" "$NPM_TARBALL"
+          node -e 'const crypto = require("crypto"); const fs = require("fs"); const expected = process.env.NPM_INTEGRITY; const actual = "sha512-" + crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"); if (actual !== expected) { console.error("npm tarball integrity mismatch"); process.exit(1); }' "$RUNNER_TEMP/npm-10.9.8.tgz"
+          npm install --global --ignore-scripts "$RUNNER_TEMP/npm-10.9.8.tgz"
+          if [[ "${RUNNER_OS:-}" == "Windows" ]]; then
+            echo "PLAYER_NPM=$(cygpath -w "$(command -v npm.cmd)")" >> "$GITHUB_ENV"
+          else
+            echo "PLAYER_NPM=$(command -v npm)" >> "$GITHUB_ENV"
+          fi
+          test "$(node --version | tr -d '\r')" = "v22.23.2"
+          test "$(npm --version | tr -d '\r')" = "10.9.8"
+          test "$(python -c 'import platform; print(platform.python_version())' | tr -d '\r')" = "3.11.13"
+      - name: Player unit tests
+        run: python -B -m unittest tests.test_player_build tests.test_player_overrides tests.test_player_platforms
+      - name: Clone pinned player source
+        env:
+          PLAYER_REVISION: a55b2d29451d3eca53796f9574dab70c69f81465
+        run: |
+          target="$RUNNER_TEMP/${{ matrix.platform }}/upstream"
+          mkdir -p "$target"
+          git -c core.autocrlf=false -c core.eol=lf -C "$target" init -q
+          git -c core.autocrlf=false -c core.eol=lf -C "$target" fetch --depth 1 https://github.com/bigbluebutton/bbb-playback.git "$PLAYER_REVISION"
+          git -c core.autocrlf=false -c core.eol=lf -C "$target" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$target" rev-parse HEAD | tr -d '\r')" = "$PLAYER_REVISION"
+      - name: Build, bundle and verify
+        run: |
+          python -B tools/build_player.py \
+            --source "$RUNNER_TEMP/${{ matrix.platform }}/upstream" \
+            --work-dir "$RUNNER_TEMP/${{ matrix.platform }}/work" \
+            --output "$RUNNER_TEMP/${{ matrix.platform }}/player"
+          python -B tools/bundle_player.py \
+            --source "$RUNNER_TEMP/${{ matrix.platform }}/player" \
+            --output "$RUNNER_TEMP/${{ matrix.platform }}/bundle"
+          python -B tools/verify_player_platforms.py \
+            --platform "${{ matrix.platform }}" \
+            --build "$RUNNER_TEMP/${{ matrix.platform }}/player" \
+            --bundle "$RUNNER_TEMP/${{ matrix.platform }}/bundle" \
+            --reference-bundle bbb_presentation_downloader/resources/player.zip \
+            --reference-metadata bbb_presentation_downloader/resources/player-bundle.json \
+            --lock tools/player-lock.json \
+            --package-lock tools/player-package-lock.json \
+            --pin bbb_presentation_downloader/player.py \
+            --cpu "${{ matrix.cpu }}" \
+            --output "$RUNNER_TEMP/${{ matrix.platform }}/platform-evidence.json"
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Upload platform evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: player-platform-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/${{ matrix.platform }}/player/sources/bbb-playback.tar
+            ${{ runner.temp }}/${{ matrix.platform }}/bundle/player.zip
+            ${{ runner.temp }}/${{ matrix.platform }}/bundle/player-bundle.json
+            ${{ runner.temp }}/${{ matrix.platform }}/platform-evidence.json
+          if-no-files-found: error
+          retention-days: 7

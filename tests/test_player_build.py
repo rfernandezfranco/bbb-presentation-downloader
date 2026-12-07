@@ -1,15 +1,17 @@
 import hashlib
 import io
 import json
+import os
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import tarfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from tools import bundle_player, verify_player_rebuild
-from tools.build_player import write_source_archive
+from tools.build_player import build_environment, npm_command, write, write_source_archive
 
 
 class PlayerBuildTests(unittest.TestCase):
@@ -48,6 +50,30 @@ class PlayerBuildTests(unittest.TestCase):
         current["player"].pop("source_archive_sha256", None)
         self.assertEqual(lock, current)
         self.assertEqual(outer_lock, current)
+
+    def test_npm_command_and_windows_environment_are_portable(self):
+        with patch.dict(os.environ, {"PLAYER_NPM": "/custom/npm"}, clear=True):
+            self.assertEqual(npm_command(), "/custom/npm")
+        with patch.dict(os.environ, {}, clear=True), \
+                patch("tools.build_player.os.name", "nt"), \
+                patch("tools.build_player.shutil.which", return_value=None):
+            self.assertEqual(npm_command(), "npm.cmd")
+        work = Path("/tmp/player-work")
+        with patch.dict(os.environ, {"SystemRoot": "C:\\Windows", "PATH": "/bin",
+                                     "SECRET": "do-not-copy"}, clear=True), \
+                patch("tools.build_player.os.name", "nt"):
+            environment = build_environment(work)
+        self.assertEqual(environment["SystemRoot"], "C:\\Windows")
+        self.assertEqual(environment["USERPROFILE"], str(work / ".home"))
+        self.assertEqual(environment["TEMP"], str(work / ".tmp"))
+        self.assertNotIn("SECRET", environment)
+
+    def test_build_output_rejects_windows_and_traversal_paths(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("../escape", "a\\b", "C:\\absolute", "/absolute"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    write(root, name, b"x")
 
     def test_shipped_build_uses_reviewed_package_metadata(self):
         root = Path(__file__).resolve().parent.parent
@@ -107,12 +133,12 @@ class PlayerBuildTests(unittest.TestCase):
             pin = work / "player.py"
             pin_text = (root / "bbb_presentation_downloader/player.py").read_text()
             pin.write_text(pin_text.replace(
-                "8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80", "0" * 64))
+                "c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a", "0" * 64))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             pin.write_text(pin_text.replace("'version': '5.5.0', ", ""))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
-            pin.write_text(pin_text.replace("'sha256': '8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80'",
-                                            "'sha256': '8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80', 'extra': 1"))
+            pin.write_text(pin_text.replace("'sha256': 'c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a'",
+                                            "'sha256': 'c1af2c4b255a6b6484f9ac433a7df3d7f7de5e1a648416e1854ab61ca2fa854a', 'extra': 1"))
             self.assertEqual(verify_player_rebuild.main(args + ["--pin", str(pin)]), 1)
             (build / "sources/bbb-playback.tar").write_bytes(source + b"x")
             self.assertEqual(verify_player_rebuild.main(args), 1)
