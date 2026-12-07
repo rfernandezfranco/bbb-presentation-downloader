@@ -143,12 +143,14 @@ Date: 2026-12-07. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
   `tools/verify_player_platforms.py` requires the source tar, runtime assets and
   manifest fields (except Python patch level) to match the reviewed Linux bundle
   and records only platform-specific dependency-license additions/removals.
+  Generated `.env.production` values use a fixed order, removing the observed
+  macOS/Linux webpack hash difference.
 - Two clean Linux rebuilds produced byte-identical source tar
-  `5898244715c2cddead415dcc0804c261ab855760fdb7d32a210a6585abcdf96f`,
+  `c598507f5f2cceb2d1a78842ff4aebf5a073187f7fcc3f6eed13644a41ca8da5`,
   player ZIP
-  `23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7`
-  (12,557,845 bytes) and metadata
-  `7bd92bb5b87324c89467be26f46ad6ed8bd81e9e62c1b615b3b81990093bd800`.
+  `72aefadec88ff3dd0fe07b9ae2cd0a09bc45a2eefe4cb4af989f554a2e886153`
+  (12,557,965 bytes) and metadata
+  `9fe7648c2bfbd5c1281995cb93aa588a55a6a3484d457bfcd0944ecd4af05da9`.
   The existing strict verifier and the new platform verifier passed locally.
 - The workflow has not yet run on GitHub. macOS/Windows build success, actual
   license-difference paths and cross-platform runtime byte equality remain

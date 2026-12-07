@@ -691,14 +691,16 @@ Implemented as SH-09e, pending its first GitHub Actions run:
   `tools/verify_player_platforms.py` requires the source tar, runtime assets and
   manifest fields (except the Python patch level) to match the reviewed Linux
   bundle, and records only platform-specific dependency-license
-  additions/removals.
+  additions/removals. Generated `.env.production` values use a fixed order
+  instead of inherited environment ordering, removing the macOS/Linux webpack
+  hash difference.
 - The portability changes alter the embedded builder files, so the player was
   rebuilt twice and re-pinned: source tar
-  `5898244715c2cddead415dcc0804c261ab855760fdb7d32a210a6585abcdf96f`,
+  `c598507f5f2cceb2d1a78842ff4aebf5a073187f7fcc3f6eed13644a41ca8da5`,
   player ZIP
-  `23725c6b12d36c94b977cb6bf1bb9f2f6df776cb80f120be4e10223252529ed7`
-  (12,557,845 bytes) and metadata
-  `7bd92bb5b87324c89467be26f46ad6ed8bd81e9e62c1b615b3b81990093bd800`.
+  `72aefadec88ff3dd0fe07b9ae2cd0a09bc45a2eefe4cb4af989f554a2e886153`
+  (12,557,965 bytes) and metadata
+  `9fe7648c2bfbd5c1281995cb93aa588a55a6a3484d457bfcd0944ecd4af05da9`.
   The suite increased to 227 tests.
 - The previous SH-09d independent CI run applies to the previous pin. SH-09e
   remains pending until the new workflow passes on all three runners; no

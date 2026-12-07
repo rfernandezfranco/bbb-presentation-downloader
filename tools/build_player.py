@@ -293,6 +293,13 @@ def build(source, work, output, allow_python_patch=False):
     html = work / "public/index.html"
     html.write_bytes(html.read_bytes().replace(
         b"</head>", b'<link rel="stylesheet" href="%PUBLIC_URL%/offline-assets/v1-fonts.css" />\n  </head>'))
+    build_env_file = (
+        "PUBLIC_URL=.\n"
+        "REACT_APP_BBB_PLAYBACK_BUILD=" + revision + "\n"
+        "REACT_APP_NO_ROUTER=1\n"
+        "GENERATE_SOURCEMAP=false\n"
+    ).encode("utf-8")
+    write(work, ".env.production", build_env_file)
 
     npm_env = build_environment(work)
     for path in (work / ".home", work / ".tmp", work / ".npm-cache",
@@ -301,10 +308,7 @@ def build(source, work, output, allow_python_patch=False):
     (work / ".npmrc").write_bytes(b"")
     npm = npm_command()
     run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], work, env=npm_env)
-    build_env = dict(npm_env)
-    build_env.update(PUBLIC_URL=".", REACT_APP_NO_ROUTER="1", GENERATE_SOURCEMAP="false",
-                     REACT_APP_BBB_PLAYBACK_BUILD=revision)
-    run([npm, "run", "build"], work, env=build_env)
+    run([npm, "run", "build"], work, env=npm_env)
 
     source_names = [p for p in paths if p] + ["src/offline.js"]
     entries = canonical_source_entries(
@@ -325,6 +329,7 @@ def build(source, work, output, allow_python_patch=False):
         ("player-lock.json", (json.dumps(embedded_lock, indent=2) + "\n").encode(), 0o644),
         ("player-package.json", (HERE / "player-package.json").read_bytes(), 0o644),
         ("upstream-package.json", upstream_package, 0o644),
+        (".env.production", build_env_file, 0o644),
         ("bbb-playback-LICENSE", (work / "LICENSE").read_bytes(), 0o644),
     ])
     sources = work / "build/sources"
