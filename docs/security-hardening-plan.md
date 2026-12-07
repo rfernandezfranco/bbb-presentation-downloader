@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d pin and build-chain critical/high/low cleanup; current pin awaits independent CI rerun, cross-platform evidence and production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d pin and for the current SH-09d pin (run 47839266651), plus build-chain critical/high/low cleanup; cross-platform evidence and production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated in Delivery 18. Independent CI for the current pin, cross-platform evidence and production release approval/retention remain. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651). Cross-platform evidence and production release approval/retention remain. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -628,9 +628,9 @@ Implemented as SH-09c2 and validated by GitHub Actions run `47417909877`:
   and ZIP size 12,264,811 bytes. The suite increased to 219 tests.
 
 SH-09c2 is complete. SH-09 remains Partial until cross-platform evidence is
-collected, independent CI is rerun for later player pins, and production release
-approval/retention is defined. SH-01/SH-05 activation still depends on those
-items.
+collected and production release approval/retention is defined; Delivery 18
+later reran independent CI for its rebuilt pin. SH-01/SH-05 activation still
+depends on those items.
 
 
 ### Delivery 18: build-chain SCA remediation, 2026-12-04
@@ -664,12 +664,13 @@ Implemented as SH-09d:
   `upstream-package.json`; packaging verifies it against
   `upstream_package_json_sha256` in addition to the applied manifest.
   `BUNDLE_PIN`, resources, application packaging and provenance were updated.
-- The suite increased to 221 tests. The current SH-09d pin has not yet had an
-  independent GitHub Actions rebuild; the Delivery 17 run applies to the
-  previous pin.
-
-SH-09 remains Partial. Independent CI for the current pin, cross-platform
-evidence, production release approval/retention and final release review remain.
+- The suite increased to 221 tests. GitHub Actions run `47839266651` on commit
+  `5c299139be2e5a76f8ec2abafface25da3ffe40f` passed rebuild (a), rebuild (b) and
+  compare with the same source, ZIP and metadata hashes. The main CI run
+  `47839266843` also passed.
+- SH-09d is complete for its local and independent CI scope. SH-09 remains
+  Partial until cross-platform evidence and production release
+  approval/retention/final release review are complete.
 SH-01/SH-05 activation still depends on those items.
 
 ## Target architecture decisions

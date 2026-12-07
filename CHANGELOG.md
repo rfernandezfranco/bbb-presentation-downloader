@@ -20,8 +20,8 @@ Notable changes are recorded following Keep a Changelog.
   owner/expiry exceptions, SHA-pinned CI and a keyless GitHub/Sigstore release
   attestation workflow. A test tag `v0.0.0` produced and independently verified
   attestations for all release/evidence assets. A separate player dependency
-  SBOM covers the locked npm graph; key custody and independent/cross-platform
-  player rebuild evidence remain pending. Add an independent two-variant CI
+  SBOM covers the locked npm graph; key custody and cross-platform player
+  rebuild evidence remain pending. Add an independent two-variant CI
   player rebuild workflow with a compare job, a read-only rebuild verifier and
   an uncompressed source tar with re-pinned hashes; the workflow passed its
   first GitHub run (47417909877).
@@ -29,7 +29,7 @@ Notable changes are recorded following Keep a Changelog.
   package metadata before `npm ci`. The full build-chain audit now has no
   critical, high or low findings and three moderate development-server-only
   findings with exact owner/expiry exceptions. Rebuild and re-pin the player;
-  independent CI for the current pin remains pending.
+  independent CI passed for the current pin (run 47839266651).
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

@@ -75,8 +75,7 @@ Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
 
 Not covered: cross-platform Node/filesystem behavior and a production release.
 Delivery 18 later completed the build-only SCA remediation and rebuilt the
-player; the current pin awaits another independent CI run. SH-09 remains
-Partial.
+player; its independent CI run is recorded below. SH-09 remains Partial.
 
 ## Build-chain SCA remediation
 
@@ -112,9 +111,18 @@ Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
   rebuild verifier agree on the new player. A polling-mode `npm start` smoke test
   served the development page successfully; the host's inotify limit still
   emitted watcher warnings, so the build path remains the verified path.
+- GitHub Actions run `47839266651` on commit
+  `5c299139be2e5a76f8ec2abafface25da3ffe40f` passed rebuild (a), rebuild (b) and
+  compare. Both variants produced source
+  `44e6c18d4e709d6e05f5b2c415d5d5bb8a49bce3d469759ad5233d99dc8b3423`,
+  player ZIP
+  `8fcf9f556f04c389475848ef3768777c8651e64352bf88d9ef643e9ec308ac80` and
+  metadata
+  `52d21f4bd78cf3e618e1a9dcf55c719214f2c823e3afc7dce0344f2de99e45fa`.
+  The main CI run `47839266843` passed on the same commit.
 
-Not covered: independent CI for the current SH-09d pin, cross-platform
-Node/filesystem behavior, and a production release. SH-09 remains Partial.
+Not covered: cross-platform Node/filesystem behavior and a production release.
+SH-09 remains Partial.
 
 ## Release attestation workflow
 
@@ -187,8 +195,8 @@ verification of its attestation, key custody, then-remaining build-only SCA
 remediation, player rebuild reproducibility, Firefox/Safari/real BBB and
 clean-machine release installation. Delivery 15 subsequently validated a test
 tag; production approval/retention and the remaining items still apply.
-Delivery 18 later removed the build-only SCA exceptions and rebuilt the player;
-independent CI for that pin remains pending. SH-09 remains Partial.
+Delivery 18 later removed the build-only SCA exceptions, rebuilt the player and
+passed independent CI for that pin. SH-09 remains Partial.
 
 ## SVG/TLdraw content policy
 

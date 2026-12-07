@@ -319,9 +319,9 @@ Remaining risks include:
   record dirty state.
 - Build tooling executes installed JavaScript tooling while inheriting most of
   the maintainer environment.
-- A tracked player lock, dependency inventory and fail-closed runtime/build SCA
-  gates now exist. Remaining SH-09 work is independent CI for the current player
-  pin, cross-platform rebuild evidence and production release governance.
+- A tracked player lock, dependency inventory, fail-closed runtime/build SCA
+  gates and independent CI rebuild evidence now exist. Remaining SH-09 work is
+  cross-platform rebuild evidence and production release governance.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and
