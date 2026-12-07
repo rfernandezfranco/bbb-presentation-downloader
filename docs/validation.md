@@ -137,7 +137,7 @@ Date: 2026-12-07. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
   bytes, rejects unsafe paths/case collisions, and relies on `.gitattributes`
   for LF checkout of embedded text files.
 - The new `.github/workflows/player-platforms.yml` matrix covers Ubuntu 24.04,
-  macOS 13 x64 and Windows 2022 with exact Node/npm versions, read-only
+  macOS 15 Intel x64 and Windows 2022 with exact Node/npm versions, read-only
   permissions and no cache. Linux uses Python 3.11.13; the other runners use
   3.11.9 because 3.11.13 is unavailable, with a narrow patch-level allowance.
   `tools/verify_player_platforms.py` requires the source tar, runtime assets and

@@ -58,17 +58,14 @@ jobs:
         include:
           - platform: linux
             runner: ubuntu-24.04
-            cpu: x64
             python: '3.11.13'
             allow_python_patch: false
           - platform: macos
-            runner: macos-13
-            cpu: x64
+            runner: macos-15-intel
             python: '3.11.9'
             allow_python_patch: true
           - platform: windows
             runner: windows-2022
-            cpu: x64
             python: '3.11.9'
             allow_python_patch: true
     runs-on: ${{ matrix.runner }}
@@ -114,6 +111,9 @@ jobs:
           test "$(node --version | tr -d '\r')" = "v22.23.2"
           test "$(npm --version | tr -d '\r')" = "10.9.8"
           test "$(python -c 'import platform; print(platform.python_version())' | tr -d '\r')" = "${{ matrix.python }}"
+      - name: Detect CPU
+        run: |
+          python -c 'import platform; m = platform.machine().lower(); print("PLAYER_CPU=" + {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(m, m))' >> "$GITHUB_ENV"
       - name: Player unit tests
         run: python -B -m unittest tests.test_player_build tests.test_player_overrides tests.test_player_platforms
       - name: Clone pinned player source
@@ -149,7 +149,7 @@ jobs:
             --lock tools/player-lock.json \
             --package-lock tools/player-package-lock.json \
             --pin bbb_presentation_downloader/player.py \
-            --cpu "${{ matrix.cpu }}" \
+            --cpu "$PLAYER_CPU" \
             --output "$RUNNER_TEMP/${{ matrix.platform }}/platform-evidence.json"
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Upload platform evidence

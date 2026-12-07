@@ -684,7 +684,7 @@ Implemented as SH-09e, pending its first GitHub Actions run:
   case-colliding Git-tree entries. `.gitattributes` enforces LF checkout for
   text files embedded in the source archive.
 - `.github/workflows/player-platforms.yml` builds and verifies the pinned player
-  on Ubuntu 24.04 (Python 3.11.13), macOS 13 x64 and Windows 2022 (Python
+  on Ubuntu 24.04 (Python 3.11.13), macOS 15 Intel x64 and Windows 2022 (Python
   3.11.9), with exact Node/npm versions, read-only permissions, no cache and no
   pin writes. Python patch-level differences are accepted only on the
   non-Linux runners because 3.11.13 is unavailable there. The new
