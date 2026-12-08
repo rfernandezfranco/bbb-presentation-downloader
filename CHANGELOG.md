@@ -59,8 +59,8 @@ Notable changes are recorded following Keep a Changelog.
   stage fsync, journal-before-publication and cancellation recovery. Data-only
   cleanup, shared locks, Windows and weak filesystems remain pending.
 - Add shared/exclusive POSIX lock support and rooted lock acquisition for archive
-  downloads and importer publication. Playback shared-lock integration, data-only
-  cleanup, Windows and weak filesystems remain pending.
+  downloads and importer publication. Playback/export/verify shared-lock
+  integration, data-only cleanup, Windows and weak filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

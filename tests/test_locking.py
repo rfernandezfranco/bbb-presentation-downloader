@@ -53,6 +53,8 @@ class LockingTests(unittest.TestCase):
             root.mkdir()
             path = root / "playback.lock"
             with file_lock(path, shared=True):
+                with file_lock(path, shared=True):
+                    pass
                 with self.assertRaises(ArchiveError):
                     with file_lock(path):
                         self.fail("Exclusive lock acquired while shared lock is held")

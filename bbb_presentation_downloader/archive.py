@@ -173,48 +173,50 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
     storage = StorageRoot(output)
-    with file_lock_beneath(storage, ".download.lock"):
-        try:
-            if state_path.is_symlink():
-                raise ArchiveError("La salida contiene un estado de descarga inseguro.")
-            if state_path.is_file():
-                try:
-                    with state_path.open('rb') as stream:
-                        locked_state = json.loads(stream.read(MAX_MANIFEST_BYTES + 1))
-                    if (not isinstance(locked_state, dict)
-                            or locked_state.get("format", 1) != (2 if data_only else 1)):
-                        raise ValueError()
-                except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
-                    raise ArchiveError("La salida cambió de formato o su estado no es válido; usá una carpeta --output nueva.") from None
-            old_manifest = confined(output, 'manifest.json')
-            if old_manifest.is_file():
-                existing = load_manifest(output)
-                if existing.get("schema_version") != (2 if data_only else 1):
-                    raise ArchiveError("La salida cambió de formato; usá una carpeta --output nueva.")
-            storage.write_json(".download-state.json", state, budget,
-                               max_bytes=MAX_MANIFEST_BYTES)
-            with storage.open_private(".download-ownership.jsonl", "wb"):
-                pass  # The state snapshot now includes all recovered journal entries.
-            if old_manifest.is_file():
-                manifest = load_manifest(output)
-                manifest['status'] = 'incomplete'
-                storage.write_json("manifest.json", manifest, budget,
-                                   max_bytes=MAX_MANIFEST_BYTES)
+    try:
+        with file_lock_beneath(storage, ".download.lock"):
             try:
-                return _download(source, output, player, player_files, state, progress, network_policy, budget, storage, data_only)
-            finally:
-                state['owned_files'] = sorted(state['owned_files'])
-                # Receipts and the append-only journal remain the crash-recovery
-                # authority if a final snapshot cannot be safely written.
-                if shutil.disk_usage(output).free >= budget.limits.min_free_bytes + MAX_MANIFEST_BYTES:
+                if state_path.is_symlink():
+                    raise ArchiveError("La salida contiene un estado de descarga inseguro.")
+                if state_path.is_file():
                     try:
-                        storage.write_json(".download-state.json", state,
-                                           max_bytes=MAX_MANIFEST_BYTES)
-                    except (ArchiveError, OSError):
-                        pass
-        finally:
-            storage.close()
-
+                        with state_path.open('rb') as stream:
+                            locked_state = json.loads(stream.read(MAX_MANIFEST_BYTES + 1))
+                        if (not isinstance(locked_state, dict)
+                                or locked_state.get("format", 1) != (2 if data_only else 1)):
+                            raise ValueError()
+                    except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+                        raise ArchiveError("La salida cambió de formato o su estado no es válido; usá una carpeta --output nueva.") from None
+                old_manifest = confined(output, 'manifest.json')
+                if old_manifest.is_file():
+                    existing = load_manifest(output)
+                    if existing.get("schema_version") != (2 if data_only else 1):
+                        raise ArchiveError("La salida cambió de formato; usá una carpeta --output nueva.")
+                storage.write_json(".download-state.json", state, budget,
+                                   max_bytes=MAX_MANIFEST_BYTES)
+                with storage.open_private(".download-ownership.jsonl", "wb"):
+                    pass  # The state snapshot now includes all recovered journal entries.
+                if old_manifest.is_file():
+                    manifest = load_manifest(output)
+                    manifest['status'] = 'incomplete'
+                    storage.write_json("manifest.json", manifest, budget,
+                                       max_bytes=MAX_MANIFEST_BYTES)
+                try:
+                    return _download(source, output, player, player_files, state, progress, network_policy, budget, storage, data_only)
+                finally:
+                    state['owned_files'] = sorted(state['owned_files'])
+                    # Receipts and the append-only journal remain the crash-recovery
+                    # authority if a final snapshot cannot be safely written.
+                    if shutil.disk_usage(output).free >= budget.limits.min_free_bytes + MAX_MANIFEST_BYTES:
+                        try:
+                            storage.write_json(".download-state.json", state,
+                                               max_bytes=MAX_MANIFEST_BYTES)
+                        except (ArchiveError, OSError):
+                            pass
+            finally:
+                storage.close()
+    finally:
+        storage.close()
 
 def _download(source, output, player, player_files, state, progress, network_policy, budget, storage, data_only=False):
     state['owned_files'] = set(state['owned_files'])

@@ -850,8 +850,12 @@ Implemented as SH-07g, partial scope:
 - Archive downloads and importer publication now use rooted exclusive locks
   (`.download.lock`, `.import.lock`) instead of path-based lock acquisition.
   Lock lifetime still covers the existing download/import critical sections.
-- Playback shared-lock integration, data-only cleanup, Windows ACL/junction,
-  weak filesystems, in-place writers and broader crash injection remain pending.
+- `file_lock_beneath` rechecks the lock inode after acquisition, and archive
+  opens its `StorageRoot` under an outer `finally` so lock contention cannot leak
+  a directory descriptor.
+- Playback/export/verify shared-lock integration, data-only cleanup, Windows
+  shared-lock behavior/ACL/junction, weak filesystems, in-place writers and
+  broader crash injection remain pending.
 - Tests remain green at 237 Python and 34 Node contracts.
 
 SH-07 remains Partial.

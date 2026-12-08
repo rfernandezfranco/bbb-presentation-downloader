@@ -179,7 +179,9 @@ publication, and `Transfer` uses it for state/parts/receipts and final recording
 publication. Importer staging/publication, archive state/journal/initial manifest and
 generated/final-manifest publication now use the rooted API; data-only cleanup, playback shared-lock integration, Windows fallback and weak
 filesystem detection remain SH-07 work. Archive downloads and importer
-publication now use rooted exclusive locks; playback shared locks remain open.
+publication use rooted exclusive locks on descriptor-capable POSIX; playback,
+export/verify-to-pack shared locks and Windows/fallback shared-lock semantics
+remain open.
 
 The authenticated cancellation API identifies the current job; it cannot cancel
 a later job from a stale tab. State remains running until the worker acknowledges

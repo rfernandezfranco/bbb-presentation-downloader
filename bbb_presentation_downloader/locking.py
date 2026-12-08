@@ -50,6 +50,17 @@ def file_lock(path, shared=False):
 @contextmanager
 def file_lock_beneath(root, relative, shared=False):
     """Acquire a lock file through a held StorageRoot without following links."""
-    with root.open_private(relative, "ab") as stream:
+    try:
+        stream = root.open_private(relative, "ab")
+    except OSError:
+        raise ArchiveError("A lock file is unavailable or unsafe.") from None
+    with stream:
         _lock_stream(stream, shared)
+        try:
+            current = root.stat(relative)
+        except FileNotFoundError:
+            raise ArchiveError("The lock file disappeared while it was being acquired.") from None
+        info = os.fstat(stream.fileno())
+        if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
+            raise ArchiveError("The lock file changed while it was being acquired.")
         yield
