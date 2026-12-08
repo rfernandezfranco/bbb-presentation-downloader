@@ -152,12 +152,19 @@ Date: 2026-12-07. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
   (12,557,965 bytes) and metadata
   `9fe7648c2bfbd5c1281995cb93aa588a55a6a3484d457bfcd0944ecd4af05da9`.
   The existing strict verifier and the new platform verifier passed locally.
-- The workflow has not yet run on GitHub. macOS/Windows build success, actual
-  license-difference paths and cross-platform runtime byte equality remain
-  unverified until that run.
+- GitHub Actions run `47927811467` on commit
+  `b2d9f7581c0ce63e5bb877c27d17aee23f8815b8` passed Linux, macOS 15 Intel and
+  Windows 2022. All platforms produced source
+  `c598507f5f2cceb2d1a78842ff4aebf5a073187f7fcc3f6eed13644a41ca8da5`.
+  Linux matched the reviewed ZIP `72aefade...` (12,557,965 bytes); Windows
+  produced `2efe44c5...` (12,557,964 bytes) and macOS `abed0db6...`
+  (12,559,249 bytes), with only the expected macOS `fsevents/LICENSE` addition.
+  Runtime assets and manifests matched the reviewed Linux bundle; Python 3.11.9
+  patch differences were accepted on macOS/Windows. Main CI run `47927811541`
+  and the Linux A/B `Player rebuild` run `47927811716` passed.
 
-Not covered: the first GitHub cross-platform run, production release approval/
-retention, and application execution on macOS/Windows. SH-09 remains Partial.
+Not covered: production release approval/retention and application execution on
+macOS/Windows. SH-09 remains Partial.
 
 ## Release attestation workflow
 

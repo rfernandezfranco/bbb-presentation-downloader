@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import and durable metadata; Windows ACL/junction, full no-follow writes, shared locks and weak-filesystem detection pending | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow is added but its first run is pending; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -72,7 +72,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI added in Delivery 19, pending first run. Production release approval/retention remains. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -676,7 +676,7 @@ SH-01/SH-05 activation still depends on those items.
 
 ### Delivery 19: cross-platform player rebuild workflow, 2026-12-07
 
-Implemented as SH-09e, pending its first GitHub Actions run:
+Implemented as SH-09e and validated by GitHub Actions run `47927811467`:
 
 - `tools/build_player.py` now resolves `npm`/`npm.cmd`, preserves the required
   Windows system environment while isolating HOME/TEMP/cache, uses LF byte I/O
@@ -702,12 +702,15 @@ Implemented as SH-09e, pending its first GitHub Actions run:
   (12,557,965 bytes) and metadata
   `9fe7648c2bfbd5c1281995cb93aa588a55a6a3484d457bfcd0944ecd4af05da9`.
   The suite increased to 227 tests.
-- The previous SH-09d independent CI run applies to the previous pin. SH-09e
-  remains pending until the new workflow passes on all three runners; no
-  macOS/Windows success is claimed yet.
-
-SH-09 remains Partial until the cross-platform workflow is validated and
-production release approval/retention/final release review are complete.
+- Run `47927811467` on commit `b2d9f7581c0ce63e5bb877c27d17aee23f8815b8`
+  passed Linux, macOS 15 Intel and Windows 2022. All three produced the same
+  source tar `c598507f...`; Linux produced the reviewed ZIP, Windows produced
+  `2efe44c5...` (12,557,964 bytes, Python 3.11.9) and macOS produced
+  `abed0db6...` (12,559,249 bytes, Python 3.11.9) with only the expected
+  `fsevents/LICENSE` addition. Runtime assets matched the reviewed Linux bundle.
+  The main CI run `47927811541` also passed.
+- SH-09e is complete. SH-09 remains Partial only for production release
+  approval/retention and final release review.
 
 ## Target architecture decisions
 

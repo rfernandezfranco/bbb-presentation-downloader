@@ -75,7 +75,7 @@ class SupplyChainTests(unittest.TestCase):
         self.assertEqual(provenance["claims"]["signature"], "none")
         self.assertEqual(provenance["claims"]["trust_anchor"], "none")
         self.assertEqual(provenance["claims"]["sca"], "not-run")
-        self.assertEqual(provenance["claims"]["independent_rebuild"], "pending")
+        self.assertEqual(provenance["claims"]["independent_rebuild"], "validated-github-actions")
         self.assertIn("commit", provenance["source"])
         self.assertEqual(provenance["player"]["bundle_sha256"],
                          json.loads((package_app.ROOT / "bbb_presentation_downloader/resources/player-bundle.json").read_text())["sha256"])
