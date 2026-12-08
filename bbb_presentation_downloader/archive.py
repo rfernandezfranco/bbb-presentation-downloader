@@ -17,7 +17,7 @@ import zlib
 
 from .errors import ArchiveError, OperationStopped
 from .limits import Budget, STANDARD, CHUNK, MiB
-from .locking import file_lock
+from .locking import file_lock_beneath
 from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
 from .storage import (StorageRoot, file_identity, mkdir_private,
@@ -172,8 +172,8 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
                 raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
         state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
-    with file_lock(confined(output, ".download.lock")):
-        storage = StorageRoot(output)
+    storage = StorageRoot(output)
+    with file_lock_beneath(storage, ".download.lock"):
         try:
             if state_path.is_symlink():
                 raise ArchiveError("La salida contiene un estado de descarga inseguro.")

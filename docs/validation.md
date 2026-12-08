@@ -283,6 +283,26 @@ data-only cleanup migration, shared/exclusive locks, in-place writer policy,
 weak/removable/network filesystems, power-loss injection and orphan cleanup.
 SH-07 remains Partial.
 
+## Rooted shared/exclusive locks
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **237 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- POSIX `file_lock` supports shared and exclusive modes; an exclusive lock is
+  refused while a shared lock is held. `file_lock_beneath` acquires the lock
+  through a held `StorageRoot`, using the rooted no-follow/hardlink-safe open.
+- Archive downloads and importer publication use rooted exclusive locks. The
+  existing archive/import lock contention tests pass.
+- Playback shared-lock integration is not implemented; playback still relies on
+  verified identities/hashes and its own lifecycle. Windows shared locks,
+  data-only cleanup, weak filesystems and in-place writers remain pending.
+
+Not covered: playback shared-lock lifetime, Windows ACL/junction/reparse-point
+behavior, macOS validation, data-only cleanup migration, weak/removable/network
+filesystems, in-place writer policy and power-loss injection. SH-07 remains
+Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

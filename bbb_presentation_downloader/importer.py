@@ -13,12 +13,11 @@ import zlib
 from .archive import EXPORTER_VERSION
 from .errors import ArchiveError
 from .limits import Budget, CHUNK, STANDARD
-from .locking import file_lock
+from .locking import file_lock_beneath
 from .manifest import DATA_CONTRACT, MAX_ENTRIES, MAX_MANIFEST_BYTES, SUPPORTED_DATA_CONTRACTS, unique_object, validate_manifest
 from .paths import default_library
 from .recording import recording_data_name, safe_relative
 from .storage import StorageRoot, file_identity, mkdir_private, open_beneath, open_regular
-from .transfer import confined
 
 
 def _identity(name):
@@ -237,7 +236,7 @@ def _zip(stream, size, storage, staging, budget):
 
 
 def _publish(storage, staging, library, budget):
-    with file_lock(confined(library, ".import.lock")):
+    with file_lock_beneath(storage, ".import.lock"):
         for _ in range(10):
             budget.check()
             identifier = secrets.token_hex(8)

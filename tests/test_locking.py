@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -5,7 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.locking import file_lock
+from bbb_presentation_downloader.locking import file_lock, file_lock_beneath
+from bbb_presentation_downloader.storage import StorageRoot
 
 
 class LockingTests(unittest.TestCase):
@@ -42,6 +44,23 @@ class LockingTests(unittest.TestCase):
                 process.communicate(timeout=10)
             with file_lock(path):
                 self.assertTrue(path.exists())
+
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX shared-lock semantics')
+    def test_shared_lock_blocks_exclusive_lock_and_rooted_lock_is_anchored(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary) / "root"
+            root.mkdir()
+            path = root / "playback.lock"
+            with file_lock(path, shared=True):
+                with self.assertRaises(ArchiveError):
+                    with file_lock(path):
+                        self.fail("Exclusive lock acquired while shared lock is held")
+            with StorageRoot(root) as storage:
+                with file_lock_beneath(storage, "import.lock"):
+                    with self.assertRaises(ArchiveError):
+                        with file_lock_beneath(storage, "import.lock"):
+                            self.fail("Rooted exclusive lock acquired twice")
 
 
 if __name__ == "__main__":

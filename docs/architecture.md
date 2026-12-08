@@ -177,8 +177,9 @@ Writable opens reject non-regular and multiply linked files before
 truncation/append; `pack` uses this root for its temporary ZIP and no-overwrite
 publication, and `Transfer` uses it for state/parts/receipts and final recording
 publication. Importer staging/publication, archive state/journal/initial manifest and
-generated/final-manifest publication now use the rooted API; data-only cleanup,
-Windows fallback, shared locks and weak filesystem detection remain SH-07 work.
+generated/final-manifest publication now use the rooted API; data-only cleanup, playback shared-lock integration, Windows fallback and weak
+filesystem detection remain SH-07 work. Archive downloads and importer
+publication now use rooted exclusive locks; playback shared locks remain open.
 
 The authenticated cancellation API identifies the current job; it cannot cancel
 a later job from a stale tab. State remains running until the worker acknowledges
