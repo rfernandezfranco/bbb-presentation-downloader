@@ -84,6 +84,10 @@ summary { cursor: pointer; width: fit-content; min-height: 32px; padding: 6px 0;
 details ul { padding-left: 20px; }
 details li { margin: 8px 0; overflow-wrap: anywhere; }
 
+.import-panel { margin-top: 22px; padding: 24px 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.import-panel h2 { margin: 0 0 6px; font-size: 18px; }
+.import-panel .hint { margin: 0 0 14px; max-width: 90ch; }
+.import-panel input[type="file"] { min-width: 0; flex: 1; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .library-panel { margin-top: 42px; }
 .library-top, .section-title { display: flex; align-items: center; }
 .library-top { justify-content: space-between; gap: 16px; }
@@ -137,7 +141,7 @@ footer { display: flex; justify-content: space-between; gap: 24px; max-width: 11
   main { padding: 30px 20px 40px; }
   .workspace-heading { margin-bottom: 26px; }
   .workspace-heading p { font-size: 14px; line-height: 1.65; }
-  .download-panel { padding: 24px 20px; gap: 22px; }
+  .download-panel, .import-panel { padding: 24px 20px; gap: 22px; }
   .input-row { flex-direction: column; }
   .primary { width: 100%; }
   .progress-panel { flex-wrap: wrap; }

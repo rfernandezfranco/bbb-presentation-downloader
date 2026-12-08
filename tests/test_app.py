@@ -1,5 +1,8 @@
 import hashlib
+import http.client
 import json
+import os
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from shutil import copy2, copytree
@@ -12,8 +15,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from bbb_presentation_downloader.app import _export_stem, create_app_server
+from bbb_presentation_downloader.archive import pack
 from bbb_presentation_downloader.errors import LimitExceeded
-from bbb_presentation_downloader.limits import EXTENDED
+from bbb_presentation_downloader.limits import EXTENDED, Limits
 from bbb_presentation_downloader.recording import safe_relative
 from tests.support import FILES, MEETING, recording_server
 
@@ -131,6 +135,118 @@ class AppTests(unittest.TestCase):
                 self.assertEqual(fetch.call_args.kwargs['budget'].limits, EXTENDED)
                 self.post('/api/download', data)
                 self.assertTrue(self.wait_job()['can_extend'])
+
+    def import_zip(self, identifier, data_only=False):
+        source = self.library / ("Recording-" + identifier)
+        if data_only:
+            identifier = self.data_only_fixture(identifier)
+            source = self.library / ("Recording-" + identifier)
+        target = Path(self.temp.name) / ("import-" + identifier + ".zip")
+        pack(source, target)
+        return target.read_bytes()
+
+    def post_import(self, body, **headers):
+        request_headers = {"Content-Type": "application/zip", "Origin": self.url,
+                           "X-BBB-Token": self.server.state.token}
+        request_headers.update(headers)
+        try:
+            with urlopen(Request(self.url + "/api/import", data=body, headers=request_headers)) as response:
+                return response.status, json.load(response)
+        except HTTPError as error:
+            return error.code, json.load(error)
+
+    def test_gui_imports_v1_and_v2_zips_as_data_only_recordings(self):
+        v1 = self.import_zip(self.download_fixture())
+        code, result = self.post_import(v1)
+        self.assertEqual(code, 202, result)
+        status = self.wait_job()
+        self.assertEqual(status["state"], "done", status)
+        self.assertEqual(status["message_key"], "importComplete")
+        self.assertIn(status["id"], [item["id"] for item in self.get("/api/library")["recordings"]])
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+        self.assertFalse((self.library / ("Recording-" + status["id"]) / "play.py").exists())
+        self.assertTrue(next(item for item in self.get("/api/library")["recordings"]
+                             if item["id"] == status["id"])["data_only"])
+
+        v2 = self.import_zip(self.download_fixture(), data_only=True)
+        code, result = self.post_import(v2)
+        self.assertEqual(code, 202, result)
+        status = self.wait_job()
+        self.assertEqual(status["state"], "done", status)
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+
+    def test_gui_import_rejects_auth_framing_and_size_before_reading(self):
+        body = self.import_zip(self.download_fixture())
+        for headers in ({"X-BBB-Token": "wrong"}, {"Origin": "https://foreign.example.org"},
+                        {"Content-Type": "application/json"}, {"Transfer-Encoding": "chunked"},
+                        {"Content-Encoding": "gzip"}):
+            code, result = self.post_import(body, **headers)
+            self.assertEqual(code, 403 if "X-BBB-Token" in headers or "Origin" in headers else 400, result)
+        code, result = self.post_import(body, **{"Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(code, 403, result)
+        self.server.state.import_limits = Limits(max_bytes=10)
+        code, result = self.post_import(b"x" * 11)
+        self.assertEqual(code, 413, result)
+        self.assertEqual(result["error_key"], "uploadTooLarge")
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+
+    def test_gui_import_cancel_interrupts_a_streaming_upload_and_cleans_temp(self):
+        body = self.import_zip(self.download_fixture())
+        before = len(list(self.library.glob("Recording-*")))
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port)
+        try:
+            connection.putrequest("POST", "/api/import", skip_host=True)
+            connection.putheader("Host", self.url.split("//", 1)[1])
+            connection.putheader("Origin", self.url)
+            connection.putheader("X-BBB-Token", self.server.state.token)
+            connection.putheader("Content-Type", "application/zip")
+            connection.putheader("Content-Length", str(len(body) + 1000))
+            connection.endheaders()
+            connection.send(body[:100])
+            self.assertTrue(self.wait_until(
+                lambda: any(self.library.glob(".import-upload-*")), timeout=2))
+            temp = next(self.library.glob(".import-upload-*"))
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(temp.stat().st_mode), 0o600)
+            status = self.get("/api/status")
+            self.assertEqual(status["state"], "running")
+            self.post("/api/cancel", {"job_id": status["job_id"]})
+            self.assertEqual(self.wait_job()["state"], "cancelled")
+        finally:
+            connection.close()
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+        self.assertEqual(len(list(self.library.glob("Recording-*"))), before)
+
+    def test_gui_import_upload_deadline_stops_a_trickling_client(self):
+        self.server.state.import_upload_seconds = 0.2
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port)
+        try:
+            connection.putrequest("POST", "/api/import", skip_host=True)
+            connection.putheader("Host", self.url.split("//", 1)[1])
+            connection.putheader("Origin", self.url)
+            connection.putheader("X-BBB-Token", self.server.state.token)
+            connection.putheader("Content-Type", "application/zip")
+            connection.putheader("Content-Length", "100000")
+            connection.endheaders()
+            connection.send(b"P")
+            self.assertTrue(self.wait_until(
+                lambda: self.get("/api/status")["state"] != "running", timeout=2))
+        finally:
+            connection.close()
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+
+    def test_gui_import_failure_and_cancel_leave_no_partial_recording(self):
+        body = self.import_zip(self.download_fixture())
+        code, result = self.post_import(body[:-100])
+        self.assertEqual(code, 202, result)
+        self.assertEqual(self.wait_job()["state"], "error")
+        self.assertFalse(list(self.library.glob(".import-upload-*")))
+
+        self.server.state.import_limits = Limits(max_bytes=10_000_000)
+        code, result = self.post_import(body)
+        self.assertEqual(code, 202, result)
+        self.post("/api/cancel", {"job_id": result["job_id"]})
+        self.assertIn(self.wait_job()["state"], ("cancelled", "done"))
 
     def test_authenticated_cross_site_reads_and_malformed_framing_are_rejected(self):
         for route in ('/api/session', '/api/status', '/api/library'):

@@ -32,6 +32,14 @@
         <details id="issues-panel" hidden><summary data-i18n="downloadDetails">Download details</summary><ul id="issues"></ul></details>
       </div>
     </section>
+    <section class="import-panel" aria-labelledby="import-heading">
+      <h2 id="import-heading" data-i18n="importHeading">Import a recording package</h2>
+      <p id="import-hint" class="hint" data-i18n="importHint">Choose a data-only or legacy ZIP. The package structure and integrity are checked, embedded launchers/player code are ignored, but the sender and authenticity are not verified. Extracted folders use the CLI.</p>
+      <form id="import-form">
+        <label for="import-file" data-i18n="importLabel">Recording ZIP</label>
+        <div class="input-row"><input id="import-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-describedby="import-hint"><button id="import-button" class="primary" type="submit" data-i18n="importAction">Import ZIP</button></div>
+      </form>
+    </section>
     <section class="library-panel" aria-labelledby="library-heading">
       <div class="library-top"><div class="section-title"><h2 id="library-heading" data-i18n="libraryLabel">Library</h2><span id="recording-count" class="count">0</span></div><button id="open-folder" class="folder-button" type="button"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7V4h7l3 3h8v13H3z"/></svg><span data-i18n="openFolder">Open recordings folder</span></button></div>
       <p class="storage-note"><span data-i18n="savedAutomatically">Saved automatically in</span> <span id="storage-folder">your Downloads folder</span></p>

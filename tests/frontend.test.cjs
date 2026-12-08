@@ -29,7 +29,7 @@ async function interfaceContext(options = {}) {
       setAttribute(name, value) {this[name] = value;}});
     return elements.get(id);
   }
-  const controls = ['quit', 'download-button', 'recording-url', 'open-folder'].map(element);
+  const controls = ['quit', 'download-button', 'recording-url', 'open-folder', 'import-button', 'import-file'].map(element);
   const windowEvents = {};
   const documentEvents = {};
   const window = {close() {closeCalls++; if (options.blockClose) throw new Error('Browser blocked close');},
@@ -40,7 +40,7 @@ async function interfaceContext(options = {}) {
     history: {replaceState() {window.location.hash = '';}},
     open() {const tab = {location: {}}; tabs.push(tab); return tab;},
     addEventListener(name, handler) {windowEvents[name] = handler;}};
-  const context = vm.createContext({window, URL, navigator: {languages: options.languages || ['en-US'], language: (options.languages || ['en-US'])[0]},
+  const context = vm.createContext({window, URL, AbortController, navigator: {languages: options.languages || ['en-US'], language: (options.languages || ['en-US'])[0]},
     document: {getElementById: element, createElement: () => element(Symbol()), hidden: false,
       addEventListener(name, handler) {documentEvents[name] = handler;},
       querySelectorAll: selector => selector === 'button,input'
@@ -68,6 +68,7 @@ async function interfaceContext(options = {}) {
       }
       const data = route === '/api/session' ? {folder: '/downloads'}
         : route === '/api/play' ? {url: 'http://127.0.0.1:54321/#access=' + 'P'.repeat(43)}
+        : route === '/api/import' ? (options.status || {state: 'running', job_id: 'a'.repeat(32), message_key: 'importingPackage'})
         : ['/api/download', '/api/export', '/api/cancel'].includes(route) ? (options.status || {job_id: 'a'.repeat(32)})
         : route === '/api/status' ? (options.status || {state: 'idle', message: 'Ready'}) : {recordings: options.recordings || []};
       return {ok: true, json: async () => data};
@@ -101,6 +102,7 @@ async function interfaceContext(options = {}) {
     async focus() {windowEvents.focus?.(); await new Promise(setImmediate);},
     async setHidden(hidden) {context.document.hidden = hidden; documentEvents.visibilitychange?.(); await new Promise(setImmediate);},
     async submit() {await element('download-form').handlers.submit({preventDefault() {}});},
+    async submitImport() {await element('import-form').handlers.submit({preventDefault() {}});},
     quit: () => element('quit').handlers.click(), async changeLanguage(languages) {
       context.navigator.languages = languages;
       context.navigator.language = languages[0];
@@ -459,4 +461,42 @@ test('late bootstrap or language refresh failures preserve the shutdown message'
     assert.equal(app.element('notice').textContent, closedMessage);
     assert.equal(app.timers.size, 0);
   }
+});
+
+test('GUI import validates a selected ZIP and uses the raw authenticated endpoint', async () => {
+  const app = await interfaceContext();
+  await app.submitImport();
+  assert.equal(app.requests.includes('/api/import'), false);
+  assert.match(app.element('notice').textContent, /Choose a recording ZIP/);
+  const file = {name: 'recording.zip', size: 20000, type: 'application/zip'};
+  app.element('import-file').files = [file];
+  await app.submitImport();
+  const index = app.requests.indexOf('/api/import');
+  assert.ok(index >= 0);
+  assert.equal(app.requestOptions[index].method, 'POST');
+  assert.equal(app.requestOptions[index].headers['X-BBB-Token'], 'S'.repeat(43));
+  assert.equal(app.requestOptions[index].headers['Content-Type'], 'application/zip');
+  assert.equal(app.requestOptions[index].body, file);
+});
+
+test('GUI import status is localized, refreshes the library, and clears the file on success', async () => {
+  const app = await interfaceContext({status: {state: 'running', job_id: 'a'.repeat(32), message_key: 'importingPackage'}});
+  const file = {name: 'recording.zip', size: 20000, type: 'application/zip'};
+  app.element('import-file').files = [file];
+  app.element('import-file').value = 'C:\\fakepath\\recording.zip';
+  await app.submitImport();
+  assert.equal(app.element('job-message').textContent, 'Validating the recording package...');
+  app.setStatus({state: 'done', job_id: 'a'.repeat(32), message_key: 'importComplete'});
+  await app.focus();
+  assert.equal(app.element('job-message').textContent, 'The recording package is ready in your library.');
+  assert.equal(app.element('import-file').value, '');
+});
+
+test('GUI import exposes an explicit authenticity warning and accessible file control', () => {
+  const html = fs.readFileSync(path.join(resources, 'app.html'), 'utf8');
+  assert.match(html, /<form id="import-form"/);
+  assert.match(html, /<label for="import-file"/);
+  assert.match(html, /id="import-file"[^>]*aria-describedby="import-hint"/);
+  assert.match(html, /id="import-hint"[^>]*data-i18n="importHint"/);
+  assert.match(html, /not verified/);
 });

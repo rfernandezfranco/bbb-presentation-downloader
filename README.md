@@ -154,23 +154,23 @@ Standalone playback prints an owner-private local access file and opens it.
 Share neither that file nor any URL containing its access fragment.
 
 The application's **Watch** action uses its own bundled player and ignores the
-legacy player code inside saved recordings. A trusted way to open a shared ZIP or
-folder is not available yet; the standalone launchers above still execute code
-embedded in the ZIP.
+legacy player code inside saved recordings. The GUI can import a shared ZIP with
+**Import ZIP**; this is experimental, validates only allowlisted data, ignores
+embedded launchers/player code, and does **not** authenticate the package or
+sender. The standalone launchers above still execute code embedded in a legacy
+ZIP and are not the trusted opener.
 
 The optional CLI `download --data-only` creates an experimental data-only
 recording that requires this application to watch. A shared ZIP or extracted
-folder can be imported with the experimental CLI command:
+folder can also be imported with:
 
 ```bash
 python3 -m bbb_presentation_downloader import "My recording.zip"
 ```
 
-The importer validates only allowlisted data, ignores embedded launchers/player
-code and is **not** a trusted or authenticated opener. These CLI commands require
-the source or installed package; the portable zipapp currently opens the
-graphical interface only. The GUI import/upload and the default download/export
-remain the legacy, self-contained format until the packaging and signing work is
+The GUI accepts one ZIP; extracted folders remain CLI-only. Imports create a new
+library entry each time (there is no deduplication). Download and export still
+default to the legacy, self-contained format until packaging and signing work is
 complete.
 
 ## Limits and privacy

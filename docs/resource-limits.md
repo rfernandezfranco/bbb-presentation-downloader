@@ -1,8 +1,9 @@
 # Resource limits and recovery
 
-Downloads and ZIP exports share a cancellable operation budget. These limits
-protect a local computer from a defective or malicious recording. They are a
-product contract, not evidence of full BBB 2.3–4.0 compatibility.
+Downloads, ZIP exports and GUI package imports share a cancellable operation
+budget. These limits protect a local computer from a defective or malicious
+recording. They are a product contract, not evidence of full BBB 2.3–4.0
+compatibility.
 
 ## Profiles
 
@@ -23,6 +24,11 @@ The GUI offers **Retry with larger limits** after an expandable limit stops a
 job started in that tab. Confirmation names the larger size, count, and time
 limits. It applies only to that retry. Network-origin approval is requested
 again when applicable. A new operation always starts with standard limits.
+GUI ZIP import uses the standard profile, a 15-minute upload deadline, a 32 GiB
+upload cap, and the same 512 MiB reserve; it does not offer an extended import
+profile. Uploaded bytes and extracted staging can both consume space; the
+extraction budget is governed by declared uncompressed sizes (up to the standard
+32 GiB aggregate), not by the compressed upload size.
 The CLI equivalent is --extended-limits on download or pack; there is no
 global preference or unlimited profile. Space, document, metadata, and unsafe
 path failures cannot be bypassed by the larger profile.

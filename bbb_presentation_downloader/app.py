@@ -13,8 +13,9 @@ import secrets
 import shutil
 import subprocess
 import sys
-from threading import BoundedSemaphore, Event, RLock, Thread
-from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore, Event, RLock, Thread, Timer
+from tempfile import TemporaryDirectory, mkstemp
+import time
 from urllib.parse import urlsplit
 import unicodedata
 import webbrowser
@@ -22,7 +23,8 @@ import webbrowser
 from .archive import (download, load_manifest, pack, playback_data, playback_hashes,
                       verify_playback_data)
 from .errors import ArchiveError, LimitExceeded, OperationCancelled
-from .limits import Budget, STANDARD, EXTENDED
+from .importer import import_recording
+from .limits import Budget, CHUNK, STANDARD, EXTENDED
 from .http_service import LocalHTTPServer, LocalRequestHandler
 from .manifest import SUPPORTED_DATA_CONTRACTS
 from .network import NetworkPolicy
@@ -108,6 +110,9 @@ class AppState:
         self.verification_slots = BoundedSemaphore(2)
         self.verification_wait = 10
         self.verification_acquire = 5
+        self.import_limits = STANDARD
+        self.import_upload_seconds = 15 * 60
+        self.import_temp = None
         self.control = None
         self.worker = None
 
@@ -173,6 +178,40 @@ class AppState:
             raise
         return self.status()
 
+    def begin_import(self):
+        with self.lock:
+            if self.job['state'] == 'running':
+                raise AppError('Please wait for the current operation to finish.', 'waitForOperation')
+            budget = Budget(self.import_limits)
+            self.job = {"state": "running", "operation": "import", "job_id": secrets.token_hex(16),
+                        "cancel_requested": False, "can_extend": False,
+                        "message": "Uploading the recording package...", "message_key": "uploadingPackage",
+                        "resources": 0}
+            self.control = budget
+            return dict(self.job), budget
+
+    def finish_import(self, job_id, temp_path, budget):
+        with self.lock:
+            if job_id != self.job.get("job_id") or self.job.get("state") != "running":
+                budget.close()
+                return None
+            self.import_temp = Path(temp_path)
+            self.job.update(message="Validating the recording package...", message_key="importingPackage")
+            self.worker = Thread(target=self._work, args=("import", self.import_temp, None, None, budget), daemon=True)
+            self.worker.start()
+            return dict(self.job)
+
+    def fail_import(self, job_id, key, message, state="error"):
+        with self.lock:
+            if job_id != self.job.get("job_id") or self.job.get("state") != "running":
+                return
+            self.job.update(state=state, message_key=key, message=message,
+                            issues=[] if state == "cancelled" else [message])
+            control = self.control
+            self.control = None
+        if control is not None:
+            control.close()
+
     def cancel(self, job_id):
         with self.lock:
             if job_id != self.job.get('job_id'):
@@ -191,7 +230,19 @@ class AppState:
                     self.job["message_key"] = "downloading"
 
         try:
-            if action == "download":
+            if action == "import":
+                try:
+                    identifier = import_recording(value, self.library, limits=budget.limits, budget=budget)
+                    with self.lock:
+                        self.job.update(state="done", id=identifier, issues=[],
+                                        message_key="importComplete", message="The recording package is ready.")
+                finally:
+                    try:
+                        Path(value).unlink()
+                    except OSError:
+                        pass
+                    self.import_temp = None
+            elif action == "download":
                 result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress,
                                   network_policy=network_policy, budget=budget)
                 with self.lock:
@@ -214,7 +265,8 @@ class AppState:
                     self.job.update(state="done", path=str(target), message="Your ZIP is ready in the recordings folder.", message_key="zipReady")
         except OperationCancelled as error:
             with self.lock:
-                self.job.update(state='cancelled', message=str(error), message_key='operationCancelled')
+                self.job.update(state='cancelled', message=str(error),
+                                message_key='importCancelled' if action == 'import' else 'operationCancelled')
         except LimitExceeded as error:
             keys = {'bytes': 'limitBytes', 'resources': 'limitResources', 'depth': 'limitDepth',
                     'references': 'limitReferences', 'time': 'limitTime', 'space': 'limitSpace',
@@ -222,13 +274,14 @@ class AppState:
                     'paths': 'limitPaths', 'metadata': 'limitMetadata'}
             with self.lock:
                 self.job.update(state='error', message=str(error), message_key=keys.get(error.reason, 'operationFailed'),
-                                can_extend=budget.limits != EXTENDED and error.reason in
+                                can_extend=action != 'import' and budget.limits != EXTENDED and error.reason in
                                 ('bytes', 'resources', 'depth', 'references', 'time', 'resourceSize'))
         except (ArchiveError, OSError) as error:
             message = str(error) if isinstance(error, ArchiveError) else "Could not save the recording. Check disk space and folder permissions."
             with self.lock:
                 self.job.update(state="error", message=message, issues=[message],
-                                message_key="saveFailed" if isinstance(error, ArchiveError) else "storageFailed")
+                                message_key=("importFailed" if action == 'import' else "saveFailed")
+                                if isinstance(error, ArchiveError) else "storageFailed")
         except Exception:
             with self.lock:
                 self.job.update(state="error", message="The operation could not finish. Your downloaded files have been preserved.", message_key="operationFailed")
@@ -388,6 +441,117 @@ class AppHandler(LocalRequestHandler):
     def do_HEAD(self):
         self.do_GET(head=True)
 
+    def import_package(self):
+        state = self.server.state
+        lengths = self.headers.get_all("Content-Length", [])
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if (len(lengths) != 1 or self.headers.get("Transfer-Encoding") is not None
+                or self.headers.get("Content-Encoding", "identity").lower() != "identity"
+                or content_type not in ("application/zip", "application/x-zip-compressed")):
+            self.close_connection = True
+            self.reply(400, {"error": "Choose a recording ZIP file.", "error_key": "invalidUpload"})
+            return
+        try:
+            size = int(lengths[0])
+        except (TypeError, ValueError):
+            self.close_connection = True
+            self.reply(400, {"error": "Choose a recording ZIP file.", "error_key": "invalidUpload"})
+            return
+        if size <= 0:
+            self.close_connection = True
+            self.reply(400, {"error": "Choose a recording ZIP file.", "error_key": "invalidUpload"})
+            return
+        if size > state.import_limits.max_bytes:
+            self.close_connection = True
+            limit = state.import_limits.max_bytes
+            limit_text = ("%d GiB" % (limit // (1024 ** 3))) if limit % (1024 ** 3) == 0 else str(limit)
+            self.reply(413, {"error": "The recording package is too large.", "error_key": "uploadTooLarge",
+                             "error_params": {"limit": limit_text}})
+            return
+        try:
+            job, budget = state.begin_import()
+        except AppError as error:
+            self.reply(error.status, {"error": str(error), "error_key": error.key, "error_params": error.params})
+            return
+        job_id = job["job_id"]
+        temporary = None
+        handed = False
+        upload_timer = Timer(state.import_upload_seconds,
+                             lambda: budget.abort(LimitExceeded("time")))
+        upload_timer.daemon = True
+        upload_timer.start()
+        try:
+            descriptor, name = mkstemp(prefix=".import-upload-", suffix=".zip", dir=str(state.library))
+            temporary = Path(name)
+            with os.fdopen(descriptor, "wb") as target:
+                budget.space(temporary, size)
+                budget.watch_socket(self.connection)
+                remaining = size
+                deadline = time.monotonic() + state.import_upload_seconds
+                while remaining:
+                    budget.check()
+                    if time.monotonic() > deadline:
+                        raise LimitExceeded("time")
+                    block = self.rfile.read(min(CHUNK, remaining))
+                    if not block:
+                        raise ValueError("Incomplete upload")
+                    budget.space(temporary, len(block))
+                    target.write(block)
+                    target.flush()
+                    remaining -= len(block)
+                target.flush()
+                os.fsync(target.fileno())
+            upload_timer.cancel()
+            result = state.finish_import(job_id, temporary, budget)
+            if result is None:
+                try:
+                    temporary.unlink()
+                except OSError:
+                    pass
+                self.reply(200, state.status())
+                return
+            handed = True
+            try:
+                self.reply(202, result)
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass
+            return
+        except OperationCancelled:
+            state.fail_import(job_id, "importCancelled", "Import cancelled.", state="cancelled")
+            try:
+                self.reply(200, state.status())
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass
+        except LimitExceeded as error:
+            key = "limitTime" if error.reason == "time" else "limitSpace"
+            state.fail_import(job_id, key, "The recording package could not be accepted.")
+            try:
+                self.reply(409, state.status())
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass
+        except (ValueError, OSError, ArchiveError) as error:
+            if state.status().get("cancel_requested"):
+                state.fail_import(job_id, "importCancelled", "Import cancelled.", state="cancelled")
+                code = 200
+            else:
+                message = str(error) if isinstance(error, ArchiveError) else "The recording package could not be uploaded."
+                state.fail_import(job_id, "importFailed", message)
+                code = 400 if isinstance(error, ValueError) else 409
+            try:
+                self.reply(code, state.status())
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass
+        finally:
+            upload_timer.cancel()
+            budget.forget_socket(self.connection)
+            if not handed:
+                if temporary is not None:
+                    try:
+                        temporary.unlink()
+                    except OSError:
+                        pass
+                budget.close()
+
     def do_GET(self, head=False):
         if not self.valid_host():
             self.reply(403, {"error": "This application is available only on this computer."}, head=head)
@@ -420,6 +584,10 @@ class AppHandler(LocalRequestHandler):
                 or self.headers.get('Sec-Fetch-Site') == 'cross-site' or not self.authenticated()):
             self.reply(403, {"error": "Please reopen the application and try again.", "error_key": "reopenApp"})
             return
+        route = urlsplit(self.path).path
+        if route == "/api/import":
+            self.import_package()
+            return
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if (not 0 < size <= 8192 or self.headers.get('Transfer-Encoding') is not None
@@ -429,7 +597,6 @@ class AppHandler(LocalRequestHandler):
             data = json.loads(self.read_body(size))
             if not isinstance(data, dict):
                 raise ValueError()
-            route = urlsplit(self.path).path
             fields = {"/api/download": {"url", "approved_origin", "approved_reason", "extended_limits"},
                       "/api/play": {"id"}, "/api/export": {"id", "extended_limits"},
                       "/api/cancel": {"job_id"}, "/api/folder": {"id"}, "/api/quit": set()}

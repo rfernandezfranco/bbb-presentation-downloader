@@ -10,8 +10,8 @@ from urllib.request import urlopen
 import zipfile
 
 from bbb_presentation_downloader.archive import download, load_manifest, pack, playback_data, verify
-from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.limits import Limits
+from bbb_presentation_downloader.errors import ArchiveError, OperationCancelled
+from bbb_presentation_downloader.limits import Budget, Limits
 from bbb_presentation_downloader.importer import import_recording
 from bbb_presentation_downloader.app import AppState
 from tests.support import MEETING, recording_server
@@ -112,6 +112,24 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             import_recording(source, self.library, limits=Limits(max_resources=1))
         self.assertEqual(list(self.library.glob("Recording-*")), [])
+
+    def test_external_budget_is_caller_owned_and_cancellation_prevents_publication(self):
+        source, _ = self.fixture(data_only=True)
+        budget = Budget(Limits())
+        try:
+            identifier = import_recording(source, self.library, budget=budget)
+            budget.check()
+            self.assertIn(identifier, [path.name[len("Recording-"):]
+                                       for path in self.library.glob("Recording-*")])
+        finally:
+            budget.close()
+        budget = Budget(Limits())
+        budget.cancel()
+        with self.assertRaises(OperationCancelled):
+            import_recording(source, self.library, budget=budget)
+        budget.close()
+        self.assertEqual(len(list(self.library.glob("Recording-*"))), 1)
+        self.assertEqual(list(self.library.glob(".import-*")), [])
 
     def test_publish_does_not_replace_an_existing_recording(self):
         source, _ = self.fixture(data_only=True)

@@ -250,7 +250,26 @@ def _publish(staging, library):
     raise ArchiveError("Could not allocate a recording identifier.")
 
 
-def import_recording(source, library=None, limits=STANDARD):
+def _import_recording(source, library, budget):
+    budget.space(library)
+    staging = Path(tempfile.mkdtemp(prefix=".import-", dir=str(library)))
+    try:
+        if source.is_dir():
+            _folder(source, staging, budget)
+        elif source.is_file():
+            stream, info = open_regular(source)
+            with stream:
+                _zip(stream, info.st_size, staging, budget)
+        else:
+            raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
+        budget.check()
+        return _publish(staging, library)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+
+
+def import_recording(source, library=None, limits=STANDARD, budget=None):
     source = Path(source)
     library = Path(library) if library is not None else default_library()
     mkdir_private(library)
@@ -258,19 +277,7 @@ def import_recording(source, library=None, limits=STANDARD):
         raise ArchiveError("The recording source must not be a symbolic link.")
     if not source.exists():
         raise ArchiveError("The recording source does not exist.")
-    with Budget(limits) as budget:
-        budget.space(library)
-        staging = Path(tempfile.mkdtemp(prefix=".import-", dir=str(library)))
-        try:
-            if source.is_dir():
-                _folder(source, staging, budget)
-            elif source.is_file():
-                stream, info = open_regular(source)
-                with stream:
-                    _zip(stream, info.st_size, staging, budget)
-            else:
-                raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
-            return _publish(staging, library)
-        finally:
-            if staging.exists():
-                shutil.rmtree(staging, ignore_errors=True)
+    if budget is not None:
+        return _import_recording(source, library, budget)
+    with Budget(limits) as owned:
+        return _import_recording(source, library, owned)

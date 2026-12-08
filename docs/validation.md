@@ -166,6 +166,32 @@ Date: 2026-12-07. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
 Not covered: production release approval/retention and application execution on
 macOS/Windows. SH-09 remains Partial.
 
+## Experimental GUI ZIP import
+
+Date: 2026-12-08. Linux, CPython 3.11.13, Node.js 22.23.2 and npm 10.9.8.
+
+- Full Python suite: **233 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- `POST /api/import` requires the existing launch token, exact Host/Origin and
+  same-site Fetch Metadata, accepts only a raw `application/zip` body with an
+  exact bounded `Content-Length`, and streams to an owner-only hidden temporary
+  file. A 15-minute upload deadline, the standard 32 GiB cap and the 512 MiB
+  free-space reserve apply.
+- Valid V1 and V2 ZIPs import through the existing validated importer as new
+  data-only library entries. Embedded launchers/player code are ignored, the
+  application player is used for playback, and repeated imports create distinct
+  entries (no deduplication). Download/export defaults remain schema 1.
+- Tests cover authentication and framing rejection, oversized and invalid
+  packages, temporary/staging cleanup, cancellation, library refresh, localized
+  upload/import messages, the accessible file control and the explicit
+  non-authenticity warning.
+- Chrome was not required for this slice. Imported V1/V2 packages are not
+  authenticated; the sender/package trust boundary remains open.
+
+Not covered: GUI folder/native picker, trusted/authenticated opener, migration,
+real BBB 2.3–4.0, historical player profiles, default data-only activation,
+Firefox/Safari and Windows/macOS filesystem semantics. SH-01 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
@@ -384,10 +410,11 @@ Date: 2026-12-02. Linux, CPython 3.11.13, and Node.js 22.23.2.
   signatures and migration policy are not covered. Chrome is not required for
   this CLI-only slice.
 
-Not covered: GUI ZIP upload or folder picker, duplicate-import/dedup policy,
-historical player profiles, real BBB 2.3–4.0 archives, Firefox/Safari,
-Windows/macOS symlink/ACL semantics and archive authenticity. SH-01 remains
-Partial.
+Not covered at that time: GUI ZIP upload or folder picker, duplicate-import/dedup
+policy, historical player profiles, real BBB 2.3–4.0 archives, Firefox/Safari,
+Windows/macOS symlink/ACL semantics and archive authenticity. Delivery 20 later
+added experimental GUI ZIP import; folder picker, dedup, authenticity and the
+other items remain pending. SH-01 remains Partial.
 
 ## Data-only CLI producer
 

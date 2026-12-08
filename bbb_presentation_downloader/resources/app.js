@@ -11,6 +11,9 @@ let statusRequest = null;
 let statusFailures = 0;
 let currentJob = null;
 let lastOperation = null;
+let uploading = false;
+let importing = false;
+let uploadController = null;
 const byId = id => document.getElementById(id);
 const i18n = window.BBBI18n;
 const t = (key, params) => i18n.t(key, params);
@@ -135,7 +138,7 @@ function scheduleStatus() {
   clearTimeout(poll);
   if (exiting || closed || document.hidden) return;
   const retryDelay = statusFailures ? Math.min(30000, 1000 * 2 ** statusFailures) : 0;
-  poll = setTimeout(pollStatus, Math.max(busy ? 1000 : 15000, retryDelay));
+  poll = setTimeout(pollStatus, Math.max(busy || uploading ? 1000 : 15000, retryDelay));
 }
 
 function pollStatus() {
@@ -170,12 +173,16 @@ async function updateStatus() {
   const previousBusy = busy;
   currentJob = state.job_id || null;
   busy = state.state === 'running';
-  byId('download-button').disabled = busy;
-  byId('recording-url').disabled = busy;
-  byId('quit').disabled = busy;
+  byId('download-button').disabled = busy || uploading;
+  byId('recording-url').disabled = busy || uploading;
+  byId('quit').disabled = busy || uploading;
+  byId('import-button').disabled = busy || uploading;
+  byId('import-file').disabled = busy || uploading;
   byId('progress-panel').hidden = state.state === 'idle';
   byId('progress-panel').setAttribute('data-state', state.state);
   byId('progress').hidden = !busy;
+  byId('progress').setAttribute('aria-label', t(state.operation === 'import' || uploading
+    ? 'importingPackage' : 'savingRecording'));
   byId('cancel-job').hidden = !busy || !currentJob;
   byId('cancel-job').disabled = !!state.cancel_requested;
   byId('cancel-job').textContent = t(state.cancel_requested ? 'cancelling' : 'cancelOperation');
@@ -190,9 +197,54 @@ async function updateStatus() {
     li.textContent = issue;
     byId('issues').append(li);
   }
+  if (importing && state.state !== 'running') {
+    importing = false;
+    if (state.state === 'done') byId('import-file').value = '';
+  }
   if (lastStatus !== state.state || busy !== previousBusy) {
     lastStatus = state.state;
     await refreshLibrary();
+  }
+}
+
+async function uploadPackage(file) {
+  if (!file) {
+    notice('invalidUpload');
+    return;
+  }
+  uploading = true;
+  importing = true;
+  byId('import-button').disabled = true;
+  byId('import-file').disabled = true;
+  byId('download-button').disabled = true;
+  byId('recording-url').disabled = true;
+  byId('quit').disabled = true;
+  uploadController = new AbortController();
+  lastStatus = '';
+  refreshStatus(true).catch(() => {});
+  try {
+    const response = await fetch('/api/import', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/zip', 'X-BBB-Token': token},
+      body: file,
+      signal: uploadController.signal,
+    });
+    let result;
+    try { result = await response.json(); } catch (_) { throw translatedError('uploadFailed'); }
+    if (!response.ok) throw translatedError(result.error_key || 'uploadFailed', result.error_params);
+    lastStatus = '';
+    await refreshStatus(true);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      notice('importCancelled');
+    } else {
+      showError(error);
+      await refreshStatus(true).catch(() => {});
+    }
+  } finally {
+    uploading = false;
+    uploadController = null;
+    await refreshStatus(true).catch(() => {});
   }
 }
 
@@ -224,7 +276,24 @@ byId('download-form').addEventListener('submit', async event => {
     await refreshStatus(true);
   } catch (error) { showError(error); }
 });
+byId('import-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  notice('');
+  const file = byId('import-file').files?.[0];
+  await uploadPackage(file);
+});
 byId('cancel-job').addEventListener('click', async () => {
+  if (uploading) {
+    byId('cancel-job').disabled = true;
+    try {
+      if (!currentJob) await refreshStatus(true).catch(() => {});
+      if (currentJob) await request('/api/cancel', {job_id: currentJob});
+    } catch (error) {
+      showError(error);
+    }
+    uploadController?.abort();
+    return;
+  }
   if (!busy || !currentJob) return;
   byId('cancel-job').disabled = true;
   try {

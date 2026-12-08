@@ -36,6 +36,11 @@ Notable changes are recorded following Keep a Changelog.
   use Python 3.11.9 with a patch-level allowance; generated environment values
   use a fixed order to keep webpack output stable. The cross-platform workflow
   passed on Linux, macOS 15 Intel and Windows 2022 (run 47927811467).
+- Add an experimental GUI ZIP import action using the validated data-only
+  importer: authenticated bounded raw upload, private temporary storage,
+  background validation, cancellation, localized/accessibility states and
+  no-authenticity warning. Imports create new library entries and download/export
+  defaults remain unchanged.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

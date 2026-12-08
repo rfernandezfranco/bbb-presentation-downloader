@@ -36,7 +36,7 @@ its data has been validated.
 
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
-| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer and trusted app-player playback; GUI opener/upload/default pending | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer, trusted app-player playback and experimental GUI ZIP import using the validated importer; folder picker, trusted/authenticated opener and default activation pending | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
@@ -71,7 +71,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, descriptor-relative write operations, shared playback/import locks, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import and durable metadata shipped in Delivery 10. |
-| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI opener/upload, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI data-only producer and CLI experimental importer shipped in Deliveries 7-9. |
+| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI folder/native picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP import shipped in Deliveries 7-9 and 20. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
@@ -380,7 +380,8 @@ Implemented as SH-01c, an experimental CLI action:
   fixture. The full Python suite and Node contracts pass. Chrome is not required
   for this CLI-only slice.
 
-SH-01 remains Partial. A GUI/upload opener, migration, default data-only
+SH-01 remains Partial. Delivery 20 later added experimental GUI ZIP import; a
+trusted/authenticated opener, folder picker, migration, default data-only
 activation, signatures/provenance (SH-05/SH-09), remaining TOCTOU/platform
 hardening (SH-07) and the full BBB matrix remain pending.
 
@@ -711,6 +712,36 @@ Implemented as SH-09e and validated by GitHub Actions run `47927811467`:
   The main CI run `47927811541` also passed.
 - SH-09e is complete. SH-09 remains Partial only for production release
   approval/retention and final release review.
+
+
+### Delivery 20: experimental GUI ZIP import, 2026-12-08
+
+Implemented as SH-01d:
+
+- Add authenticated `POST /api/import` for one raw `application/zip` body. It
+  keeps the existing Host, exact Origin, Fetch Metadata and 256-bit token checks,
+  rejects chunked/encoded/ambiguous framing and bodies over the standard 32 GiB
+  cap, and streams at most 64 KiB blocks to a hidden owner-only temporary file.
+- Upload and validation use one cancellable operation budget with the 512 MiB
+  disk reserve and a 15-minute upload deadline. The existing validated importer
+  runs in the normal background job, so `/api/status` and `/api/library` remain
+  responsive; Cancel works during upload and import. Temporary and staging files
+  are removed on success, failure and cancellation.
+- Add an accessible **Import ZIP** file input and button. Imports create a new
+  random library entry each time (no deduplication), normalize V1/V2 packages to
+  schema-2 data-only entries, and use the application player. Embedded
+  launchers/player code are ignored. The UI and docs explicitly state that
+  structure/integrity are checked but the package and sender are not
+  authenticated. Download/export still default to schema 1.
+- Tests cover V1/V2 ZIP upload, auth/framing/size rejection, invalid package
+  cleanup, cancellation, temporary-file privacy, library refresh, localized
+  upload/import states and the authenticity warning. The suite is 233 Python
+  tests and 34 Node contracts. Chrome is not required for this slice.
+
+SH-01 remains Partial. The GUI folder/native picker, trusted/authenticated
+opener, migration, historical player profiles, real BBB matrix and default
+data-only activation remain pending; default activation stays gated by
+SH-05/SH-09.
 
 ## Target architecture decisions
 
