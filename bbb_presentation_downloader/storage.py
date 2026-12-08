@@ -353,7 +353,10 @@ class StorageRoot:
             safe_relative(name)
             try:
                 if self.descriptor is None:
-                    mkdir_private(self.path / name)
+                    path = self.path / name
+                    if path.exists() or path.is_symlink():
+                        raise FileExistsError(name)
+                    mkdir_private(path)
                 else:
                     os.mkdir(name, 0o700, dir_fd=self.descriptor)
                 return name
@@ -365,8 +368,8 @@ class StorageRoot:
         if self.descriptor is None or source_root.descriptor is None:
             if self.descriptor is not None or source_root.descriptor is not None:
                 raise ArchiveError('Mixed storage roots cannot publish atomically.')
-            source_parent, source_leaf, _ = source_root._parent(source)
-            target_parent, target_leaf, _ = self._parent(target)
+            _, source_leaf, source_parent = source_root._parent(source)
+            _, target_leaf, target_parent = self._parent(target)
             os.replace(source_parent / source_leaf, target_parent / target_leaf)
             return
         source_parent = target_parent = None
@@ -389,8 +392,8 @@ class StorageRoot:
 
     def rename_directory(self, source, target):
         if self.descriptor is None:
-            source_parent, source_leaf, _ = self._parent(source)
-            target_parent, target_leaf, _ = self._parent(target)
+            _, source_leaf, source_parent = self._parent(source)
+            _, target_leaf, target_parent = self._parent(target)
             source_path = source_parent / source_leaf
             target_path = target_parent / target_leaf
             if source_path.is_symlink() or not source_path.is_dir():

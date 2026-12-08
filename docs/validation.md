@@ -239,6 +239,29 @@ archive/import write migration, shared/exclusive locks, in-place writer policy,
 network/removable filesystems, power-loss injection and orphan cleanup. SH-07
 remains Partial.
 
+## Rooted importer and archive metadata
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **236 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Importer operations create private `.import-*` staging through a held
+  `StorageRoot`, write staged data and the normalized manifest through rooted
+  operations, publish with a no-overwrite rooted directory rename and clean up
+  with no-follow `remove_tree`.
+- Archive downloads use a held `StorageRoot` for the initial/final
+  `.download-state.json` snapshots, ownership-journal truncation and initial
+  manifest rewrite. Existing range/resume, receipt-before-publication,
+  cancellation and recovery tests pass.
+- Archive generated player/runtime/launcher/license stages and final manifest
+  writes remain path-based; those, shared locks, Windows/macOS behavior and weak
+  filesystems are not covered by this slice.
+
+Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
+archive generated/final-manifest migration, shared/exclusive locks, in-place
+writer policy, weak/removable/network filesystems, power-loss injection and
+orphan cleanup. SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

@@ -5,9 +5,7 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import stat
-import tempfile
 import unicodedata
 import zipfile
 import zlib
@@ -19,9 +17,8 @@ from .locking import file_lock
 from .manifest import DATA_CONTRACT, MAX_ENTRIES, MAX_MANIFEST_BYTES, SUPPORTED_DATA_CONTRACTS, unique_object, validate_manifest
 from .paths import default_library
 from .recording import recording_data_name, safe_relative
-from .storage import (file_identity, fsync_directory, mkdir_private, open_beneath,
-                      open_private, open_regular)
-from .transfer import confined, write_json
+from .storage import StorageRoot, file_identity, mkdir_private, open_beneath, open_regular
+from .transfer import confined
 
 
 def _identity(name):
@@ -67,7 +64,7 @@ def _normalized(manifest, entries):
     return normalized
 
 
-def _copy(root, relative, destination, entry, budget):
+def _copy(root, relative, storage, destination, entry, budget):
     try:
         stream, info = open_beneath(root, relative)
     except (ArchiveError, OSError):
@@ -76,16 +73,16 @@ def _copy(root, relative, destination, entry, budget):
         stream.close()
         raise ArchiveError("The recording data size does not match its manifest.")
     try:
-        mkdir_private(destination.parent)
+        storage.mkdir_parent(destination)
     except BaseException:
         stream.close()
         raise
     digest = hashlib.sha256()
     written = 0
     try:
-        with stream, open_private(destination, "xb") as target:
+        with stream, storage.open_private(destination, "xb") as target:
             for block in iter(lambda: stream.read(CHUNK), b""):
-                budget.write(target, block, destination)
+                budget.write(target, block, storage.path / destination)
                 digest.update(block)
                 written += len(block)
             target.flush()
@@ -93,20 +90,20 @@ def _copy(root, relative, destination, entry, budget):
             after = os.fstat(stream.fileno())
     except BaseException:
         try:
-            destination.unlink()
-        except OSError:
+            storage.unlink(destination)
+        except (ArchiveError, OSError):
             pass
         raise
     if (written != entry["size"] or digest.hexdigest() != entry["sha256"]
             or file_identity(info) != file_identity(after)):
         try:
-            destination.unlink()
-        except OSError:
+            storage.unlink(destination)
+        except (ArchiveError, OSError):
             pass
         raise ArchiveError("The recording data does not match its manifest.")
 
 
-def _folder(source, staging, budget):
+def _folder(source, storage, staging, budget):
     for path in source.rglob("*"):
         budget.check()
         if path.is_symlink():
@@ -116,9 +113,10 @@ def _folder(source, staging, budget):
     budget.discover([entry["path"][len("recording/"):] for entry in entries], 0)
     for entry in entries:
         budget.check()
-        _copy(source, entry["path"], confined(staging, entry["path"]), entry, budget)
+        _copy(source, entry["path"], storage, staging + "/" + entry["path"], entry, budget)
     normalized = _normalized(manifest, entries)
-    write_json(confined(staging, "manifest.json"), normalized, budget)
+    storage.write_json(staging + "/manifest.json", normalized, budget,
+                       max_bytes=MAX_MANIFEST_BYTES)
     return normalized
 
 
@@ -135,7 +133,7 @@ def _load(root):
         raise ArchiveError("The recording manifest is missing or invalid.") from None
 
 
-def _zip(stream, size, staging, budget):
+def _zip(stream, size, storage, staging, budget):
     try:
         if size > budget.limits.max_bytes:
             raise ArchiveError("The recording ZIP exceeds the input budget.")
@@ -206,67 +204,71 @@ def _zip(stream, size, staging, budget):
                     raise ArchiveError("A declared recording file is missing from the archive.")
                 if info.file_size != entry["size"]:
                     raise ArchiveError("A declared recording file has an invalid size.")
-                destination = confined(staging, entry["path"])
-                mkdir_private(destination.parent)
+                destination = staging + "/" + entry["path"]
+                storage.mkdir_parent(destination)
                 digest = hashlib.sha256()
                 written = 0
                 try:
-                    with archive.open(info) as stream, open_private(destination, "xb") as target:
+                    with archive.open(info) as stream, storage.open_private(destination, "xb") as target:
                         for block in iter(lambda: stream.read(CHUNK), b""):
-                            budget.write(target, block, destination)
+                            budget.write(target, block, storage.path / destination)
                             digest.update(block)
                             written += len(block)
                         target.flush()
                         os.fsync(target.fileno())
                 except BaseException:
                     try:
-                        destination.unlink()
-                    except OSError:
+                        storage.unlink(destination)
+                    except (ArchiveError, OSError):
                         pass
                     raise
                 if written != entry["size"] or digest.hexdigest() != entry["sha256"]:
                     try:
-                        destination.unlink()
-                    except OSError:
+                        storage.unlink(destination)
+                    except (ArchiveError, OSError):
                         pass
                     raise ArchiveError("The recording data does not match its manifest.")
             normalized = _normalized(manifest, entries)
-            write_json(confined(staging, "manifest.json"), normalized, budget)
+            storage.write_json(staging + "/manifest.json", normalized, budget,
+                               max_bytes=MAX_MANIFEST_BYTES)
             return normalized
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, UnicodeError, NotImplementedError, RuntimeError):
         raise ArchiveError("The recording ZIP is missing, damaged or unreadable.") from None
 
 
-def _publish(staging, library):
+def _publish(storage, staging, library, budget):
     with file_lock(confined(library, ".import.lock")):
         for _ in range(10):
+            budget.check()
             identifier = secrets.token_hex(8)
-            target = library / ("Recording-" + identifier)
-            if target.exists() or target.is_symlink():
+            try:
+                storage.rename_directory(staging, "Recording-" + identifier)
+            except FileExistsError:
                 continue
-            staging.rename(target)
-            fsync_directory(library)
             return identifier
     raise ArchiveError("Could not allocate a recording identifier.")
 
 
 def _import_recording(source, library, budget):
     budget.space(library)
-    staging = Path(tempfile.mkdtemp(prefix=".import-", dir=str(library)))
-    try:
-        if source.is_dir():
-            _folder(source, staging, budget)
-        elif source.is_file():
-            stream, info = open_regular(source)
-            with stream:
-                _zip(stream, info.st_size, staging, budget)
-        else:
-            raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
-        budget.check()
-        return _publish(staging, library)
-    finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+    with StorageRoot(library) as storage:
+        staging = storage.temp_directory(".import-")
+        try:
+            if source.is_dir():
+                _folder(source, storage, staging, budget)
+            elif source.is_file():
+                stream, info = open_regular(source)
+                with stream:
+                    _zip(stream, info.st_size, storage, staging, budget)
+            else:
+                raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
+            budget.check()
+            return _publish(storage, staging, library, budget)
+        finally:
+            try:
+                storage.remove_tree(staging)
+            except (ArchiveError, OSError):
+                pass
 
 
 def import_recording(source, library=None, limits=STANDARD, budget=None):

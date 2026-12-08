@@ -168,44 +168,50 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
     with file_lock(confined(output, ".download.lock")):
-        if state_path.is_symlink():
-            raise ArchiveError("La salida contiene un estado de descarga inseguro.")
-        if state_path.is_file():
-            try:
-                with state_path.open('rb') as stream:
-                    locked_state = json.loads(stream.read(MAX_MANIFEST_BYTES + 1))
-                if (not isinstance(locked_state, dict)
-                        or locked_state.get("format", 1) != (2 if data_only else 1)):
-                    raise ValueError()
-            except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
-                raise ArchiveError("La salida cambió de formato o su estado no es válido; usá una carpeta --output nueva.") from None
-        old_manifest = confined(output, 'manifest.json')
-        if old_manifest.is_file():
-            existing = load_manifest(output)
-            if existing.get("schema_version") != (2 if data_only else 1):
-                raise ArchiveError("La salida cambió de formato; usá una carpeta --output nueva.")
-        write_json(state_path, state, budget)
-        journal = confined(output, '.download-ownership.jsonl')
-        with open_private(journal, 'wb'):
-            pass  # The state snapshot now includes all recovered journal entries.
-        if old_manifest.is_file():
-            manifest = load_manifest(output)
-            manifest['status'] = 'incomplete'
-            write_json(old_manifest, manifest, budget)
+        storage = StorageRoot(output)
         try:
-            return _download(source, output, player, player_files, state, progress, network_policy, budget, data_only)
-        finally:
-            state['owned_files'] = sorted(state['owned_files'])
-            # Receipts and the append-only journal remain the crash-recovery
-            # authority if a final snapshot cannot be safely written.
-            if shutil.disk_usage(output).free >= budget.limits.min_free_bytes + MAX_MANIFEST_BYTES:
+            if state_path.is_symlink():
+                raise ArchiveError("La salida contiene un estado de descarga inseguro.")
+            if state_path.is_file():
                 try:
-                    write_json(state_path, state)
-                except (ArchiveError, OSError):
-                    pass
+                    with state_path.open('rb') as stream:
+                        locked_state = json.loads(stream.read(MAX_MANIFEST_BYTES + 1))
+                    if (not isinstance(locked_state, dict)
+                            or locked_state.get("format", 1) != (2 if data_only else 1)):
+                        raise ValueError()
+                except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+                    raise ArchiveError("La salida cambió de formato o su estado no es válido; usá una carpeta --output nueva.") from None
+            old_manifest = confined(output, 'manifest.json')
+            if old_manifest.is_file():
+                existing = load_manifest(output)
+                if existing.get("schema_version") != (2 if data_only else 1):
+                    raise ArchiveError("La salida cambió de formato; usá una carpeta --output nueva.")
+            storage.write_json(".download-state.json", state, budget,
+                               max_bytes=MAX_MANIFEST_BYTES)
+            with storage.open_private(".download-ownership.jsonl", "wb"):
+                pass  # The state snapshot now includes all recovered journal entries.
+            if old_manifest.is_file():
+                manifest = load_manifest(output)
+                manifest['status'] = 'incomplete'
+                storage.write_json("manifest.json", manifest, budget,
+                                   max_bytes=MAX_MANIFEST_BYTES)
+            try:
+                return _download(source, output, player, player_files, state, progress, network_policy, budget, storage, data_only)
+            finally:
+                state['owned_files'] = sorted(state['owned_files'])
+                # Receipts and the append-only journal remain the crash-recovery
+                # authority if a final snapshot cannot be safely written.
+                if shutil.disk_usage(output).free >= budget.limits.min_free_bytes + MAX_MANIFEST_BYTES:
+                    try:
+                        storage.write_json(".download-state.json", state,
+                                           max_bytes=MAX_MANIFEST_BYTES)
+                    except (ArchiveError, OSError):
+                        pass
+        finally:
+            storage.close()
 
 
-def _download(source, output, player, player_files, state, progress, network_policy, budget, data_only=False):
+def _download(source, output, player, player_files, state, progress, network_policy, budget, storage, data_only=False):
     state['owned_files'] = set(state['owned_files'])
     scheduled = set()
     def own(names, staged=None):
@@ -223,10 +229,11 @@ def _download(source, output, player, player_files, state, progress, network_pol
                 entry = _entry(path.parent, path, 'owned', budget)
                 entry['path'] = name
                 body = (json.dumps(entry) + '\n').encode('utf-8')
-                journal = confined(output, '.download-ownership.jsonl')
-                if journal.stat().st_size + len(body) > 64 * MiB:
+                journal_name = '.download-ownership.jsonl'
+                journal = confined(output, journal_name)
+                if storage.stat(journal_name).st_size + len(body) > 64 * MiB:
                     budget.fail('resources')
-                with open_private(journal, 'ab') as stream:
+                with storage.open_private(journal_name, 'ab') as stream:
                     budget.write(stream, body, journal, count=False)
                     stream.flush()
                     os.fsync(stream.fileno())
