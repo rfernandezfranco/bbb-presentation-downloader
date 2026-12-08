@@ -54,6 +54,10 @@ Notable changes are recorded following Keep a Changelog.
   manifest writes to the rooted POSIX write API, preserving no-overwrite import
   publication, cancellation and recovery. Archive generated/final-manifest
   writes, shared locks, Windows and weak filesystems remain pending.
+- Publish generated archive player/runtime/launcher/license files and final
+  schema-1/schema-2 manifests through the rooted POSIX storage API, preserving
+  stage fsync, journal-before-publication and cancellation recovery. Data-only
+  cleanup, shared locks, Windows and weak filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

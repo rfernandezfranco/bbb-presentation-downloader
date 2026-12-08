@@ -21,9 +21,9 @@ from .locking import file_lock
 from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
 from .storage import (StorageRoot, file_identity, mkdir_private,
-                      open_beneath, open_private, open_regular, write_private)
+                      open_beneath, open_regular)
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
-from .transfer import Transfer, confined, file_hash, write_json
+from .transfer import Transfer, confined, file_hash
 
 
 EXPORTER_VERSION = 'bbb-presentation-downloader-1'
@@ -37,6 +37,11 @@ RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py
 def _entry(root, path, kind, control=None):
     return {"path": path.relative_to(root).as_posix(), "size": path.stat().st_size,
             "sha256": file_hash(path, control), "kind": kind}
+
+
+def _rooted_entry(storage, relative, kind, control=None):
+    size, digest = storage.digest(relative, control)
+    return {"path": relative, "size": size, "sha256": digest, "kind": kind}
 
 
 def _player_files(player_dir, budget=None):
@@ -219,14 +224,13 @@ def _download(source, output, player, player_files, state, progress, network_pol
             budget.check()
             if name in state['owned_files']:
                 if staged:
-                    staged.replace(confined(output, name))
+                    storage.replace(staged, name)
                 continue
             # Downloaded files have hash-checked transfer receipts. Generated
             # files use an append-only hash receipt instead of rewriting the
             # complete ownership list for each small player asset.
             if not (name.startswith('recording/') and name[len('recording/'):] in scheduled):
-                path = staged or confined(output, name)
-                entry = _entry(path.parent, path, 'owned', budget)
+                entry = _rooted_entry(storage, staged or name, 'owned', budget)
                 entry['path'] = name
                 body = (json.dumps(entry) + '\n').encode('utf-8')
                 journal_name = '.download-ownership.jsonl'
@@ -238,30 +242,31 @@ def _download(source, output, player, player_files, state, progress, network_pol
                     stream.flush()
                     os.fsync(stream.fileno())
             if staged:
-                staged.replace(confined(output, name))
+                budget.check()
+                storage.replace(staged, name)
             state['owned_files'].add(name)
 
     def publish(name, body=None, source=None, executable=False):
-        target = confined(output, name)
-        stage = confined(work, hashlib.sha256(name.encode()).hexdigest() + '.generated')
-        mkdir_private(target.parent)
+        stage = ".transfer/" + hashlib.sha256(name.encode()).hexdigest() + ".generated"
+        storage.mkdir_parent(name)
         if source is None:
-            write_private(stage, body, budget)
+            storage.write_private(stage, body, budget)
         else:
-            with source.open('rb') as source_stream, open_private(stage, 'wb') as destination_stream:
+            with source.open('rb') as source_stream, storage.open_private(stage, 'wb') as destination_stream:
                 for block in iter(lambda: source_stream.read(CHUNK), b''):
-                    budget.write(destination_stream, block, stage, count=False)
+                    budget.write(destination_stream, block, storage.path / stage, count=False)
         if executable:
-            stage.chmod(0o700)
+            storage.chmod(stage, 0o700)
+        storage.fsync_file(stage)
         # Journal the complete staged hash before publishing a new final path.
         # A stop at any earlier point leaves only recoverable work files.
         own([name], staged=stage)
-        return target
+        return name
 
     recording = confined(output, "recording")
     work = confined(output, ".transfer")
-    mkdir_private(recording)
-    mkdir_private(work)
+    storage.mkdir("recording")
+    storage.mkdir(".transfer")
     transfer = Transfer(source, recording, work, network_policy=network_policy, budget=budget)
     found, absent, issues = {}, set(), set()
 
@@ -396,24 +401,22 @@ def _download(source, output, player, player_files, state, progress, network_pol
             validate_manifest(manifest)
         except ValueError:
             raise ArchiveError("The data-only manifest is invalid.") from None
-        write_json(confined(output, "manifest.json"), manifest, budget)
+        storage.write_json("manifest.json", manifest, budget, max_bytes=MAX_MANIFEST_BYTES)
         return manifest
     for relative, original in player_files:
         budget.check()
-        target = confined(recording, relative)
-        if target.is_file() and relative in scheduled:
+        target_name = 'recording/' + relative
+        if storage.is_file(target_name) and relative in scheduled:
             raise ArchiveError("Colisión entre reproductor y grabación.")
-        target = publish('recording/' + relative, source=original)
+        target_name = publish(target_name, source=original)
         # A resumed download may already contain the previous player copy.
-        files = [entry for entry in files if entry["path"] != target.relative_to(output).as_posix()]
-        files.append(_entry(output, target, "player", budget))
+        files = [entry for entry in files if entry["path"] != target_name]
+        files.append(_rooted_entry(storage, target_name, "player", budget))
 
-    runtime = confined(output, "runtime/bbb_presentation_downloader")
-    mkdir_private(runtime)
     for name in RUNTIME_MODULES:
         budget.check()
-        target = publish("runtime/bbb_presentation_downloader/" + name, resources.read_binary("bbb_presentation_downloader", name))
-        files.append(_entry(output, target, "runtime", budget))
+        target_name = publish("runtime/bbb_presentation_downloader/" + name, resources.read_binary("bbb_presentation_downloader", name))
+        files.append(_rooted_entry(storage, target_name, "runtime", budget))
     launcher = publish("play.py",
         '"""Play this archive using security-supported CPython 3.11+ ."""\n'
         'import sys\nfrom pathlib import Path\nsys.dont_write_bytecode = True\n'
@@ -421,19 +424,19 @@ def _download(source, output, player, player_files, state, progress, network_pol
         'sys.path.insert(0, str(root / "runtime"))\n'
         'from bbb_presentation_downloader.cli import main\n'
         'raise SystemExit(main(["play", str(root)] + sys.argv[1:]))\n')
-    files.append(_entry(output, launcher, "runtime"))
+    files.append(_rooted_entry(storage, launcher, "runtime"))
     for name in ("Play.bat", "Play.command", "Play.sh"):
-        target = publish(name, resources.read_binary("bbb_presentation_downloader.resources", name),
-                         executable=name.endswith((".command", ".sh")))
-        files.append(_entry(output, target, "runtime"))
+        target_name = publish(name, resources.read_binary("bbb_presentation_downloader.resources", name),
+                              executable=name.endswith((".command", ".sh")))
+        files.append(_rooted_entry(storage, target_name, "runtime"))
     try:
         license_body = resources.read_binary("bbb_presentation_downloader.resources", "LICENSE")
     except (FileNotFoundError, ModuleNotFoundError):
         license_file = Path(__file__).parent.parent / "LICENSE"
         license_body = license_file.read_bytes() if license_file.is_file() else None
     if license_body is not None:
-        target = publish("LICENSE", license_body)
-        files.append(_entry(output, target, "license"))
+        target_name = publish("LICENSE", license_body)
+        files.append(_rooted_entry(storage, target_name, "license"))
     manifest = {
         "schema_version": 1, "recording_id": source.recording_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -444,7 +447,7 @@ def _download(source, output, player, player_files, state, progress, network_pol
         "issues": sorted(issues), "files": sorted(files, key=lambda entry: entry["path"]),
     }
     budget.check()
-    write_json(confined(output, "manifest.json"), manifest, budget)
+    storage.write_json("manifest.json", manifest, budget, max_bytes=MAX_MANIFEST_BYTES)
     return manifest
 
 

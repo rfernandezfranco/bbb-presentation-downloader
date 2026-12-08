@@ -262,6 +262,27 @@ archive generated/final-manifest migration, shared/exclusive locks, in-place
 writer policy, weak/removable/network filesystems, power-loss injection and
 orphan cleanup. SH-07 remains Partial.
 
+## Rooted archive generated and final publication
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **236 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Generated player/runtime/launcher/license files are written to rooted stages,
+  fsynced, hashed and journaled before rooted publication. Generated-file
+  collision and inventory checks use the held archive root; recording/data-only
+  inventory reads remain path-based.
+- Final schema-1 and schema-2 manifests use rooted JSON temporary/replace
+  publication. Existing generated-asset cancellation and journal recovery tests
+  pass after updating the cancellation seam to the rooted inventory helper.
+- Data-only symlink/out-of-contract cleanup remains path-based in this slice;
+  shared locks, Windows/macOS behavior and weak filesystems remain uncovered.
+
+Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
+data-only cleanup migration, shared/exclusive locks, in-place writer policy,
+weak/removable/network filesystems, power-loss injection and orphan cleanup.
+SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

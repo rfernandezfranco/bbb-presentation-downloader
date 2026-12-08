@@ -176,9 +176,9 @@ relative create/replace/link/unlink/stat/digest/JSON operations with `dir_fd`.
 Writable opens reject non-regular and multiply linked files before
 truncation/append; `pack` uses this root for its temporary ZIP and no-overwrite
 publication, and `Transfer` uses it for state/parts/receipts and final recording
-publication. Importer staging/publication and archive state/journal/initial-manifest writes
-now use the rooted API; archive generated/final-manifest writes, Windows
-fallback, shared locks and weak filesystem detection remain SH-07 work.
+publication. Importer staging/publication, archive state/journal/initial manifest and
+generated/final-manifest publication now use the rooted API; data-only cleanup,
+Windows fallback, shared locks and weak filesystem detection remain SH-07 work.
 
 The authenticated cancellation API identifies the current job; it cannot cancel
 a later job from a stale tab. State remains running until the worker acknowledges

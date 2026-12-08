@@ -64,13 +64,13 @@ class OperationLimitTests(unittest.TestCase):
     def test_cancel_during_generated_assets_recovers_from_journal_without_adopting_unknown_files(self):
         with recording_server() as (origin, _), Budget() as budget:
             from bbb_presentation_downloader import archive
-            original = archive._entry
-            def stop(root, path, kind, control=None):
-                entry = original(root, path, kind, control)
+            original = archive._rooted_entry
+            def stop(storage, relative, kind, control=None):
+                entry = original(storage, relative, kind, control)
                 if kind == 'player':
                     budget.cancel()
                 return entry
-            with patch.object(archive, '_entry', side_effect=stop), self.assertRaises(OperationCancelled):
+            with patch.object(archive, '_rooted_entry', side_effect=stop), self.assertRaises(OperationCancelled):
                 self.fetch(origin, budget=budget)
             # Simulate a crash before the final full ownership snapshot.
             state_path = self.output / '.download-state.json'
