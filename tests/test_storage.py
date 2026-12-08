@@ -2,9 +2,10 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from bbb_presentation_downloader.errors import ArchiveError
-from bbb_presentation_downloader.storage import mkdir_private, open_beneath, open_private, open_regular
+from bbb_presentation_downloader.storage import StorageRoot, mkdir_private, open_beneath, open_private, open_regular
 
 
 @unittest.skipUnless(os.name == 'posix', 'POSIX permission semantics')
@@ -63,3 +64,40 @@ class StorageTests(unittest.TestCase):
                 with open_private(root / 'link', 'wb'):
                     pass
             self.assertEqual(target.read_bytes(), b'keep')
+
+
+    def test_storage_root_survives_root_swap_and_rejects_hardlink_writes(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "root"
+            outside = Path(temp) / "outside"
+            moved = Path(temp) / "moved"
+            root.mkdir()
+            outside.mkdir()
+            with StorageRoot(root) as storage:
+                root.rename(moved)
+                root.symlink_to(outside)
+                storage.write_private("safe.txt", b"safe")
+                self.assertEqual((moved / "safe.txt").read_bytes(), b"safe")
+                self.assertFalse((outside / "safe.txt").exists())
+                target = Path(temp) / "target"
+                target.write_bytes(b"keep")
+                hardlink = moved / "hardlink"
+                os.link(target, hardlink)
+                with self.assertRaises(ArchiveError):
+                    storage.open_private("hardlink", "wb")
+                self.assertEqual(target.read_bytes(), b"keep")
+
+
+    def test_storage_root_fallback_confines_mkdir_and_writes_nested_json(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "root"
+            root.mkdir()
+            with patch("bbb_presentation_downloader.storage._descriptor_writes_supported",
+                       return_value=False), StorageRoot(root) as storage:
+                with self.assertRaises(ArchiveError):
+                    storage.mkdir("../escape")
+                storage.mkdir("nested")
+                storage.write_json("nested/value.json", {"ok": True})
+                self.assertEqual((root / "nested/value.json").read_text(),
+                                 '{\n  "ok": true\n}\n')
+                self.assertEqual(list((root / "nested").glob("*.tmp")), [])

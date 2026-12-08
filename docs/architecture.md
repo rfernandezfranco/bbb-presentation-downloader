@@ -170,6 +170,14 @@ to interrupt blocked network calls. Resource discovery uses batches of at most
 four tasks. Metadata ownership uses transfer receipts and a bounded append-only
 journal instead of rewriting the entire list for every resource.
 
+On supported POSIX systems, application-owned directory writes can use
+`StorageRoot`, which holds a no-follow directory descriptor and performs
+relative create/replace/link/unlink/JSON operations with `dir_fd`. Writable
+opens reject non-regular and multiply linked files before truncation/append;
+`pack` uses this root for its temporary ZIP and no-overwrite publication.
+Windows fallback, transfer/archive/import write migration, shared locks and weak
+filesystem detection remain SH-07 work.
+
 The authenticated cancellation API identifies the current job; it cannot cancel
 a later job from a stale tab. State remains running until the worker acknowledges
 the stop. ZIP exports verify with budget checks, stream stored members, account

@@ -1,7 +1,9 @@
 """Private creation of application-owned data; existing permissions are retained."""
 
+import json
 import os
 from pathlib import Path
+import secrets
 import stat
 
 from .errors import ArchiveError
@@ -129,15 +131,241 @@ def fsync_file(path):
 
 
 def open_private(path, mode):
-    flags = {'wb': os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+    flags = {'wb': os.O_WRONLY | os.O_CREAT,
              'ab': os.O_WRONLY | os.O_CREAT | os.O_APPEND,
              'xb': os.O_WRONLY | os.O_CREAT | os.O_EXCL}[mode]
     if Path(path).is_symlink():
         raise ArchiveError('Data files must not be symbolic links.')
     flags |= (getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
-              | getattr(os, 'O_CLOEXEC', 0))
+              | getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0))
     descriptor = os.open(str(path), flags, 0o600)
-    return os.fdopen(descriptor, mode)
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ArchiveError('Data files must be regular files with a single link.')
+        if mode == 'wb':
+            os.ftruncate(descriptor, 0)
+        return os.fdopen(descriptor, mode)
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def _descriptor_writes_supported():
+    return (os.name != 'nt' and hasattr(os, 'O_DIRECTORY') and hasattr(os, 'O_NOFOLLOW')
+            and os.open in os.supports_dir_fd and os.mkdir in os.supports_dir_fd
+            and os.stat in os.supports_dir_fd and os.rename in os.supports_dir_fd
+            and os.unlink in os.supports_dir_fd and os.link in os.supports_dir_fd
+            and os.stat in os.supports_follow_symlinks
+            and os.link in os.supports_follow_symlinks)
+
+
+class StorageRoot:
+    """Anchored, no-follow write access to an existing application-owned root."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.descriptor = None
+        if _descriptor_writes_supported():
+            try:
+                self.descriptor = os.open(str(self.path), _directory_flags())
+            except OSError:
+                raise ArchiveError('Storage root is unavailable or unsafe.') from None
+            try:
+                if not stat.S_ISDIR(os.fstat(self.descriptor).st_mode):
+                    raise ArchiveError('Storage root must be a directory.')
+            except BaseException:
+                os.close(self.descriptor)
+                self.descriptor = None
+                raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def close(self):
+        if self.descriptor is not None:
+            os.close(self.descriptor)
+            self.descriptor = None
+
+    def _parent(self, relative, create=False):
+        safe_relative(relative)
+        parts = relative.split('/')
+        if self.descriptor is None:
+            parent = self.path
+            for part in parts[:-1]:
+                parent = parent / part
+                if create:
+                    mkdir_private(parent)
+                if parent.is_symlink() or not parent.is_dir():
+                    raise ArchiveError('Unsafe storage path.')
+            return None, parts[-1], parent
+        current = os.dup(self.descriptor)
+        try:
+            for part in parts[:-1]:
+                if create:
+                    try:
+                        os.mkdir(part, 0o700, dir_fd=current)
+                    except FileExistsError:
+                        pass
+                following = os.open(part, _directory_flags(), dir_fd=current)
+                os.close(current)
+                current = following
+        except BaseException:
+            os.close(current)
+            raise
+        return current, parts[-1], None
+
+    def mkdir(self, relative):
+        safe_relative(relative)
+        if self.descriptor is None:
+            mkdir_private(self.path / relative)
+            return
+        parent, _, _ = self._parent(relative + '/placeholder', create=True)
+        os.close(parent)
+
+    def open(self, relative):
+        parent, leaf, fallback_parent = self._parent(relative)
+        if self.descriptor is None:
+            return open_regular(fallback_parent / leaf)[0]
+        try:
+            descriptor = os.open(leaf, _read_flags(), dir_fd=parent)
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode):
+                raise ArchiveError('Only regular files can be read.')
+            return os.fdopen(descriptor, 'rb')
+        except BaseException:
+            try:
+                os.close(descriptor)
+            except (OSError, UnboundLocalError):
+                pass
+            raise
+        finally:
+            os.close(parent)
+
+    def open_private(self, relative, mode):
+        parent, leaf, fallback_parent = self._parent(relative)
+        if self.descriptor is None:
+            return open_private(fallback_parent / leaf, mode)
+        flags = {'wb': os.O_WRONLY | os.O_CREAT,
+                 'ab': os.O_WRONLY | os.O_CREAT | os.O_APPEND,
+                 'xb': os.O_WRONLY | os.O_CREAT | os.O_EXCL}[mode]
+        flags |= (getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+                  | getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0))
+        try:
+            descriptor = os.open(leaf, flags, 0o600, dir_fd=parent)
+            try:
+                info = os.fstat(descriptor)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ArchiveError('Data files must be regular files with a single link.')
+                if mode == 'wb':
+                    os.ftruncate(descriptor, 0)
+                return os.fdopen(descriptor, mode)
+            except BaseException:
+                os.close(descriptor)
+                raise
+        finally:
+            os.close(parent)
+
+    def write_private(self, relative, body, control=None):
+        with self.open_private(relative, 'wb') as stream:
+            data = body.encode('utf-8') if isinstance(body, str) else body
+            if control:
+                control.write(stream, data, self.path / relative, count=False)
+            else:
+                stream.write(data)
+
+    def write_json(self, relative, value, control=None):
+        safe_relative(relative)
+        body = (json.dumps(value, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+        parts = relative.split('/')
+        temporary = '/'.join(parts[:-1] + [parts[-1] + '.' + secrets.token_hex(8) + '.tmp'])
+        created = False
+        try:
+            with self.open_private(temporary, 'xb') as stream:
+                created = True
+                if control:
+                    control.write(stream, body, self.path / relative, count=False)
+                else:
+                    stream.write(body)
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.replace(temporary, relative)
+        finally:
+            if created:
+                try:
+                    self.unlink(temporary)
+                except ArchiveError:
+                    pass
+
+    def replace(self, source, target):
+        source_parent = target_parent = None
+        try:
+            source_parent, source_leaf, _ = self._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            if self.descriptor is None:
+                os.replace(self.path / source, self.path / target)
+                return
+            info = os.stat(source_leaf, dir_fd=source_parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ArchiveError('Only regular single-link files can be published.')
+            os.rename(source_leaf, target_leaf, src_dir_fd=source_parent, dst_dir_fd=target_parent)
+            try:
+                os.fsync(target_parent)
+            except OSError:
+                pass
+        finally:
+            if source_parent is not None:
+                os.close(source_parent)
+            if target_parent is not None:
+                os.close(target_parent)
+
+    def link(self, source, target):
+        source_parent = target_parent = None
+        try:
+            source_parent, source_leaf, _ = self._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            if self.descriptor is None:
+                os.link(self.path / source, self.path / target)
+                return
+            info = os.stat(source_leaf, dir_fd=source_parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ArchiveError('Only regular single-link files can be published.')
+            os.link(source_leaf, target_leaf, src_dir_fd=source_parent,
+                    dst_dir_fd=target_parent, follow_symlinks=False)
+            try:
+                os.fsync(target_parent)
+            except OSError:
+                pass
+        finally:
+            if source_parent is not None:
+                os.close(source_parent)
+            if target_parent is not None:
+                os.close(target_parent)
+
+    def unlink(self, relative):
+        parent, leaf, _ = self._parent(relative)
+        if self.descriptor is None:
+            try:
+                (self.path / relative).unlink()
+            except FileNotFoundError:
+                pass
+            return
+        try:
+            os.unlink(leaf, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        finally:
+            os.close(parent)
+
+    def fsync(self):
+        if self.descriptor is not None:
+            try:
+                os.fsync(self.descriptor)
+            except OSError:
+                pass
 
 
 def write_private(path, body, control=None):

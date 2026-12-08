@@ -1,6 +1,7 @@
 """Create, inventory, verify and distribute presentation archives."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from collections import deque
 from datetime import datetime, timezone
 import hashlib
@@ -19,8 +20,8 @@ from .limits import Budget, STANDARD, CHUNK, MiB
 from .locking import file_lock
 from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate_manifest
 from .network import NetworkPolicy
-from .storage import (file_identity, fsync_directory, mkdir_private, open_beneath,
-                      open_private, open_regular, write_private)
+from .storage import (StorageRoot, file_identity, mkdir_private,
+                      open_beneath, open_private, open_regular, write_private)
 from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
 from .transfer import Transfer, confined, file_hash, write_json
 
@@ -549,11 +550,13 @@ def verify(root, budget=None, manifest=None):
     return errors
 
 
-def _verify_archive(path, manifest, manifest_body, budget=None):
+def _verify_archive(path, manifest, manifest_body, budget=None, stream=None):
     expected = {"manifest.json"} | {entry["path"] for entry in manifest["files"]}
+    owned = stream is None
     try:
-        stream, _ = open_regular(path)
-        with stream, zipfile.ZipFile(stream) as archive:
+        if stream is None:
+            stream, _ = open_regular(path)
+        with (stream if owned else nullcontext(stream)) as handle, zipfile.ZipFile(handle) as archive:
             infos = archive.infolist()
             names = [info.filename for info in infos]
             if len(names) != len(expected) or set(names) != expected or len(set(names)) != len(names):
@@ -619,41 +622,51 @@ def _pack_locked(root, target, budget):
         pass
     else:
         raise ArchiveError("El ZIP debe guardarse fuera del respaldo.")
-    temporary = target.with_name(target.name + "." + secrets.token_hex(8) + ".tmp")
-    try:
-        with open_private(temporary, "xb") as stream:
-            budget.space(temporary, zip_overhead)
-            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
-                with archive.open("manifest.json", "w", force_zip64=True) as member:
-                    budget.write(member, manifest_body, temporary)
-                for entry in manifest["files"]:
-                    budget.check()
-                    name = entry["path"]
-                    source, info = open_beneath(root, name)
-                    with source, archive.open(name, "w", force_zip64=True) as member:
-                        if info.st_size != entry["size"]:
-                            raise ArchiveError("El contenido cambió antes de exportarlo.")
-                        digest = hashlib.sha256()
-                        written = 0
-                        for block in iter(lambda: source.read(CHUNK), b""):
-                            budget.space(temporary, len(block) + zip_overhead)
-                            budget.write(member, block, temporary)
-                            digest.update(block)
-                            written += len(block)
-                        after = os.fstat(source.fileno())
-                    if (written != entry["size"] or digest.hexdigest() != entry["sha256"]
-                            or file_identity(info) != file_identity(after)):
-                        raise ArchiveError("El contenido cambió durante la exportación.")
-            budget.check()
-            stream.flush()
-            os.fsync(stream.fileno())
-        _verify_archive(temporary, manifest, manifest_body, budget)
+    with StorageRoot(target.parent) as destination:
+        temporary_name = target.name + "." + secrets.token_hex(8) + ".tmp"
+        temporary = target.parent / temporary_name
+        created = False
         try:
-            os.link(temporary, target)
-        except FileExistsError:
-            raise ArchiveError("El archivo de salida ya existe.") from None
-        except OSError:
-            raise ArchiveError("No se pudo publicar el ZIP de forma segura.") from None
-        fsync_directory(target.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
+            with destination.open_private(temporary_name, "xb") as stream:
+                created = True
+                budget.space(temporary, zip_overhead)
+                with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
+                    with archive.open("manifest.json", "w", force_zip64=True) as member:
+                        budget.write(member, manifest_body, temporary)
+                    for entry in manifest["files"]:
+                        budget.check()
+                        name = entry["path"]
+                        source, info = open_beneath(root, name)
+                        with source, archive.open(name, "w", force_zip64=True) as member:
+                            if info.st_size != entry["size"]:
+                                raise ArchiveError("El contenido cambió antes de exportarlo.")
+                            digest = hashlib.sha256()
+                            written = 0
+                            for block in iter(lambda: source.read(CHUNK), b""):
+                                budget.space(temporary, len(block) + zip_overhead)
+                                budget.write(member, block, temporary)
+                                digest.update(block)
+                                written += len(block)
+                            after = os.fstat(source.fileno())
+                        if (written != entry["size"] or digest.hexdigest() != entry["sha256"]
+                                or file_identity(info) != file_identity(after)):
+                            raise ArchiveError("El contenido cambió durante la exportación.")
+                budget.check()
+                stream.flush()
+                os.fsync(stream.fileno())
+            with destination.open(temporary_name) as verification:
+                _verify_archive(temporary, manifest, manifest_body, budget, stream=verification)
+            try:
+                destination.link(temporary_name, target.name)
+            except FileExistsError:
+                raise ArchiveError("El archivo de salida ya existe.") from None
+            except OSError:
+                raise ArchiveError("No se pudo publicar el ZIP de forma segura.") from None
+            destination.unlink(temporary_name)
+            destination.fsync()
+        finally:
+            if created:
+                try:
+                    destination.unlink(temporary_name)
+                except ArchiveError:
+                    pass

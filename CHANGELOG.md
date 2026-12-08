@@ -41,6 +41,11 @@ Notable changes are recorded following Keep a Changelog.
   background validation, cancellation, localized/accessibility states and
   no-authenticity warning. Imports create new library entries and download/export
   defaults remain unchanged.
+- Add POSIX anchored filesystem writes for export publication and hardlink-safe
+  writable opens: `StorageRoot` uses no-follow directory descriptors for
+  create/replace/link/unlink/JSON operations, and `pack` publishes through a
+  held target-directory handle. Windows ACL/junction support, remaining write
+  call sites and shared locks remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

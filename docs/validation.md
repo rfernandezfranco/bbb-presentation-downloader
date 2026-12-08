@@ -192,6 +192,32 @@ Not covered: GUI folder/native picker, trusted/authenticated opener, migration,
 real BBB 2.3–4.0, historical player profiles, default data-only activation,
 Firefox/Safari and Windows/macOS filesystem semantics. SH-01 remains Partial.
 
+## POSIX rooted write publication
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **235 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- `StorageRoot` anchors an existing directory with no-follow POSIX directory
+  flags and performs relative create/replace/link/unlink/JSON-write operations
+  with `dir_fd` where supported. A root path renamed and replaced by a symlink
+  cannot redirect writes; the symlink target remains untouched.
+- Writable opens reject FIFOs, non-regular files and files with multiple hard
+  links before truncation or append. Tests verify an external hardlinked inode
+  is not modified.
+- `pack` creates and verifies its temporary ZIP through the anchored target
+  directory, publishes with no-overwrite `linkat`, removes the temporary entry
+  and syncs the directory. Existing export verification and no-overwrite tests
+  pass. A same-directory writer can still swap the temporary name between
+  verification and link, and in-flight same-inode mutation remains outside this
+  slice.
+
+Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
+remaining transfer/archive/import write call-site migration, shared/exclusive
+playback/import locks, full in-place writer policy, weak/removable/network
+filesystem detection, power-loss injection at every boundary and orphan cleanup.
+SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
