@@ -307,6 +307,31 @@ behavior, macOS validation, data-only cleanup migration, weak/removable/network
 filesystems, in-place writer policy and power-loss injection. SH-07 remains
 Partial.
 
+## Read-side shared locks
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **238 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Downloaded archives use `.download.lock` as a per-recording barrier: writers
+  hold it exclusively, while verify/pack and GUI/CLI playback hold it shared.
+  `file_lock_beneath(..., shared=True, create=False)` opens an existing lock
+  read-only; lockless imported snapshots remain readable without creating files.
+  A missing lock with `.download-state.json` fails closed.
+- `verify`/`pack` hold the shared lock across manifest snapshot, source
+  verification and ZIP publication. GUI playback retains it until the playback
+  server closes (the server close callback releases it); CLI playback retains it
+  through `serve`. Windows currently uses a lockless read-side fallback because
+  shared byte-range locks are not implemented there.
+- Tests cover exclusive contention against verify/pack, shared/exclusive lock
+  primitives and the existing archive/playback lifecycle. Windows shared-lock
+  behavior, data-only cleanup, weak filesystems, in-place writers and crash
+  injection remain uncovered.
+
+Not covered: Windows ACL/junction and shared-lock semantics, macOS validation,
+data-only cleanup migration, weak/removable/network filesystems, in-place writer
+policy and power-loss injection. SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

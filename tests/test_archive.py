@@ -46,6 +46,33 @@ class ArchiveTests(unittest.TestCase):
             self.assertTrue((self.output / name).is_file())
         self.assertNotIn(origin, (self.output / "manifest.json").read_text())
 
+    def test_verify_and_pack_obey_an_exclusive_archive_lock(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        target = self.root / "export.zip"
+        script = (
+            'from pathlib import Path\nimport sys\n'
+            'from bbb_presentation_downloader.locking import file_lock\n'
+            'with file_lock(Path(sys.argv[1])):\n'
+            ' print("locked", flush=True)\n'
+            ' sys.stdin.read()\n'
+        )
+        process = subprocess.Popen([sys.executable, "-c", script, str(self.output / ".download.lock")],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(process.stdout.readline().strip(), "locked")
+            with self.assertRaises(ArchiveError):
+                verify(self.output)
+            with self.assertRaises(ArchiveError):
+                pack(self.output, target)
+        finally:
+            process.terminate()
+            process.communicate(timeout=10)
+        self.assertFalse(target.exists())
+        self.assertEqual(verify(self.output), [])
+        pack(self.output, target)
+        self.assertTrue(target.is_file())
+
     def test_missing_referenced_resource_cannot_be_a_complete_archive(self):
         files = dict(FILES)
         del files["presentation/demo/slide-1.png"]

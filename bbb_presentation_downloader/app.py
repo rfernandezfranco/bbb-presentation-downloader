@@ -1,6 +1,7 @@
 """Local browser interface with automatic storage and isolated playback."""
 
 import argparse
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 import hmac
 import html
@@ -20,7 +21,7 @@ from urllib.parse import urlsplit
 import unicodedata
 import webbrowser
 
-from .archive import (download, load_manifest, pack, playback_data, playback_hashes,
+from .archive import (archive_read_lock, download, load_manifest, pack, playback_data, playback_hashes,
                       verify_playback_data)
 from .errors import ArchiveError, LimitExceeded, OperationCancelled
 from .importer import import_recording
@@ -104,6 +105,7 @@ class AppState:
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}
         self.playbacks = {}
+        self.playback_locks = {}
         self.playback_limit = 4
         self.playback_idle_timeout = PLAYBACK_IDLE_TIMEOUT
         self.verifications = {}
@@ -292,6 +294,15 @@ class AppState:
         for key, (server, _thread) in list(self.playbacks.items()):
             if getattr(server, "closed", False):
                 self.playbacks.pop(key, None)
+                lock = self.playback_locks.pop(key, None)
+                if lock is not None:
+                    lock.close()
+
+    def _release_playback_lock(self, identifier):
+        with self.lock:
+            lock = self.playback_locks.pop(identifier, None)
+        if lock is not None:
+            lock.close()
 
     def _existing_playback(self, identifier):
         server = self.playbacks.get(identifier, (None, None))[0]
@@ -299,6 +310,7 @@ class AppState:
             return None
         if getattr(server, "closed", False):
             self.playbacks.pop(identifier, None)
+            self._release_playback_lock(identifier)
             return None
         return "http://127.0.0.1:%d/#access=%s" % (server.server_port, server.capability)
 
@@ -340,10 +352,13 @@ class AppState:
                 with self.lock:
                     flight.waiters -= 1
 
+        playback_lock = None
         try:
             if not self.verification_slots.acquire(timeout=self.verification_acquire):
                 raise AppError("The player is busy. Try again in a moment.", "playbackBusy", status=503)
+            playback_lock = ExitStack()
             try:
+                playback_lock.enter_context(archive_read_lock(folder))
                 manifest = load_manifest(folder)
                 if manifest.get("status") != "complete":
                     raise AppError("This recording is incomplete or has been modified. Download it again before playing.", "recordingNotReady")
@@ -368,10 +383,13 @@ class AppState:
                     server = create_server(folder / "recording", data_inventory, player_root, player_assets,
                                            idle_timeout=self.playback_idle_timeout,
                                            data_snapshot=snapshots, data_hashes=playback_hashes(manifest),
-                                           player_hashes=player_checks)
+                                           player_hashes=player_checks,
+                                           on_close=lambda: self._release_playback_lock(identifier))
                     thread = Thread(target=serve, args=(server,), daemon=True)
                     thread.start()
                     self.playbacks[identifier] = (server, thread)
+                    self.playback_locks[identifier] = playback_lock
+                    playback_lock = None
                     existing = self._playback_url(identifier)
                 return existing
         except BaseException as error:
@@ -381,6 +399,8 @@ class AppState:
             with self.lock:
                 flight.event.set()
                 self.verifications.pop(identifier, None)
+            if playback_lock is not None:
+                playback_lock.close()
 
     def open_folder(self, identifier=None):
         folder = self.archive(identifier) if identifier is not None else self.library
@@ -403,6 +423,8 @@ class AppState:
             worker = self.worker
             playbacks = list(self.playbacks.values())
             self.playbacks.clear()
+            locks = list(self.playback_locks.values())
+            self.playback_locks.clear()
         if worker:
             worker.join(timeout=5)
         for server, thread in playbacks:
@@ -411,6 +433,8 @@ class AppState:
             server.shutdown()
             server.server_close()
             thread.join()
+        for lock in locks:
+            lock.close()
 
 
 class AppHandler(LocalRequestHandler):

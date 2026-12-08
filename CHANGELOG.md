@@ -61,6 +61,10 @@ Notable changes are recorded following Keep a Changelog.
 - Add shared/exclusive POSIX lock support and rooted lock acquisition for archive
   downloads and importer publication. Playback/export/verify shared-lock
   integration, data-only cleanup, Windows and weak filesystems remain pending.
+- Add shared read-side archive locks for verify/pack and GUI/CLI playback,
+  including read-only existing lock opens and lockless immutable imports.
+  Windows shared-lock semantics, data-only cleanup and weak filesystems remain
+  pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

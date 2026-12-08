@@ -1,7 +1,7 @@
 """Create, inventory, verify and distribute presentation archives."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from collections import deque
 from datetime import datetime, timezone
 import hashlib
@@ -27,6 +27,7 @@ from .transfer import Transfer, confined, file_hash
 
 
 EXPORTER_VERSION = 'bbb-presentation-downloader-1'
+ARCHIVE_LOCK = '.download.lock'
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
                    'errors.py', 'http_service.py', 'importer.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
@@ -522,7 +523,35 @@ def verify_playback_data(root, manifest, snapshots=None):
     return errors
 
 
+@contextmanager
+def archive_read_lock(root):
+    if os.name == "nt":
+        # Windows shared byte-range locks are not implemented in this slice.
+        yield
+        return
+    storage = StorageRoot(Path(root).resolve())
+    try:
+        try:
+            storage.stat(ARCHIVE_LOCK)
+        except FileNotFoundError:
+            try:
+                storage.stat(".download-state.json")
+            except FileNotFoundError:
+                yield
+                return
+            raise ArchiveError("The recording is missing its archive lock file.")
+        with file_lock_beneath(storage, ARCHIVE_LOCK, shared=True, create=False):
+            yield
+    finally:
+        storage.close()
+
+
 def verify(root, budget=None, manifest=None):
+    with archive_read_lock(root):
+        return _verify_locked(root, budget, manifest)
+
+
+def _verify_locked(root, budget=None, manifest=None):
     root = Path(root)
     errors = []
     try:
@@ -604,7 +633,8 @@ def pack(root, target, limits=STANDARD, budget=None):
             return pack(root, target, limits, operation)
     budget.check()
     root, target = Path(root).resolve(), Path(target).absolute()
-    return _pack_locked(root, target, budget)
+    with archive_read_lock(root):
+        return _pack_locked(root, target, budget)
 
 
 def _pack_locked(root, target, budget):

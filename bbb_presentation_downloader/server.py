@@ -376,6 +376,13 @@ def _reap(server):
                 break
     server.shutdown()
     server.server_close()
+    callback = getattr(server, "on_close", None)
+    if callback is not None and not getattr(server, "on_close_called", False):
+        server.on_close_called = True
+        try:
+            callback()
+        except Exception:
+            pass
 
 
 def playback_public_assets(manifest):
@@ -388,7 +395,7 @@ def playback_public_assets(manifest):
 
 def create_server(data_root, data_inventory, player_root=None, player_inventory=None, port=0,
                   idle_timeout=PLAYBACK_IDLE_TIMEOUT, release_grace=PLAYBACK_RELEASE_GRACE,
-                  data_snapshot=None, data_hashes=None, player_hashes=None):
+                  data_snapshot=None, data_hashes=None, player_hashes=None, on_close=None):
     data_root = Path(data_root).resolve()
     player_root = Path(player_root).resolve() if player_root is not None else data_root
     player_inventory = frozenset(player_inventory or ())
@@ -411,6 +418,8 @@ def create_server(data_root, data_inventory, player_root=None, player_inventory=
     server.release_at = None
     server.activity_lock = Lock()
     server.closed = False
+    server.on_close = on_close
+    server.on_close_called = False
     expected_index = server.player_hashes.get("index.html")
     if server.player_hashes and expected_index is None:
         body = b""
@@ -435,39 +444,43 @@ def serve(server):
 
 
 def play(root, port=0, browser=True):
-    from .archive import load_manifest, verify
+    from .archive import archive_read_lock, load_manifest, verify
 
     root = Path(root)
-    manifest = load_manifest(root)
-    errors = verify(root, manifest=manifest)
-    if errors:
-        raise ArchiveError("El respaldo no supera la verificación de integridad.")
-    if manifest.get("schema_version") != 1:
-        raise ArchiveError("This archive requires the installed application to open schema-2 recordings.")
-    if manifest.get("status") != "complete":
-        raise ArchiveError("El respaldo está incompleto; consultar manifest.json.")
-    from .archive import playback_hashes
-    data_hashes = playback_hashes(manifest)
-    inventory = set(data_hashes)
-    public = playback_public_assets(manifest)
-    public_hashes = {
-        entry["path"][len("recording/"):]: (entry["size"], entry["sha256"])
-        for entry in manifest["files"]
-        if (entry["path"].startswith("recording/")
-            and entry["path"][len("recording/"):] in public
-            and "size" in entry and "sha256" in entry)
-    }
-    with create_server(root / "recording", inventory, player_root=root / "recording",
-                       player_inventory=public, port=port, data_hashes=data_hashes,
-                       player_hashes=public_hashes) as server, \
-            TemporaryDirectory(prefix="bbb-playback-") as temporary:
-        base = "http://127.0.0.1:%d/" % server.server_port
-        access_file = _write_access_file(temporary, base + "#access=" + server.capability)
-        print("Local playback: " + base, flush=True)
-        print("Local access file: " + str(access_file), flush=True)
-        if browser:
-            webbrowser.open(access_file.as_uri())
-        try:
-            serve(server)
-        except KeyboardInterrupt:
-            pass
+    with archive_read_lock(root):
+        from .archive import load_manifest, verify
+
+        root = Path(root)
+        manifest = load_manifest(root)
+        errors = verify(root, manifest=manifest)
+        if errors:
+            raise ArchiveError("El respaldo no supera la verificación de integridad.")
+        if manifest.get("schema_version") != 1:
+            raise ArchiveError("This archive requires the installed application to open schema-2 recordings.")
+        if manifest.get("status") != "complete":
+            raise ArchiveError("El respaldo está incompleto; consultar manifest.json.")
+        from .archive import playback_hashes
+        data_hashes = playback_hashes(manifest)
+        inventory = set(data_hashes)
+        public = playback_public_assets(manifest)
+        public_hashes = {
+            entry["path"][len("recording/"):]: (entry["size"], entry["sha256"])
+            for entry in manifest["files"]
+            if (entry["path"].startswith("recording/")
+                and entry["path"][len("recording/"):] in public
+                and "size" in entry and "sha256" in entry)
+        }
+        with create_server(root / "recording", inventory, player_root=root / "recording",
+                           player_inventory=public, port=port, data_hashes=data_hashes,
+                           player_hashes=public_hashes) as server, \
+                TemporaryDirectory(prefix="bbb-playback-") as temporary:
+            base = "http://127.0.0.1:%d/" % server.server_port
+            access_file = _write_access_file(temporary, base + "#access=" + server.capability)
+            print("Local playback: " + base, flush=True)
+            print("Local access file: " + str(access_file), flush=True)
+            if browser:
+                webbrowser.open(access_file.as_uri())
+            try:
+                serve(server)
+            except KeyboardInterrupt:
+                pass

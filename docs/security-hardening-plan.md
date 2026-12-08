@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks and hardlink-safe write opens; Windows ACL/junction, data-only cleanup migration, playback shared-lock integration and weak-filesystem detection pending | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks and hardlink-safe write opens; Windows ACL/junction, data-only cleanup migration and weak-filesystem detection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -70,7 +70,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
-| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, data-only cleanup migration, playback shared-lock integration, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and rooted exclusive download/import locks shipped in Deliveries 10 and 21-25. |
+| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, data-only cleanup migration, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and rooted shared/exclusive locks shipped in Deliveries 10 and 21-26. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI folder/native picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP import shipped in Deliveries 7-9 and 20. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
@@ -857,6 +857,31 @@ Implemented as SH-07g, partial scope:
   shared-lock behavior/ACL/junction, weak filesystems, in-place writers and
   broader crash injection remain pending.
 - Tests remain green at 237 Python and 34 Node contracts.
+
+SH-07 remains Partial.
+
+
+### Delivery 26: read-side shared locks, 2026-12-08
+
+Implemented as SH-07h:
+
+- `file_lock_beneath(..., shared=True, create=False)` opens an existing lock
+  read-only and acquires a POSIX shared lock. `archive_read_lock` uses the
+  per-archive `.download.lock`; downloaded archives are shared-locked for
+  verify/pack/playback, while lockless imported snapshots remain readable
+  without creating files. A missing lock with `.download-state.json` fails
+  closed.
+- `verify` and `pack` hold a shared archive lock across manifest snapshot,
+  source verification, ZIP creation and final verification. GUI playback holds
+  it from verification until the playback server closes; CLI playback holds it
+  through `serve`.
+- Archive writers keep the exclusive `.download.lock`; imported recordings are
+  lockless immutable snapshots in this slice. Read-only archives with an
+  existing lock can be shared-locked. Windows uses a lockless read-side fallback
+  until shared byte-range locks are implemented.
+- Tests are green at 238 Python and 34 Node contracts. Windows shared-lock
+  semantics, data-only cleanup migration, weak filesystems, in-place writers and
+  crash injection remain pending.
 
 SH-07 remains Partial.
 
