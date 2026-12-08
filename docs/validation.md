@@ -196,7 +196,7 @@ Firefox/Safari and Windows/macOS filesystem semantics. SH-01 remains Partial.
 
 Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
-- Full Python suite: **235 tests passed**, with no skips.
+- Full Python suite: **236 tests passed**, with no skips.
 - Direct frontend and i18n runs: **34 contracts passed**.
 - `StorageRoot` anchors an existing directory with no-follow POSIX directory
   flags and performs relative create/replace/link/unlink/JSON-write operations
@@ -213,10 +213,31 @@ Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
   slice.
 
 Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
-remaining transfer/archive/import write call-site migration, shared/exclusive
-playback/import locks, full in-place writer policy, weak/removable/network
-filesystem detection, power-loss injection at every boundary and orphan cleanup.
-SH-07 remains Partial.
+archive/import write call-site migration, shared/exclusive playback/import locks,
+full in-place writer policy, weak/removable/network filesystem detection,
+power-loss injection at every boundary and orphan cleanup. SH-07 remains Partial.
+
+## Rooted transfer publication
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **236 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- `Transfer` holds a `StorageRoot` for the output parent and writes transfer
+  state, partial files, receipts and final recording files through relative
+  rooted operations. Part data is flushed/fsynced and hashed before the
+  completion receipt and before publication; the target parent is synced by the
+  rooted rename.
+- Existing range/resume/retry and cancellation tests pass. `StorageRoot` also
+  gained rooted stat/read/digest/chmod/temp-directory/cross-root-replace/
+  directory-publication/cleanup primitives with a path fallback.
+- Archive state/journal/manifest/generated writes and importer staging remain on
+  the older path helpers. No Windows/macOS or weak-filesystem claim is made.
+
+Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
+archive/import write migration, shared/exclusive locks, in-place writer policy,
+network/removable filesystems, power-loss injection and orphan cleanup. SH-07
+remains Partial.
 
 ## Release attestation workflow
 

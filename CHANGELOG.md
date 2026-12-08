@@ -46,6 +46,10 @@ Notable changes are recorded following Keep a Changelog.
   create/replace/link/unlink/JSON operations, and `pack` publishes through a
   held target-directory handle. Windows ACL/junction support, remaining write
   call sites and shared locks remain pending.
+- Migrate transfer state, partial files and final recording publication to the
+  rooted POSIX write API, preserving receipt-before-publication ordering,
+  range/resume behavior and cancellation. Archive/import staging, shared locks,
+  Windows and weak filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

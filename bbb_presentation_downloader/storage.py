@@ -1,12 +1,14 @@
 """Private creation of application-owned data; existing permissions are retained."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import stat
 
-from .errors import ArchiveError
+from .errors import ArchiveError, LimitExceeded
 from .recording import safe_relative
 
 
@@ -156,6 +158,7 @@ def _descriptor_writes_supported():
             and os.open in os.supports_dir_fd and os.mkdir in os.supports_dir_fd
             and os.stat in os.supports_dir_fd and os.rename in os.supports_dir_fd
             and os.unlink in os.supports_dir_fd and os.link in os.supports_dir_fd
+            and os.rmdir in os.supports_dir_fd
             and os.stat in os.supports_follow_symlinks
             and os.link in os.supports_follow_symlinks)
 
@@ -199,10 +202,14 @@ class StorageRoot:
                 parent = parent / part
                 if create:
                     mkdir_private(parent)
-                if parent.is_symlink() or not parent.is_dir():
+                if parent.is_symlink():
+                    raise ArchiveError('Unsafe storage path.')
+                if not parent.exists():
+                    raise FileNotFoundError(str(parent))
+                if not parent.is_dir():
                     raise ArchiveError('Unsafe storage path.')
             return None, parts[-1], parent
-        current = os.dup(self.descriptor)
+        current = os.open('.', _directory_flags(), dir_fd=self.descriptor)
         try:
             for part in parts[:-1]:
                 if create:
@@ -213,6 +220,12 @@ class StorageRoot:
                 following = os.open(part, _directory_flags(), dir_fd=current)
                 os.close(current)
                 current = following
+        except FileNotFoundError:
+            os.close(current)
+            raise
+        except OSError:
+            os.close(current)
+            raise ArchiveError('Unsafe storage path.') from None
         except BaseException:
             os.close(current)
             raise
@@ -269,6 +282,183 @@ class StorageRoot:
         finally:
             os.close(parent)
 
+    def stat(self, relative):
+        parent, leaf, fallback_parent = self._parent(relative)
+        try:
+            if self.descriptor is None:
+                return os.stat(fallback_parent / leaf, follow_symlinks=False)
+            try:
+                return os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                raise
+            except OSError:
+                raise ArchiveError('Unsafe storage path.') from None
+        finally:
+            if parent is not None:
+                os.close(parent)
+
+    def is_file(self, relative):
+        try:
+            return stat.S_ISREG(self.stat(relative).st_mode)
+        except FileNotFoundError:
+            return False
+
+    def digest(self, relative, control=None):
+        stream = self.open(relative)
+        digest = hashlib.sha256()
+        with stream:
+            before = os.fstat(stream.fileno())
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                if control:
+                    control.check()
+                digest.update(block)
+            after = os.fstat(stream.fileno())
+        if file_identity(before) != file_identity(after):
+            raise ArchiveError('Data changed while it was being hashed.')
+        return before.st_size, digest.hexdigest()
+
+    def fsync_file(self, relative):
+        stream = self.open(relative)
+        with stream:
+            os.fsync(stream.fileno())
+
+    def chmod(self, relative, mode):
+        parent, leaf, fallback_parent = self._parent(relative)
+        if self.descriptor is None:
+            path = fallback_parent / leaf
+            if path.is_symlink() or not path.is_file():
+                raise ArchiveError('Only regular files can be chmodded.')
+            path.chmod(mode)
+            return
+        try:
+            descriptor = os.open(leaf, _read_flags(), dir_fd=parent)
+            try:
+                info = os.fstat(descriptor)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ArchiveError('Only regular single-link files can be chmodded.')
+                os.fchmod(descriptor, mode)
+            finally:
+                os.close(descriptor)
+        finally:
+            os.close(parent)
+
+    def mkdir_parent(self, relative):
+        parts = relative.split('/')
+        if len(parts) > 1:
+            self.mkdir('/'.join(parts[:-1]))
+
+    def temp_directory(self, prefix='.tmp-'):
+        for _ in range(10):
+            name = prefix + secrets.token_hex(8)
+            safe_relative(name)
+            try:
+                if self.descriptor is None:
+                    mkdir_private(self.path / name)
+                else:
+                    os.mkdir(name, 0o700, dir_fd=self.descriptor)
+                return name
+            except FileExistsError:
+                continue
+        raise ArchiveError('Could not allocate a temporary directory.')
+
+    def replace_from(self, source_root, source, target):
+        if self.descriptor is None or source_root.descriptor is None:
+            if self.descriptor is not None or source_root.descriptor is not None:
+                raise ArchiveError('Mixed storage roots cannot publish atomically.')
+            source_parent, source_leaf, _ = source_root._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            os.replace(source_parent / source_leaf, target_parent / target_leaf)
+            return
+        source_parent = target_parent = None
+        try:
+            source_parent, source_leaf, _ = source_root._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            info = os.stat(source_leaf, dir_fd=source_parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ArchiveError('Only regular single-link files can be published.')
+            os.rename(source_leaf, target_leaf, src_dir_fd=source_parent, dst_dir_fd=target_parent)
+            try:
+                os.fsync(target_parent)
+            except OSError:
+                pass
+        finally:
+            if source_parent is not None:
+                os.close(source_parent)
+            if target_parent is not None:
+                os.close(target_parent)
+
+    def rename_directory(self, source, target):
+        if self.descriptor is None:
+            source_parent, source_leaf, _ = self._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            source_path = source_parent / source_leaf
+            target_path = target_parent / target_leaf
+            if source_path.is_symlink() or not source_path.is_dir():
+                raise ArchiveError('Only directories can be published.')
+            if target_path.exists() or target_path.is_symlink():
+                raise FileExistsError(target)
+            os.rename(source_path, target_path)
+            return
+        source_parent = target_parent = None
+        try:
+            source_parent, source_leaf, _ = self._parent(source)
+            target_parent, target_leaf, _ = self._parent(target)
+            info = os.stat(source_leaf, dir_fd=source_parent, follow_symlinks=False)
+            if not stat.S_ISDIR(info.st_mode):
+                raise ArchiveError('Only directories can be published.')
+            try:
+                os.stat(target_leaf, dir_fd=target_parent, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise FileExistsError(target)
+            os.rename(source_leaf, target_leaf, src_dir_fd=source_parent, dst_dir_fd=target_parent)
+            try:
+                os.fsync(target_parent)
+            except OSError:
+                pass
+        finally:
+            if source_parent is not None:
+                os.close(source_parent)
+            if target_parent is not None:
+                os.close(target_parent)
+
+    def remove_tree(self, relative):
+        safe_relative(relative)
+        if self.descriptor is None:
+            current = self.path
+            for part in relative.split('/')[:-1]:
+                current = current / part
+                if current.is_symlink() or not current.is_dir():
+                    raise ArchiveError('Unsafe storage path.')
+            path = current / relative.split('/')[-1]
+            if path.is_symlink():
+                path.unlink()
+            elif path.is_file():
+                path.unlink()
+            elif path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            return
+        parent, leaf, _ = self._parent(relative)
+        def remove(directory, name):
+            info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode):
+                child = os.open(name, _directory_flags(), dir_fd=directory)
+                try:
+                    for entry in os.listdir(child):
+                        remove(child, entry)
+                finally:
+                    os.close(child)
+                os.rmdir(name, dir_fd=directory)
+            else:
+                os.unlink(name, dir_fd=directory)
+        try:
+            remove(parent, leaf)
+        except FileNotFoundError:
+            pass
+        finally:
+            os.close(parent)
+
     def write_private(self, relative, body, control=None):
         with self.open_private(relative, 'wb') as stream:
             data = body.encode('utf-8') if isinstance(body, str) else body
@@ -277,9 +467,13 @@ class StorageRoot:
             else:
                 stream.write(data)
 
-    def write_json(self, relative, value, control=None):
+    def write_json(self, relative, value, control=None, max_bytes=None):
         safe_relative(relative)
         body = (json.dumps(value, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+        if max_bytes is not None and len(body) > max_bytes:
+            raise LimitExceeded('metadata')
+        if control:
+            control.check()
         parts = relative.split('/')
         temporary = '/'.join(parts[:-1] + [parts[-1] + '.' + secrets.token_hex(8) + '.tmp'])
         created = False
@@ -287,7 +481,7 @@ class StorageRoot:
             with self.open_private(temporary, 'xb') as stream:
                 created = True
                 if control:
-                    control.write(stream, body, self.path / relative, count=False)
+                    control.write(stream, body, self.path / temporary, count=False)
                 else:
                     stream.write(body)
                 stream.flush()

@@ -101,3 +101,16 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual((root / "nested/value.json").read_text(),
                                  '{\n  "ok": true\n}\n')
                 self.assertEqual(list((root / "nested").glob("*.tmp")), [])
+
+
+    def test_remove_tree_does_not_follow_symlinked_intermediate(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "root"
+            outside = Path(temp) / "outside"
+            root.mkdir(); outside.mkdir()
+            (outside / "victim").write_bytes(b"keep")
+            (root / "link").symlink_to(outside)
+            with StorageRoot(root) as storage:
+                with self.assertRaises(ArchiveError):
+                    storage.remove_tree("link/victim")
+                self.assertTrue((outside / "victim").is_file())
