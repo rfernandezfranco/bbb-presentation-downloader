@@ -115,10 +115,10 @@ receipt/journal hash and size match. Unknown or modified unowned files are
 preserved and cause refusal rather than being silently adopted.
 Handled JSON-write errors remove their own unique `name.<random>.tmp` file.
 
-A process kill or power failure during a JSON snapshot can still leave a root
-`name.<random>.tmp` file which causes safe refusal on resume. Preserve such a directory
-for investigation rather than deleting unrelated files. Full power-loss recovery
-and race-resistant filesystem transactions remain part of SH-07.
+Exact root JSON crash temporaries are recognized and removed under the archive
+lock on the next download; unknown or near-miss names remain fail-closed. Transfer stages,
+importer/upload staging, pack temporaries, player preparation, full power-loss
+recovery and race-resistant transactions remain part of SH-07.
 
 ## Evidence and limits of coverage
 

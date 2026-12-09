@@ -73,6 +73,10 @@ Notable changes are recorded following Keep a Changelog.
   verification, export, import sources, playback and hashes reject multiply
   linked files; library metadata reads use rooted bounded reads. Same-inode
   in-place writers, Windows and weak filesystems remain pending.
+- Recover exact archive root JSON crash temporaries under the exclusive archive
+  lock, preserving unknown/near-miss files; exact crash temps are now ignored
+  by verification and cleaned on the next download. Broader orphan cleanup, Windows and power-loss injection remain
+  pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

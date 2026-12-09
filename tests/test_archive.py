@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -45,6 +46,44 @@ class ArchiveTests(unittest.TestCase):
         for name in ("Play.bat", "Play.command", "Play.sh"):
             self.assertTrue((self.output / name).is_file())
         self.assertNotIn(origin, (self.output / "manifest.json").read_text())
+
+    def test_first_snapshot_crash_temporary_recovers_without_state(self):
+        for resume in (False, True):
+            with self.subTest(resume=resume):
+                if self.output.exists():
+                    shutil.rmtree(self.output)
+                self.output.mkdir()
+                temp = self.output / (".download-state.json." + "c" * 16 + ".tmp")
+                temp.write_bytes(b"partial")
+                with recording_server() as (origin, _):
+                    self.fetch(origin, resume=resume)
+                self.assertFalse(temp.exists())
+                self.assertEqual(verify(self.output), [])
+
+    def test_verify_ignores_only_regular_single_link_crash_temporaries(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+        temp = self.output / ("manifest.json." + "d" * 16 + ".tmp")
+        temp.write_bytes(b"partial")
+        self.assertEqual(verify(self.output), [])
+        target = self.root / "outside"
+        target.write_bytes(b"outside")
+        temp.unlink()
+        temp.symlink_to(target)
+        self.assertTrue(verify(self.output))
+        self.assertEqual(target.read_bytes(), b"outside")
+
+    def test_resume_cleans_crash_left_root_temporaries(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+            first = self.output / (".download-state.json." + "a" * 16 + ".tmp")
+            second = self.output / ("manifest.json." + "b" * 16 + ".tmp")
+            first.write_bytes(b"partial")
+            second.write_bytes(b"partial")
+            self.fetch(origin, resume=True)
+        self.assertFalse(first.exists())
+        self.assertFalse(second.exists())
+        self.assertEqual(verify(self.output), [])
 
     def test_verify_and_pack_obey_an_exclusive_archive_lock(self):
         with recording_server() as (origin, _):

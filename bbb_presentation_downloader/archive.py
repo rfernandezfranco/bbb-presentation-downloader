@@ -29,6 +29,7 @@ from .transfer import Transfer, confined, file_hash
 
 EXPORTER_VERSION = 'bbb-presentation-downloader-1'
 ARCHIVE_LOCK = '.download.lock'
+_ROOT_TEMP = re.compile(r'(?:\.download-state\.json|manifest\.json)\.[0-9a-f]{16}\.tmp$')
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
                    'errors.py', 'http_service.py', 'importer.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
@@ -74,6 +75,18 @@ def _player_files(player_dir, budget=None):
     return info, files
 
 
+def _cleanup_root_temps(storage, control=None):
+    for name, info in storage.listdir(None, control):
+        if not _ROOT_TEMP.fullmatch(name):
+            continue
+        if control:
+            control.check()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ArchiveError("A crash temporary is not a regular single-link file.")
+        storage.unlink(name)
+    storage.fsync_directory(None)
+
+
 def download(url, output=None, player_dir=None, resume=False, progress=None, approved_origin=None, network_policy=None,
              limits=STANDARD, budget=None, data_only=False):
     if budget is None:
@@ -107,7 +120,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
     state = {"identity": identity, "format": 2 if data_only else 1, "owned_files": []}
     # A stop before the first state snapshot can leave only the OS lock marker;
     # it carries no recording data and is safe to reuse under the same lock.
-    if output.exists() and any(path.name != '.download.lock' for path in output.iterdir()):
+    if output.exists() and any(path.name != '.download.lock' and not _ROOT_TEMP.fullmatch(path.name) for path in output.iterdir()):
         try:
             if not resume or not state_path.is_file() or state_path.is_symlink():
                 raise ValueError()
@@ -170,7 +183,11 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         for path in output.rglob("*"):
             budget.check()
             name = path.relative_to(output).as_posix()
-            if path.is_symlink() or (path.is_file() and name not in allowed and not name.startswith(".transfer/")):
+            if path.is_symlink():
+                raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
+            if _ROOT_TEMP.fullmatch(name):
+                continue
+            if path.is_file() and name not in allowed and not name.startswith(".transfer/"):
                 raise ArchiveError("La salida contiene archivos ajenos o enlaces simbólicos; no se reanuda para preservarlos.")
         state['owned_files'] = sorted(allowed - {'.download-state.json', 'manifest.json', '.download.lock', '.download-ownership.jsonl'})
     mkdir_private(output)
@@ -178,6 +195,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
     try:
         with file_lock_beneath(storage, ".download.lock"):
             try:
+                _cleanup_root_temps(storage, budget)
                 if state_path.is_symlink():
                     raise ArchiveError("La salida contiene un estado de descarga inseguro.")
                 if state_path.is_file():
@@ -582,6 +600,10 @@ def _verify_locked(root, budget=None, manifest=None):
             if budget:
                 budget.check()
             name = path.relative_to(root).as_posix()
+            if _ROOT_TEMP.fullmatch(name):
+                if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+                    errors.append(name + ": archivo temporal inseguro.")
+                continue
             if (name in (".download-state.json", ".download.lock", '.download-ownership.jsonl', ".transfer") or name.startswith(".transfer/")) and not path.is_symlink():
                 continue
             if path.is_symlink():

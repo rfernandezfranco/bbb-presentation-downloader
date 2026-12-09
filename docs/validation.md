@@ -374,6 +374,21 @@ Not covered: Windows/macOS filesystem semantics, weak/removable/network
 filesystems, same-inode mutation after open, power-loss injection and orphan
 cleanup. SH-07 remains Partial.
 
+## Archive crash-temporary recovery
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **244 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- A completed archive with exact root crash temporaries resumes under the
+  exclusive archive lock, removes the temporaries through `StorageRoot`, and
+  verifies cleanly. Symlinked/near-miss names remain fail-closed.
+- Broader orphan cleanup for transfer stages, importer/upload staging, pack
+  temporaries and player cache remains pending; Windows/weak filesystems,
+  in-place writers and power-loss injection are not covered.
+
+SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
