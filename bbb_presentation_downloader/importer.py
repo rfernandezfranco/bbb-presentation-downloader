@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import stat
@@ -235,39 +236,55 @@ def _zip(stream, size, storage, staging, budget):
         raise ArchiveError("The recording ZIP is missing, damaged or unreadable.") from None
 
 
+def _cleanup_import_staging(storage, control=None):
+    removed = False
+    for name, info in storage.listdir(None, control):
+        if not re.fullmatch(r"\.import-[0-9a-f]{16}", name):
+            continue
+        if control:
+            control.check()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise ArchiveError("An import staging entry is not a directory.")
+        storage.remove_tree(name)
+        removed = True
+    if removed:
+        storage.fsync_directory(None)
+
+
 def _publish(storage, staging, library, budget):
-    with file_lock_beneath(storage, ".import.lock"):
-        for _ in range(10):
-            budget.check()
-            identifier = secrets.token_hex(8)
-            try:
-                storage.rename_directory(staging, "Recording-" + identifier)
-            except FileExistsError:
-                continue
-            return identifier
+    for _ in range(10):
+        budget.check()
+        identifier = secrets.token_hex(8)
+        try:
+            storage.rename_directory(staging, "Recording-" + identifier)
+        except FileExistsError:
+            continue
+        return identifier
     raise ArchiveError("Could not allocate a recording identifier.")
 
 
 def _import_recording(source, library, budget):
     budget.space(library)
     with StorageRoot(library) as storage:
-        staging = storage.temp_directory(".import-")
-        try:
-            if source.is_dir():
-                _folder(source, storage, staging, budget)
-            elif source.is_file():
-                stream, info = open_regular(source)
-                with stream:
-                    _zip(stream, info.st_size, storage, staging, budget)
-            else:
-                raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
-            budget.check()
-            return _publish(storage, staging, library, budget)
-        finally:
+        with file_lock_beneath(storage, ".import.lock"):
+            _cleanup_import_staging(storage, budget)
+            staging = storage.temp_directory(".import-")
             try:
-                storage.remove_tree(staging)
-            except (ArchiveError, OSError):
-                pass
+                if source.is_dir():
+                    _folder(source, storage, staging, budget)
+                elif source.is_file():
+                    stream, info = open_regular(source)
+                    with stream:
+                        _zip(stream, info.st_size, storage, staging, budget)
+                else:
+                    raise ArchiveError("The recording source must be a ZIP file or an extracted folder.")
+                budget.check()
+                return _publish(storage, staging, library, budget)
+            finally:
+                try:
+                    storage.remove_tree(staging)
+                except (ArchiveError, OSError):
+                    pass
 
 
 def import_recording(source, library=None, limits=STANDARD, budget=None):

@@ -53,6 +53,19 @@ class ImportTests(unittest.TestCase):
         self.assertFalse((folder / "recording/index.html").exists())
         return folder, manifest
 
+    def test_import_cleans_stale_staging_before_publishing(self):
+        source, _ = self.fixture(data_only=True)
+        stale = self.library / (".import-" + "a" * 16)
+        stale.mkdir(parents=True)
+        (stale / "junk").write_bytes(b"x")
+        legacy = self.library / ".import-legacy"
+        legacy.mkdir()
+        identifier = import_recording(source, self.library)
+        self.assertFalse(stale.exists())
+        self.assertTrue(legacy.exists())
+        self.assertIn(identifier, [path.name[len("Recording-"):]
+                                   for path in self.library.glob("Recording-*")])
+
     def test_imports_v1_zip_as_data_only_without_executing_embedded_code(self):
         _, source = self.fixture()
         identifier = import_recording(source, self.library)

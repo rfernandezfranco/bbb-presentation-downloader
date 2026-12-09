@@ -14,7 +14,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from bbb_presentation_downloader.app import _export_stem, create_app_server
+from bbb_presentation_downloader.app import AppState, _export_stem, create_app_server
 from bbb_presentation_downloader.archive import pack
 from bbb_presentation_downloader.errors import LimitExceeded
 from bbb_presentation_downloader.limits import EXTENDED, Limits
@@ -379,6 +379,21 @@ class AppTests(unittest.TestCase):
                 self.assertEqual(Path(name).name, name)
                 self.assertLess(len(name.encode("utf-8")), 255)
                 self.assertNotIn("\u202e", name)
+
+    def test_startup_cleans_orphan_upload_temporaries(self):
+        orphan = self.library / (".import-upload-" + "a" * 16 + ".zip")
+        orphan.write_bytes(b"orphan")
+        os.utime(orphan, (0, 0))
+        recent = self.library / (".import-upload-" + "b" * 16 + ".zip")
+        recent.write_bytes(b"recent")
+        near = self.library / (".import-upload-" + "c" * 15 + ".zip")
+        near.write_bytes(b"near")
+        os.utime(near, (0, 0))
+        state = AppState(self.library)
+        state.close()
+        self.assertFalse(orphan.exists())
+        self.assertTrue(recent.exists())
+        self.assertTrue(near.exists())
 
     def test_serves_interface_and_creates_storage_automatically(self):
         with urlopen(self.url + "/") as response:

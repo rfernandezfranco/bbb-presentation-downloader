@@ -116,9 +116,11 @@ preserved and cause refusal rather than being silently adopted.
 Handled JSON-write errors remove their own unique `name.<random>.tmp` file.
 
 Exact root JSON crash temporaries are recognized and removed under the archive
-lock on the next download; unknown or near-miss names remain fail-closed. Transfer stages,
-importer/upload staging, pack temporaries, player preparation, full power-loss
-recovery and race-resistant transactions remain part of SH-07.
+lock on the next download; unknown or near-miss names remain fail-closed. Exact archive `.transfer`, importer staging and current-sha player preparation
+crash work is cleaned under its owning lock; GUI upload orphans older than 24
+hours are cleaned at startup. User-destination pack
+temporaries, full power-loss recovery and race-resistant transactions remain part
+of SH-07.
 
 ## Evidence and limits of coverage
 

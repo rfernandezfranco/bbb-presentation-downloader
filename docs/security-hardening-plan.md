@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup, single-link read/write policy and archive crash-temporary recovery, rooted GUI upload temporary creation, rooted player-cache preparation/publication and rooted launch/access files; Windows ACL/junction, weak-filesystem detection, same-inode writers, path-based cache verification and broader crash/orphan cleanup pending | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup, single-link read/write policy and archive crash-temporary recovery, rooted GUI upload/player/launch writes and lock-scoped crash cleanup for archive transfer, importer staging and player preparation plus age-based startup cleanup for GUI upload orphans; Windows ACL/junction, weak-filesystem detection, same-inode writers, path-based cache verification, user-destination pack partials and power-loss injection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -70,7 +70,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
-| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes shipped in Deliveries 10 and 21-30. |
+| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes and crash work cleanup shipped in Deliveries 10 and 21-31. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI folder/native picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP import shipped in Deliveries 7-9 and 20. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
@@ -965,6 +965,26 @@ Implemented as SH-07l, partial scope:
   temp/replace/rename. Same-inode mutation after open, broader crash/orphan
   cleanup, Windows and weak filesystems remain pending.
 - Tests remain green at 244 Python and 34 Node contracts.
+
+
+### Delivery 31: crash-safe application work cleanup, 2026-12-08
+
+Implemented as SH-07m, completing the reopened Task 1 scope:
+
+- Archive downloads clean exact `.transfer` JSON temps, generated stages and
+  receipt-less parts under the exclusive `.download.lock`; receipts, paired
+  resumable parts and unknown names are preserved.
+- Importer holds `.import.lock` across stale `.import-<16hex>` cleanup, staging,
+  copy, manifest and publication; only exact staging directories are removed.
+- GUI startup removes exact `.import-upload-<16hex>.zip` files older than 24
+  hours; recent/unknown names are preserved. Player preparation uses
+  `preparing-<sha>-<token>` and cleans current-sha stages under the player lock.
+- Tests cover cleanup and preservation for all four namespaces; the suite is
+  248 Python tests and 34 Node contracts.
+- Windows/weak filesystems, user-destination pack partials, same-inode writers,
+  path-based player cache verification and power-loss injection remain pending.
+
+SH-07 remains Partial.
 
 ## Target architecture decisions
 

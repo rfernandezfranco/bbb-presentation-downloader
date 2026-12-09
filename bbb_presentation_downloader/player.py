@@ -5,6 +5,7 @@ import io
 from importlib import resources
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import uuid
@@ -117,6 +118,22 @@ def _matches(root, files, budget=None):
     return actual == set(files)
 
 
+def _cleanup_preparing(storage, target_name, control=None):
+    prefix = "preparing-" + target_name + "-"
+    removed = False
+    for name, info in storage.listdir(None, control):
+        if not name.startswith(prefix) or not re.fullmatch(r"[0-9a-f]{16}", name[len(prefix):]):
+            continue
+        if control:
+            control.check()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise ArchiveError("Player preparation staging is not a directory.")
+        storage.remove_tree(name)
+        removed = True
+    if removed:
+        storage.fsync_directory(None)
+
+
 def ensure_player(cache_dir=None, budget=None):
     metadata, files = _bundle()
     if budget:
@@ -131,9 +148,10 @@ def ensure_player(cache_dir=None, budget=None):
     target_name = metadata["sha256"]
     with StorageRoot(cache) as storage:
         with file_lock_beneath(storage, target_name + ".lock"):
+            _cleanup_preparing(storage, target_name, budget)
             if _matches(target, files, budget):
                 return target
-            temporary = storage.temp_directory("preparing-")
+            temporary = storage.temp_directory("preparing-" + target_name + "-")
             try:
                 for name, body in files.items():
                     if budget:

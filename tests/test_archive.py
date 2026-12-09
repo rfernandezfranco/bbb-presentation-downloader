@@ -73,6 +73,28 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(verify(self.output))
         self.assertEqual(target.read_bytes(), b"outside")
 
+    def test_resume_cleans_transfer_transients_and_preserves_receipts(self):
+        with recording_server() as (origin, _):
+            self.fetch(origin)
+            transfer = self.output / ".transfer"
+            key = "a" * 64
+            temp = transfer / (key + ".json." + "b" * 16 + ".tmp")
+            generated = transfer / (key + ".generated")
+            unpaired = transfer / (key + ".part")
+            receipt = transfer / ("c" * 64 + ".json")
+            paired = transfer / ("c" * 64 + ".part")
+            unknown = transfer / "notes.txt"
+            for path in (temp, generated, unpaired, receipt, paired, unknown):
+                path.write_bytes(b"x")
+            self.fetch(origin, resume=True)
+        self.assertFalse(temp.exists())
+        self.assertFalse(generated.exists())
+        self.assertFalse(unpaired.exists())
+        self.assertTrue(receipt.exists())
+        self.assertTrue(paired.exists())
+        self.assertTrue(unknown.exists())
+        self.assertEqual(verify(self.output), [])
+
     def test_resume_cleans_crash_left_root_temporaries(self):
         with recording_server() as (origin, _):
             self.fetch(origin)

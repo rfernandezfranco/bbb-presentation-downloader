@@ -101,5 +101,22 @@ class PlayerTests(unittest.TestCase):
             self.install(payload, metadata)
 
 
+    def test_ensure_player_cleans_current_preparing_staging(self):
+        import hashlib
+        from bbb_presentation_downloader import player as player_module
+        metadata = player_module._bundle()[0]
+        cache = self.root / "cache"
+        player_module.ensure_player(cache)
+        stale = cache / ("preparing-" + metadata["sha256"] + "-" + "a" * 16)
+        stale.mkdir()
+        (stale / "junk").write_bytes(b"x")
+        legacy = cache / ("preparing-" + "a" * 16)
+        legacy.mkdir()
+        player_module.ensure_player(cache)
+        self.assertFalse(stale.exists())
+        self.assertTrue(legacy.exists())
+        self.assertTrue((cache / metadata["sha256"]).is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()

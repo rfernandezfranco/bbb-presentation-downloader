@@ -30,6 +30,10 @@ from .transfer import Transfer, confined, file_hash
 EXPORTER_VERSION = 'bbb-presentation-downloader-1'
 ARCHIVE_LOCK = '.download.lock'
 _ROOT_TEMP = re.compile(r'(?:\.download-state\.json|manifest\.json)\.[0-9a-f]{16}\.tmp$')
+_TRANSFER_TEMP = re.compile(r'[0-9a-f]{64}\.json\.[0-9a-f]{16}\.tmp$')
+_TRANSFER_GENERATED = re.compile(r'[0-9a-f]{64}\.generated$')
+_TRANSFER_PART = re.compile(r'([0-9a-f]{64})\.part$')
+_TRANSFER_RECEIPT = re.compile(r'[0-9a-f]{64}\.json$')
 
 RUNTIME_MODULES = ('__init__.py', '__main__.py', 'app.py', 'archive.py', 'cli.py',
                    'errors.py', 'http_service.py', 'importer.py', 'limits.py', 'locking.py', 'manifest.py', 'network.py',
@@ -73,6 +77,28 @@ def _player_files(player_dir, budget=None):
     if sum(path.stat().st_size for _, path in files) > 256 * MiB:
         raise ArchiveError('Custom player exceeds its total size limit.')
     return info, files
+
+
+def _cleanup_transfer_work(storage, control=None):
+    try:
+        entries = storage.listdir(".transfer", control)
+    except FileNotFoundError:
+        return
+    receipts = {name for name, _ in entries if _TRANSFER_RECEIPT.fullmatch(name)}
+    removed = False
+    for name, info in entries:
+        part = _TRANSFER_PART.fullmatch(name)
+        if not (_TRANSFER_TEMP.fullmatch(name) or _TRANSFER_GENERATED.fullmatch(name)
+                or (part and part.group(1) + ".json" not in receipts)):
+            continue
+        if control:
+            control.check()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ArchiveError("A transfer crash temporary is not a regular single-link file.")
+        storage.unlink(".transfer/" + name)
+        removed = True
+    if removed:
+        storage.fsync_directory(".transfer")
 
 
 def _cleanup_root_temps(storage, control=None):
@@ -196,6 +222,7 @@ def download(url, output=None, player_dir=None, resume=False, progress=None, app
         with file_lock_beneath(storage, ".download.lock"):
             try:
                 _cleanup_root_temps(storage, budget)
+                _cleanup_transfer_work(storage, budget)
                 if state_path.is_symlink():
                     raise ArchiveError("La salida contiene un estado de descarga inseguro.")
                 if state_path.is_file():

@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 from threading import BoundedSemaphore, Event, RLock, Thread, Timer
@@ -105,6 +106,19 @@ class AppState:
         if self.library.is_symlink():
             raise ArchiveError("The library folder must not be a symbolic link.")
         mkdir_private(self.library)
+        with StorageRoot(self.library) as storage:
+            removed = False
+            for name, info in storage.listdir(None):
+                if not re.fullmatch(r"\.import-upload-[0-9a-f]{16}\.zip", name):
+                    continue
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ArchiveError("An upload temporary is not a regular single-link file.")
+                if time.time() - info.st_mtime < 24 * 3600:
+                    continue
+                storage.unlink(name)
+                removed = True
+            if removed:
+                storage.fsync_directory(None)
         self.token = secrets.token_urlsafe(32)
         self.lock = RLock()
         self.job = {"state": "idle", "message": "Ready to save a recording.", "message_key": "ready", "resources": 0}

@@ -82,6 +82,11 @@ Notable changes are recorded following Keep a Changelog.
   Root player-cache preparation/publication, launch/access creation and upload
   cleanup; path-based cache verification, same-inode writers, Windows and weak
   filesystems remain pending.
+- Clean exact crash-left work in archive `.transfer`, importer staging and
+  current-sha player preparation under their owning locks; GUI upload orphans
+  older than 24 hours are cleaned at startup. Receipts, resumable parts and
+  unknown files are preserved. User-destination pack partials,
+  Windows/weak filesystems and power-loss injection remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

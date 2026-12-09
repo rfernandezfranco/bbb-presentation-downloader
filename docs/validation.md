@@ -407,6 +407,26 @@ Not covered: path-based cache verification under root swap, same-inode mutation,
 Windows ACL/junction, weak filesystems and power-loss injection. SH-07 remains
 Partial.
 
+## Crash-safe application work cleanup
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **248 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Archive `.transfer` JSON temps, generated stages and receipt-less parts are
+  removed under `.download.lock`; receipts, paired parts and unknown names are
+  preserved. Importer staging `.import-<16hex>` is cleaned under `.import.lock`.
+  GUI startup removes exact `.import-upload-<16hex>.zip` orphans older than 24
+  hours; recent files are preserved. Player
+  preparation uses `preparing-<sha>-<token>` and cleans current-sha stages under
+  the player lock.
+- Tests cover cleanup and preservation for archive, importer, upload and player
+  namespaces. User-destination pack partials, Windows/weak filesystems,
+  same-inode writers, path-based player cache verification and power-loss
+  injection remain uncovered.
+
+SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
