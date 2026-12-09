@@ -148,10 +148,13 @@ def ensure_player(cache_dir=None, budget=None):
                         stream.flush()
                         os.fsync(stream.fileno())
                 if target.exists() or target.is_symlink():
-                    if target.is_symlink() or not target.is_dir():
+                    preserved = target_name + ".preserved-" + uuid.uuid4().hex
+                    if target.is_symlink():
                         raise ArchiveError("The player cache target is not a directory.")
-                    storage.rename_directory(
-                        target_name, target_name + ".preserved-" + uuid.uuid4().hex)
+                    if target.is_dir():
+                        storage.rename_directory(target_name, preserved)
+                    else:
+                        storage.replace(target_name, preserved)
                 storage.rename_directory(temporary + "/player", target_name)
             finally:
                 try:

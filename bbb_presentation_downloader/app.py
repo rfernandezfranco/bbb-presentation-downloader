@@ -244,8 +244,9 @@ class AppState:
                                         message_key="importComplete", message="The recording package is ready.")
                 finally:
                     try:
-                        Path(value).unlink()
-                    except OSError:
+                        with StorageRoot(self.library) as storage:
+                            storage.unlink(Path(value).name)
+                    except (ArchiveError, OSError):
                         pass
                     self.import_temp = None
             elif action == "download":
@@ -535,8 +536,9 @@ class AppHandler(LocalRequestHandler):
             result = state.finish_import(job_id, temporary, budget)
             if result is None:
                 try:
-                    temporary.unlink()
-                except OSError:
+                    with StorageRoot(state.library) as storage:
+                        storage.unlink(name)
+                except (ArchiveError, OSError):
                     pass
                 self.reply(200, state.status())
                 return
@@ -574,10 +576,11 @@ class AppHandler(LocalRequestHandler):
         finally:
             upload_timer.cancel()
             budget.forget_socket(self.connection)
-            if not handed and created and temporary is not None:
+            if not handed and created:
                 try:
-                    temporary.unlink()
-                except OSError:
+                    with StorageRoot(state.library) as storage:
+                        storage.unlink(name)
+                except (ArchiveError, OSError):
                     pass
             budget.close()
 

@@ -389,6 +389,24 @@ Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
 SH-07 remains Partial.
 
+## Rooted player, upload and launch writes
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **244 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- GUI upload temps are created and cleaned through a held/reopened rooted
+  library; only a request-created temp is removed, and a swapped/symlinked root
+  fails closed. Player-cache preparation uses a rooted lock, private temp
+  directory, exclusive writes and rooted directory/file preservation; launch
+  and access HTML files use rooted exclusive creation.
+- Player-cache verification reads, same-inode writers, Windows/weak filesystems
+  and broader crash/orphan cleanup remain uncovered.
+
+Not covered: path-based cache verification under root swap, same-inode mutation,
+Windows ACL/junction, weak filesystems and power-loss injection. SH-07 remains
+Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

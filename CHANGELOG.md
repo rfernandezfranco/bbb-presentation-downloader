@@ -79,8 +79,9 @@ Notable changes are recorded following Keep a Changelog.
   pending.
 - Create GUI import upload temporaries through the rooted private storage API,
   preserving upload authentication, deadline, budget and cleanup behavior.
-  Root player-cache preparation/publication and launch/access file creation;
-  same-inode writers, Windows and weak filesystems remain pending.
+  Root player-cache preparation/publication, launch/access creation and upload
+  cleanup; path-based cache verification, same-inode writers, Windows and weak
+  filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and
