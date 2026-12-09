@@ -7,15 +7,14 @@ import json
 import os
 from pathlib import Path
 import stat
-from tempfile import TemporaryDirectory
 import uuid
 import zipfile
 
 from .errors import ArchiveError
-from .locking import file_lock
+from .locking import file_lock_beneath
 from .paths import default_cache
 from .recording import safe_relative
-from .storage import file_identity, mkdir_private, open_beneath, write_private
+from .storage import StorageRoot, file_identity, mkdir_private, open_beneath
 from .transfer import confined, file_hash
 
 
@@ -129,21 +128,34 @@ def ensure_player(cache_dir=None, budget=None):
         raise ArchiveError("The player cache must not be a symbolic link.")
     mkdir_private(cache)
     target = confined(cache, metadata["sha256"])
-    lock = confined(cache, metadata["sha256"] + ".lock")
-    with file_lock(lock):
-        if _matches(target, files, budget):
-            return target
-        with TemporaryDirectory(prefix="preparing-", dir=str(cache)) as temporary:
-            prepared = Path(temporary) / "player"
-            mkdir_private(prepared)
-            for name, body in files.items():
-                if budget:
-                    budget.check()
-                path = confined(prepared, name)
-                mkdir_private(path.parent)
-                write_private(path, body, budget)
-            if target.exists():
-                # Preserve unexpected content rather than silently discarding it.
-                target.rename(cache / (metadata["sha256"] + ".preserved-" + uuid.uuid4().hex))
-            prepared.rename(target)
+    target_name = metadata["sha256"]
+    with StorageRoot(cache) as storage:
+        with file_lock_beneath(storage, target_name + ".lock"):
+            if _matches(target, files, budget):
+                return target
+            temporary = storage.temp_directory("preparing-")
+            try:
+                for name, body in files.items():
+                    if budget:
+                        budget.check()
+                    path = temporary + "/player/" + name
+                    storage.mkdir_parent(path)
+                    with storage.open_private(path, "xb") as stream:
+                        if budget:
+                            budget.write(stream, body, storage.path / path, count=False)
+                        else:
+                            stream.write(body)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                if target.exists() or target.is_symlink():
+                    if target.is_symlink() or not target.is_dir():
+                        raise ArchiveError("The player cache target is not a directory.")
+                    storage.rename_directory(
+                        target_name, target_name + ".preserved-" + uuid.uuid4().hex)
+                storage.rename_directory(temporary + "/player", target_name)
+            finally:
+                try:
+                    storage.remove_tree(temporary)
+                except (ArchiveError, OSError):
+                    pass
         return target

@@ -77,6 +77,10 @@ Notable changes are recorded following Keep a Changelog.
   lock, preserving unknown/near-miss files; exact crash temps are now ignored
   by verification and cleaned on the next download. Broader orphan cleanup, Windows and power-loss injection remain
   pending.
+- Create GUI import upload temporaries through the rooted private storage API,
+  preserving upload authentication, deadline, budget and cleanup behavior.
+  Root player-cache preparation/publication and launch/access file creation;
+  same-inode writers, Windows and weak filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

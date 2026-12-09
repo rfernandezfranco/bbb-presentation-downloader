@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup, single-link read/write policy and archive crash-temporary recovery; Windows ACL/junction, weak-filesystem detection, in-place writers and broader crash/orphan cleanup pending | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup, single-link read/write policy and archive crash-temporary recovery, rooted GUI upload temporary creation, rooted player-cache preparation and rooted launch/access files; Windows ACL/junction, weak-filesystem detection, same-inode writers and broader crash/orphan cleanup pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -944,6 +944,25 @@ Implemented as SH-07k, partial scope:
 - The suite is 242 Python tests and 34 Node contracts.
 
 SH-07 remains Partial.
+
+
+### Delivery 30: rooted GUI upload temporary, 2026-12-08
+
+Implemented as SH-07l, partial scope:
+
+- GUI import uploads now create their hidden temporary through a held
+  `StorageRoot` with exclusive private creation instead of `tempfile.mkstemp`.
+  The existing upload framing, token/Origin/Host checks, budget, deadline and
+  cleanup behavior are unchanged.
+- Player cache preparation now uses `StorageRoot`, rooted lock, private
+  temporary directory, exclusive writes and rooted directory publication.
+  Launch/access HTML files use rooted exclusive creation. Upload failure cleanup
+  only removes a temp this request created.
+- The write policy is: new visible/transient files use exclusive `xb`; hidden
+  resumable staging may use `wb`/`ab` under its lock; published files use
+  temp/replace/rename. Same-inode mutation after open, broader crash/orphan
+  cleanup, Windows and weak filesystems remain pending.
+- Tests remain green at 244 Python and 34 Node contracts.
 
 ## Target architecture decisions
 

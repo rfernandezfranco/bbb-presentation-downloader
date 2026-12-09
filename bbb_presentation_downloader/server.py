@@ -17,7 +17,7 @@ import webbrowser
 
 from .errors import ArchiveError
 from .http_service import LocalHTTPServer, LocalRequestHandler
-from .storage import file_identity, open_beneath, write_private
+from .storage import StorageRoot, file_identity, open_beneath
 from .transfer import confined
 
 
@@ -124,11 +124,15 @@ def _prepare_index(body, public_assets):
 
 
 def _write_access_file(directory, url):
-    path = Path(directory) / "Open playback.html"
+    name = "Open playback.html"
+    path = Path(directory) / name
     escaped = html.escape(url, quote=True)
-    write_private(path, '<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
-                       '<meta http-equiv="refresh" content="0;url=' + escaped + '">'
-                       '<title>Open playback</title><a href="' + escaped + '">Open playback</a>')
+    body = ('<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            '<meta http-equiv="refresh" content="0;url=' + escaped + '">'
+            '<title>Open playback</title><a href="' + escaped + '">Open playback</a>')
+    with StorageRoot(directory) as storage:
+        with storage.open_private(name, "xb") as stream:
+            stream.write(body.encode("utf-8"))
     return path
 
 

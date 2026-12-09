@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 from threading import BoundedSemaphore, Event, RLock, Thread, Timer
-from tempfile import TemporaryDirectory, mkstemp
+from tempfile import TemporaryDirectory
 import time
 from urllib.parse import urlsplit
 import unicodedata
@@ -33,7 +33,7 @@ from .paths import default_library, recording_folder
 from .player import ensure_player, player_hashes, player_inventory
 from .recording import parse_document
 from .server import PLAYBACK_IDLE_TIMEOUT, create_server, serve
-from .storage import file_identity, mkdir_private, open_beneath, write_private
+from .storage import StorageRoot, file_identity, mkdir_private, open_beneath
 from .transfer import confined
 
 
@@ -503,32 +503,34 @@ class AppHandler(LocalRequestHandler):
             return
         job_id = job["job_id"]
         temporary = None
+        created = False
         handed = False
         upload_timer = Timer(state.import_upload_seconds,
                              lambda: budget.abort(LimitExceeded("time")))
         upload_timer.daemon = True
         upload_timer.start()
         try:
-            descriptor, name = mkstemp(prefix=".import-upload-", suffix=".zip", dir=str(state.library))
-            temporary = Path(name)
-            with os.fdopen(descriptor, "wb") as target:
-                budget.space(temporary, size)
-                budget.watch_socket(self.connection)
-                remaining = size
-                deadline = time.monotonic() + state.import_upload_seconds
-                while remaining:
-                    budget.check()
-                    if time.monotonic() > deadline:
-                        raise LimitExceeded("time")
-                    block = self.rfile.read(min(CHUNK, remaining))
-                    if not block:
-                        raise ValueError("Incomplete upload")
-                    budget.space(temporary, len(block))
-                    target.write(block)
+            name = ".import-upload-" + secrets.token_hex(8) + ".zip"
+            temporary = state.library / name
+            with StorageRoot(state.library) as storage:
+                with storage.open_private(name, "xb") as target:
+                    created = True
+                    budget.space(temporary, size)
+                    budget.watch_socket(self.connection)
+                    remaining = size
+                    deadline = time.monotonic() + state.import_upload_seconds
+                    while remaining:
+                        budget.check()
+                        if time.monotonic() > deadline:
+                            raise LimitExceeded("time")
+                        block = self.rfile.read(min(CHUNK, remaining))
+                        if not block:
+                            raise ValueError("Incomplete upload")
+                        budget.space(temporary, len(block))
+                        target.write(block)
+                        remaining -= len(block)
                     target.flush()
-                    remaining -= len(block)
-                target.flush()
-                os.fsync(target.fileno())
+                    os.fsync(target.fileno())
             upload_timer.cancel()
             result = state.finish_import(job_id, temporary, budget)
             if result is None:
@@ -572,13 +574,12 @@ class AppHandler(LocalRequestHandler):
         finally:
             upload_timer.cancel()
             budget.forget_socket(self.connection)
-            if not handed:
-                if temporary is not None:
-                    try:
-                        temporary.unlink()
-                    except OSError:
-                        pass
-                budget.close()
+            if not handed and created and temporary is not None:
+                try:
+                    temporary.unlink()
+                except OSError:
+                    pass
+            budget.close()
 
     def do_GET(self, head=False):
         if not self.valid_host():
@@ -689,10 +690,13 @@ def run_app(library=None, port=0, browser=True):
         url = "http://127.0.0.1:%d/" % server.server_port
         access_url = url + '#access=' + server.state.token
         launch_file = Path(temporary) / 'Open BBB.html'
-        write_private(launch_file, '<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
-                      '<meta http-equiv="refresh" content="0;url=' + html.escape(access_url, quote=True) + '">'
-                      '<title>Open BBB Presentation Downloader</title><a href="' + html.escape(access_url, quote=True)
-                      + '">Open BBB Presentation Downloader</a>')
+        launch_body = ('<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+                       '<meta http-equiv="refresh" content="0;url=' + html.escape(access_url, quote=True) + '">'
+                       '<title>Open BBB Presentation Downloader</title><a href="' + html.escape(access_url, quote=True)
+                       + '">Open BBB Presentation Downloader</a>')
+        with StorageRoot(temporary) as storage:
+            with storage.open_private('Open BBB.html', 'xb') as stream:
+                stream.write(launch_body.encode('utf-8'))
         print("BBB Presentation Downloader: " + url, flush=True)
         print('Local access file: ' + str(launch_file), flush=True)
         if browser:
