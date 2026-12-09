@@ -103,6 +103,34 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(list((root / "nested").glob("*.tmp")), [])
 
 
+    def test_exclusive_create_removes_leaf_when_fdopen_fails(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "created"
+            with patch("bbb_presentation_downloader.storage.os.fdopen", side_effect=OSError("boom")):
+                with self.assertRaises(OSError):
+                    open_private(path, "xb")
+            self.assertFalse(path.exists())
+
+    def test_exclusive_create_removes_leaf_when_fdopen_closes_then_fails(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "created"
+            def close_then_fail(descriptor, mode):
+                os.close(descriptor)
+                raise OSError("boom")
+            with patch("bbb_presentation_downloader.storage.os.fdopen", side_effect=close_then_fail):
+                with self.assertRaises(OSError):
+                    open_private(path, "xb")
+            self.assertFalse(path.exists())
+
+    def test_rooted_exclusive_create_removes_leaf_when_fdopen_fails(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            with StorageRoot(root) as storage:
+                with patch("bbb_presentation_downloader.storage.os.fdopen", side_effect=OSError("boom")):
+                    with self.assertRaises(OSError):
+                        storage.open_private("created", "xb")
+            self.assertFalse((root / "created").exists())
+
     def test_remove_tree_does_not_follow_symlinked_intermediate(self):
         with TemporaryDirectory() as temp:
             root = Path(temp) / "root"

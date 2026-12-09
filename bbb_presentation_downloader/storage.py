@@ -133,6 +133,22 @@ def fsync_file(path):
         os.fsync(stream.fileno())
 
 
+def _remove_created_leaf(parent, leaf, info, path=None):
+    try:
+        current = (os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+                   if parent is not None else os.lstat(path))
+        if (not stat.S_ISREG(current.st_mode)
+                or (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino)
+                or current.st_nlink != 1):
+            return
+        if parent is not None:
+            os.unlink(leaf, dir_fd=parent)
+        else:
+            os.unlink(path)
+    except OSError:
+        pass
+
+
 def open_private(path, mode):
     flags = {'wb': os.O_WRONLY | os.O_CREAT,
              'ab': os.O_WRONLY | os.O_CREAT | os.O_APPEND,
@@ -141,8 +157,10 @@ def open_private(path, mode):
         raise ArchiveError('Data files must not be symbolic links.')
     flags |= (getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
               | getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0))
-    descriptor = os.open(str(path), flags, 0o600)
+    descriptor = None
+    info = None
     try:
+        descriptor = os.open(str(path), flags, 0o600)
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise ArchiveError('Data files must be regular files with a single link.')
@@ -150,7 +168,13 @@ def open_private(path, mode):
             os.ftruncate(descriptor, 0)
         return os.fdopen(descriptor, mode)
     except BaseException:
-        os.close(descriptor)
+        if descriptor is not None:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+        if mode == 'xb' and info is not None:
+            _remove_created_leaf(None, None, info, path)
         raise
 
 
@@ -273,18 +297,25 @@ class StorageRoot:
                  'xb': os.O_WRONLY | os.O_CREAT | os.O_EXCL}[mode]
         flags |= (getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
                   | getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0))
+        descriptor = None
+        info = None
         try:
             descriptor = os.open(leaf, flags, 0o600, dir_fd=parent)
-            try:
-                info = os.fstat(descriptor)
-                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                    raise ArchiveError('Data files must be regular files with a single link.')
-                if mode == 'wb':
-                    os.ftruncate(descriptor, 0)
-                return os.fdopen(descriptor, mode)
-            except BaseException:
-                os.close(descriptor)
-                raise
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ArchiveError('Data files must be regular files with a single link.')
+            if mode == 'wb':
+                os.ftruncate(descriptor, 0)
+            return os.fdopen(descriptor, mode)
+        except BaseException:
+            if descriptor is not None:
+                try:
+                    os.close(descriptor)
+                except OSError:
+                    pass
+            if mode == 'xb' and info is not None:
+                _remove_created_leaf(parent, leaf, info)
+            raise
         finally:
             os.close(parent)
 

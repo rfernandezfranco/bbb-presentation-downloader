@@ -16,7 +16,7 @@ from .locking import file_lock_beneath
 from .paths import default_cache
 from .recording import safe_relative
 from .storage import StorageRoot, file_identity, mkdir_private, open_beneath
-from .transfer import confined, file_hash
+from .transfer import confined
 
 
 # Reviewed application pin, independent of replaceable bundle metadata. This is
@@ -99,23 +99,31 @@ def player_hashes(root):
             raise ArchiveError("The player cache does not match the pinned bundle.")
     return result
 
-def _matches(root, files, budget=None):
-    if not root.is_dir() or root.is_symlink():
+def _matches(storage, relative, files, budget=None):
+    try:
+        root_info = storage.stat(relative)
+    except (FileNotFoundError, NotADirectoryError):
         return False
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        return False
+    expected = {name: (len(body), hashlib.sha256(body).hexdigest())
+                for name, body in files.items()}
     actual = set()
-    for path in root.rglob("*"):
-        if budget:
-            budget.check()
-        if path.is_symlink():
-            return False
-        if path.is_file():
-            name = path.relative_to(root).as_posix()
-            if name not in files or path.stat().st_size != len(files[name]):
+    try:
+        for name, info in storage.walk(relative, budget):
+            if stat.S_ISLNK(info.st_mode):
                 return False
-            if file_hash(path, budget) != hashlib.sha256(files[name]).hexdigest():
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            short = name[len(relative) + 1:]
+            if short not in expected or info.st_size != expected[short][0]:
                 return False
-            actual.add(name)
-    return actual == set(files)
+            if storage.digest(name, budget) != expected[short]:
+                return False
+            actual.add(short)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return actual == set(expected)
 
 
 def _cleanup_preparing(storage, target_name, control=None):
@@ -149,7 +157,7 @@ def ensure_player(cache_dir=None, budget=None):
     with StorageRoot(cache) as storage:
         with file_lock_beneath(storage, target_name + ".lock"):
             _cleanup_preparing(storage, target_name, budget)
-            if _matches(target, files, budget):
+            if _matches(storage, target_name, files, budget):
                 return target
             temporary = storage.temp_directory("preparing-" + target_name + "-")
             try:
@@ -165,11 +173,15 @@ def ensure_player(cache_dir=None, budget=None):
                             stream.write(body)
                         stream.flush()
                         os.fsync(stream.fileno())
-                if target.exists() or target.is_symlink():
+                try:
+                    target_info = storage.stat(target_name)
+                except FileNotFoundError:
+                    target_info = None
+                if target_info is not None:
                     preserved = target_name + ".preserved-" + uuid.uuid4().hex
-                    if target.is_symlink():
+                    if stat.S_ISLNK(target_info.st_mode):
                         raise ArchiveError("The player cache target is not a directory.")
-                    if target.is_dir():
+                    if stat.S_ISDIR(target_info.st_mode):
                         storage.rename_directory(target_name, preserved)
                     else:
                         storage.replace(target_name, preserved)

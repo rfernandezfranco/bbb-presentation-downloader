@@ -82,6 +82,9 @@ Notable changes are recorded following Keep a Changelog.
   Root player-cache preparation/publication, launch/access creation and upload
   cleanup; path-based cache verification, same-inode writers, Windows and weak
   filesystems remain pending.
+- Verify player-cache freshness through the held storage root and remove
+  failed exclusive-create leaves with identity-checked cleanup. Full same-inode mutation and downstream player reads remain
+  pending.
 - Clean exact crash-left work in archive `.transfer`, importer staging and
   current-sha player preparation under their owning locks; GUI upload orphans
   older than 24 hours are cleaned at startup. Receipts, resumable parts and

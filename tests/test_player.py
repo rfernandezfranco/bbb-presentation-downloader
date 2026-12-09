@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -116,6 +117,26 @@ class PlayerTests(unittest.TestCase):
         self.assertFalse(stale.exists())
         self.assertTrue(legacy.exists())
         self.assertTrue((cache / metadata["sha256"]).is_dir())
+
+
+    @unittest.skipUnless(os.name == "posix", "requires POSIX symlinks")
+    def test_player_matching_uses_held_cache_root(self):
+        from bbb_presentation_downloader import player as player_module
+        from bbb_presentation_downloader.storage import StorageRoot
+        metadata, files = player_module._bundle()
+        cache = self.root / "cache"
+        player_module.ensure_player(cache)
+        moved = self.root / "moved"
+        outside = self.root / "outside"
+        outside.mkdir()
+        with StorageRoot(cache) as storage:
+            os.rename(cache, moved)
+            cache.symlink_to(outside, target_is_directory=True)
+            self.assertTrue(player_module._matches(
+                storage, metadata["sha256"], files))
+            (moved / metadata["sha256"] / "index.html").write_bytes(b"tampered")
+            self.assertFalse(player_module._matches(
+                storage, metadata["sha256"], files))
 
 
 if __name__ == "__main__":

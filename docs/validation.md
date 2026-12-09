@@ -427,6 +427,21 @@ Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
 SH-07 remains Partial.
 
+## Rooted player matching and private-create cleanup
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **252 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Player freshness verification walks and hashes through the held cache root;
+  a root rename/symlink swap cannot redirect it. Failed `open_private("xb")`
+  post-create validation removes only the created regular single-link leaf.
+- Tests cover root-swap verification and failed exclusive-create cleanup.
+  Downstream path-based player inventory/hash reads, full same-inode mutation,
+  Windows/weak filesystems and power-loss injection remain uncovered.
+
+SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
