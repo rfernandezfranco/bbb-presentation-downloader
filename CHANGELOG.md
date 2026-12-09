@@ -88,6 +88,8 @@ Notable changes are recorded following Keep a Changelog.
 - Fail closed in the path-based lock helper when a lock file cannot be opened,
   instead of leaking a raw permission error; production lock paths already used
   the rooted helper.
+- Add native Linux cross-user isolation tests for API/token, playback
+  capability, access-file/library privacy, locks and `/proc` access.
 - Define production release governance: approval roles, evidence pack, SH-07
   residual acceptance, retention, final review and tag preconditions. This does
   not authorize or create a release.

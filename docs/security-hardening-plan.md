@@ -91,7 +91,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
 | 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
-| 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
+| 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native Linux cross-user probes shipped in Delivery 36; Windows/macOS native checks and full browser recovery remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | native folder picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP/folder-path import shipped in Deliveries 7-9, 20 and 33. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Execution of the defined release governance/final review remains. |
@@ -1080,6 +1080,23 @@ Implemented as SH-02a:
   checks, access-file ownership checks and private existing-root policy remain
   pending. The current
   environment has no passwordless privilege escalation for creating test users.
+
+SH-02 remains Partial.
+
+
+### Delivery 36: native Linux cross-user isolation, 2026-12-09
+
+Implemented as SH-02b:
+
+- Add `tests/test_native_isolation.py`, which runs an outsider account through
+  `sudo -n -u` and probes the app API, playback server, access file, library,
+  lock file and `/proc`.
+- Verified the outsider receives 403 without the token, 404 for a guessed
+  playback capability, cannot read the 0600 access file or 0700 library, cannot
+  open the owner lock, and cannot read the owner's `/proc` environment or
+  descriptors. The owner positive controls still succeed.
+- The test skips when the dedicated accounts or passwordless switch are absent.
+  Windows/macOS native checks and full browser recovery remain pending.
 
 SH-02 remains Partial.
 

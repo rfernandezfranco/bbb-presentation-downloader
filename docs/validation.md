@@ -485,6 +485,23 @@ Date: 2026-12-09. Linux, CPython 3.11.13.
   environment has no passwordless privilege escalation for creating test users.
   SH-02 remains Partial.
 
+## Native Linux cross-user isolation
+
+Date: 2026-12-09. Linux, CPython 3.11.13, dedicated `bbb-iso-owner`/`bbb-iso-outsider` accounts.
+
+- Full Python suite: **257 tests passed**. Native isolation suite: **2 tests
+  passed** using the dedicated `bbb-iso-outsider` account via `sudo -n -u`.
+- `bbb-iso-outsider` received 403 for API requests without a token, 404 for a
+  guessed playback capability, could not read the owner's 0600 access file or
+  0700 library, could not open the owner lock, and could not read the owner's
+  `/proc` environment or descriptors. Owner API/playback positive controls
+  passed.
+- The suite skips when the dedicated accounts or passwordless `sudo -n -u` are
+  unavailable. Windows/macOS native checks and full browser recovery remain
+  uncovered.
+
+SH-02 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.
