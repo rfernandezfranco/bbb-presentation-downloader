@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup, single-link read/write policy and archive crash-temporary recovery, rooted GUI upload/player/launch writes and lock-scoped crash cleanup for archive transfer, importer staging and player preparation plus age-based startup cleanup for GUI upload orphans; Windows ACL/junction, weak-filesystem detection, full same-inode mutation protection, user-destination pack partials and power-loss injection pending | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -52,6 +52,28 @@ its data has been validated.
 This table is the canonical durable status tracker. Update it only when an item
 has implementation and validation evidence; do not use the changelog as a task
 tracker.
+
+## SH-07 residual deferral
+
+Decision date: 2026-12-09. SH-07 is frozen at the POSIX/Linux-hardened state
+recorded in Deliveries 10 and 21-32. The following residuals are accepted debt,
+not silently completed work:
+
+- Weak/removable/network filesystem detection and policy. SH-11 shared-storage
+  detection and retention controls remain blocked by this item.
+- Full same-inode mutation protection after a writer has opened a file.
+- Downstream path-based player reads (`player_inventory`, `player_hashes`) and
+  application path reacquisition outside rooted operations.
+- User-destination pack partials and recovery.
+- Power-loss/durability injection and real SIGKILL evidence beyond simulated
+  crash leftovers.
+- Lock-scoped upload cleanup and legacy/other-SHA player staging cleanup.
+
+Windows ACL/junction and macOS coverage are outside the current platform scope.
+This deferral does not mark SH-07 complete and does not authorize a production
+release. Any release decision must either accept these residuals explicitly or
+schedule them as release blockers. The critical path can proceed on SH-01,
+SH-09, and SH-05 without closing them.
 
 ## Effort-ordered view
 
