@@ -168,7 +168,7 @@ folder can also be imported with:
 python3 -m bbb_presentation_downloader import "My recording.zip"
 ```
 
-The GUI accepts one ZIP; extracted folders remain CLI-only. Imports create a new
+The GUI accepts one ZIP or the full path to an extracted folder. Imports create a new
 library entry each time (there is no deduplication). Download and export still
 default to the legacy, self-contained format until packaging and signing work is
 complete.

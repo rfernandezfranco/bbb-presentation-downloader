@@ -155,6 +155,52 @@ class AppTests(unittest.TestCase):
         except HTTPError as error:
             return error.code, json.load(error)
 
+    def post_folder(self, path, **headers):
+        request_headers = {"Content-Type": "application/json", "Origin": self.url,
+                           "X-BBB-Token": self.server.state.token}
+        request_headers.update(headers)
+        try:
+            with urlopen(Request(self.url + "/api/import-folder", data=json.dumps({"path": path}).encode(),
+                                 headers=request_headers)) as response:
+                return response.status, json.load(response)
+        except HTTPError as error:
+            return error.code, json.load(error)
+
+    def test_gui_imports_extracted_folder_without_deleting_same_named_library_entry(self):
+        identifier = self.download_fixture()
+        source = self.library / ("Recording-" + identifier)
+        extracted = Path(self.temp.name) / "extracted"
+        copytree(source, extracted)
+        guard = self.library / "extracted"
+        guard.write_text("keep")
+        code, result = self.post_folder(str(extracted))
+        self.assertEqual(code, 202, result)
+        status = self.wait_job()
+        self.assertEqual(status["state"], "done", status)
+        self.assertEqual(status["message_key"], "importComplete")
+        self.assertTrue(guard.exists())
+        self.assertEqual(guard.read_text(), "keep")
+        self.assertTrue((self.library / ("Recording-" + status["id"])).is_dir())
+
+    def test_gui_folder_import_rejects_relative_missing_inside_library_and_bad_framing(self):
+        for path in ("relative/folder", str(self.library / "missing")):
+            code, result = self.post_folder(path)
+            self.assertEqual(code, 409, result)
+            self.assertEqual(result["error_key"], "invalidFolderPath")
+        inside = self.library / "inside"
+        inside.mkdir()
+        code, result = self.post_folder(str(inside))
+        self.assertEqual(code, 409, result)
+        code, result = self.post_folder(str(self.library), **{"Content-Type": "text/plain"})
+        self.assertEqual(code, 400, result)
+        code, result = self.post_folder(str(Path(self.temp.name) / ("a" * 300)))
+        self.assertEqual(code, 409, result)
+        if os.name == "posix":
+            link = Path(self.temp.name) / "folder-link"
+            link.symlink_to(inside, target_is_directory=True)
+            code, result = self.post_folder(str(link))
+            self.assertEqual(code, 409, result)
+
     def test_gui_imports_v1_and_v2_zips_as_data_only_recordings(self):
         v1 = self.import_zip(self.download_fixture())
         code, result = self.post_import(v1)

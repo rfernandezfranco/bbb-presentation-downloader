@@ -252,7 +252,8 @@ bundle from a separate root. V1 embedded player, runtime, launchers and
 recording data and match a supported data contract. Download and export defaults
 remain schema 1 until SH-05/SH-09. The GUI has an experimental **Import ZIP**
 action for one ZIP: it streams the body to a private temporary file and runs the
-same validated importer as `import PATH`; extracted folders remain CLI-only.
+same validated importer as `import PATH`; the GUI also accepts an absolute
+path to an extracted folder through the authenticated import-folder route.
 Imports are not authenticated, embedded launchers/player code are ignored, and
 each import creates a new random library entry without deduplication. Legacy
 archive launchers remain executable if a user runs them directly. V1 playback

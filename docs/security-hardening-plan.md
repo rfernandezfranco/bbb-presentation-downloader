@@ -36,7 +36,7 @@ its data has been validated.
 
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
-| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer, trusted app-player playback and experimental GUI ZIP import using the validated importer; folder picker, trusted/authenticated opener and default activation pending | Design/import: none; default activation: SH-05 and SH-09 |
+| SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer, trusted app-player playback and experimental GUI ZIP/folder-path import using the validated importer; native folder picker, trusted/authenticated opener and default activation pending | Design/import: none; default activation: SH-05 and SH-09 |
 | SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
@@ -93,7 +93,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
-| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI folder/native picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP import shipped in Deliveries 7-9 and 20. |
+| 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | native folder picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP/folder-path import shipped in Deliveries 7-9, 20 and 33. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
@@ -1026,6 +1026,28 @@ Implemented as SH-07n:
   power-loss injection remain pending.
 
 SH-07 remains Partial.
+
+
+### Delivery 33: GUI extracted-folder path import, 2026-12-09
+
+Implemented as SH-01e:
+
+- Add authenticated `POST /api/import-folder` with a JSON absolute-path body,
+  existing Host/Origin/Fetch-Metadata/token checks, 4 KiB body bound and strict
+  field/type validation. Paths must be absolute, existing directories, not
+  symlinks, and outside the library in either direction.
+- Reuse the validated folder importer and standard budgets; cancellation,
+  staging cleanup and publication are unchanged. Import cleanup no longer
+  unlinks a library entry whose name matches a selected source folder.
+- Add a localized folder-path field/button to the GUI. This is an interim path
+  input, not a native folder picker.
+- Tests cover folder import, same-basename preservation, relative/missing/
+  inside-library rejection and framing. The suite is 254 Python tests and 34
+  Node contracts.
+- Native folder picker, trusted/authenticated opener, migration and default
+  data-only activation remain pending.
+
+SH-01 remains Partial.
 
 ## Target architecture decisions
 

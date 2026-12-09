@@ -198,6 +198,30 @@ class AppState:
             raise
         return self.status()
 
+    def start_folder_import(self, source):
+        try:
+            source = Path(source)
+            if not source.is_absolute() or source.is_symlink() or not source.is_dir():
+                raise AppError("Choose an existing extracted recording folder.", "invalidFolderPath")
+            resolved = source.resolve(strict=True)
+            library = self.library.resolve(strict=True)
+        except OSError:
+            raise AppError("Choose an existing extracted recording folder.", "invalidFolderPath") from None
+        if resolved == library or library in resolved.parents or resolved in library.parents:
+            raise AppError("Choose a folder outside the recordings library.", "invalidFolderPath")
+        with self.lock:
+            if self.job['state'] == 'running':
+                raise AppError('Please wait for the current operation to finish.', 'waitForOperation')
+            budget = Budget(self.import_limits)
+            self.job = {"state": "running", "operation": "import-folder", "job_id": secrets.token_hex(16),
+                        "cancel_requested": False, "can_extend": False,
+                        "message": "Importing the extracted folder...", "message_key": "importingPackage",
+                        "resources": 0}
+            self.control = budget
+            self.worker = Thread(target=self._work, args=("import-folder", resolved, None, None, budget), daemon=True)
+            self.worker.start()
+        return self.status()
+
     def begin_import(self):
         with self.lock:
             if self.job['state'] == 'running':
@@ -250,19 +274,20 @@ class AppState:
                     self.job["message_key"] = "downloading"
 
         try:
-            if action == "import":
+            if action in ("import", "import-folder"):
                 try:
                     identifier = import_recording(value, self.library, limits=budget.limits, budget=budget)
                     with self.lock:
                         self.job.update(state="done", id=identifier, issues=[],
                                         message_key="importComplete", message="The recording package is ready.")
                 finally:
-                    try:
-                        with StorageRoot(self.library) as storage:
-                            storage.unlink(Path(value).name)
-                    except (ArchiveError, OSError):
-                        pass
-                    self.import_temp = None
+                    if action == "import":
+                        try:
+                            with StorageRoot(self.library) as storage:
+                                storage.unlink(Path(value).name)
+                        except (ArchiveError, OSError):
+                            pass
+                        self.import_temp = None
             elif action == "download":
                 result = download(value, destination, resume=(destination / ".download-state.json").is_file(), progress=progress,
                                   network_policy=network_policy, budget=budget)
@@ -287,7 +312,7 @@ class AppState:
         except OperationCancelled as error:
             with self.lock:
                 self.job.update(state='cancelled', message=str(error),
-                                message_key='importCancelled' if action == 'import' else 'operationCancelled')
+                                message_key='importCancelled' if action in ('import', 'import-folder') else 'operationCancelled')
         except LimitExceeded as error:
             keys = {'bytes': 'limitBytes', 'resources': 'limitResources', 'depth': 'limitDepth',
                     'references': 'limitReferences', 'time': 'limitTime', 'space': 'limitSpace',
@@ -295,13 +320,13 @@ class AppState:
                     'paths': 'limitPaths', 'metadata': 'limitMetadata'}
             with self.lock:
                 self.job.update(state='error', message=str(error), message_key=keys.get(error.reason, 'operationFailed'),
-                                can_extend=action != 'import' and budget.limits != EXTENDED and error.reason in
+                                can_extend=action not in ('import', 'import-folder') and budget.limits != EXTENDED and error.reason in
                                 ('bytes', 'resources', 'depth', 'references', 'time', 'resourceSize'))
         except (ArchiveError, OSError) as error:
             message = str(error) if isinstance(error, ArchiveError) else "Could not save the recording. Check disk space and folder permissions."
             with self.lock:
                 self.job.update(state="error", message=message, issues=[message],
-                                message_key=("importFailed" if action == 'import' else "saveFailed")
+                                message_key=("importFailed" if action in ('import', 'import-folder') else "saveFailed")
                                 if isinstance(error, ArchiveError) else "storageFailed")
         except Exception:
             with self.lock:
@@ -484,6 +509,25 @@ class AppHandler(LocalRequestHandler):
     def do_HEAD(self):
         self.do_GET(head=True)
 
+    def import_folder(self):
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if (not 0 < size <= 4096 or self.headers.get('Transfer-Encoding') is not None
+                    or len(self.headers.get_all('Content-Length', [])) != 1
+                    or self.headers.get("Content-Type", "").split(";")[0] != "application/json"):
+                raise ValueError()
+            data = json.loads(self.read_body(size))
+            if not isinstance(data, dict) or set(data) != {"path"} or not isinstance(data["path"], str):
+                raise ValueError()
+            path = data["path"]
+            if not path or len(path) > 4096 or "\x00" in path:
+                raise ValueError()
+            self.reply(202, self.server.state.start_folder_import(path))
+        except (ValueError, UnicodeError):
+            self.reply(400, {"error": "Choose an extracted recording folder.", "error_key": "invalidFolderPath"})
+        except ArchiveError as error:
+            self.reply(getattr(error, "status", 409), {"error": str(error), "error_key": getattr(error, "key", "invalidFolderPath")})
+
     def import_package(self):
         state = self.server.state
         lengths = self.headers.get_all("Content-Length", [])
@@ -633,6 +677,9 @@ class AppHandler(LocalRequestHandler):
         route = urlsplit(self.path).path
         if route == "/api/import":
             self.import_package()
+            return
+        if route == "/api/import-folder":
+            self.import_folder()
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))

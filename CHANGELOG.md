@@ -85,6 +85,9 @@ Notable changes are recorded following Keep a Changelog.
 - Verify player-cache freshness through the held storage root and remove
   failed exclusive-create leaves with identity-checked cleanup. Full same-inode mutation and downstream player reads remain
   pending.
+- Add an authenticated GUI folder-path import that reuses the validated folder
+  importer, rejects unsafe/overlapping paths and preserves same-named library
+  entries. A native folder picker and trusted opener remain pending.
 - Clean exact crash-left work in archive `.transfer`, importer staging and
   current-sha player preparation under their owning locks; GUI upload orphans
   older than 24 hours are cleaned at startup. Receipts, resumable parts and

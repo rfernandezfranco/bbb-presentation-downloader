@@ -178,6 +178,8 @@ async function updateStatus() {
   byId('quit').disabled = busy || uploading;
   byId('import-button').disabled = busy || uploading;
   byId('import-file').disabled = busy || uploading;
+  byId('folder-button').disabled = busy || uploading;
+  byId('folder-path').disabled = busy || uploading;
   byId('progress-panel').hidden = state.state === 'idle';
   byId('progress-panel').setAttribute('data-state', state.state);
   byId('progress').hidden = !busy;
@@ -281,6 +283,26 @@ byId('import-form').addEventListener('submit', async event => {
   notice('');
   const file = byId('import-file').files?.[0];
   await uploadPackage(file);
+});
+byId('folder-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  notice('');
+  const path = byId('folder-path').value.trim();
+  if (!path) {
+    notice('invalidFolderPath');
+    return;
+  }
+  importing = true;
+  try {
+    await request('/api/import-folder', {path});
+    lastStatus = '';
+    await refreshStatus(true);
+  } catch (error) {
+    showError(error);
+  } finally {
+    importing = false;
+    await refreshStatus(true).catch(() => {});
+  }
 });
 byId('cancel-job').addEventListener('click', async () => {
   if (uploading) {

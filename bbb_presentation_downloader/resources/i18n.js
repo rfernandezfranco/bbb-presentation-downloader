@@ -3,6 +3,7 @@
 (() => {
   const messages = {
     en: {
+      folderPathLabel: 'Extracted folder path', importFolderAction: 'Import folder', folderPathHint: 'Enter the full path to an extracted recording folder.', invalidFolderPath: 'Choose an extracted recording folder.',
       cancelOperation: 'Cancel', cancelling: 'Cancelling…', retryLarger: 'Retry with larger limits',
       confirmLargerLimits: 'Allow up to 128 GiB, 50,000 resources and 48 hours for this operation only?\n\nIndividual media files may reach 64 GiB and other assets 256 MiB. At least 512 MiB of disk space must remain free. Continue only if you trust this recording and have enough space.',
       operationCancelled: 'Operation cancelled. Verified and partial files were preserved. Paste the same link to resume.',
@@ -34,7 +35,7 @@
       importHeading: 'Import a recording package',
       importLabel: 'Recording ZIP',
       importAction: 'Import ZIP',
-      importHint: 'Choose a data-only or legacy ZIP. Structure and integrity are checked and embedded launchers/player code are ignored, but the sender and authenticity are not verified. Extracted folders use the CLI.',
+      importHint: 'Choose a data-only or legacy ZIP. Structure and integrity are checked and embedded launchers/player code are ignored, but the sender and authenticity are not verified. Enter the full path to an extracted folder instead.',
       uploadingPackage: 'Uploading the recording package...',
       importingPackage: 'Validating the recording package...',
       importComplete: 'The recording package is ready in your library.',
@@ -75,6 +76,7 @@
       folderAccess: 'The folder or recording is not available. Check folder permissions and try again.',
     },
     es: {
+      folderPathLabel: 'Ruta de la carpeta extraída', importFolderAction: 'Importar carpeta', folderPathHint: 'Ingresá la ruta completa de una carpeta de grabación extraída.', invalidFolderPath: 'Elegí una carpeta de grabación extraída.',
       cancelOperation: 'Cancelar', cancelling: 'Cancelando…', retryLarger: 'Reintentar con límites mayores',
       confirmLargerLimits: '¿Permitir hasta 128 GiB, 50.000 recursos y 48 horas sólo para esta operación?\n\nCada archivo multimedia puede alcanzar 64 GiB y los demás recursos 256 MiB. Deben quedar al menos 512 MiB libres en el disco. Continuá sólo si confiás en esta grabación y tenés espacio suficiente.',
       operationCancelled: 'Operación cancelada. Se conservaron los archivos verificados y parciales. Pegá el mismo enlace para reanudar.',
@@ -106,7 +108,7 @@
       importHeading: 'Importar un paquete de grabación',
       importLabel: 'ZIP de grabación',
       importAction: 'Importar ZIP',
-      importHint: 'Elegí un ZIP de sólo datos o heredado. Se revisan la estructura y la integridad y se ignoran los lanzadores y el código del reproductor incluidos, pero no se verifican el remitente ni la autenticidad. Las carpetas extraídas se importan por la CLI.',
+      importHint: 'Elegí un ZIP de sólo datos o heredado. Se revisan la estructura y la integridad y se ignoran los lanzadores y el código del reproductor incluidos, pero no se verifican el remitente ni la autenticidad. Ingresá la ruta completa de una carpeta extraída.',
       uploadingPackage: 'Subiendo el paquete de grabación...',
       importingPackage: 'Validando el paquete de grabación...',
       importComplete: 'El paquete de grabación está listo en tu biblioteca.',
@@ -147,6 +149,7 @@
       folderAccess: 'La carpeta o grabación no está disponible. Revisá los permisos de la carpeta e intentá de nuevo.',
     },
     pt: {
+      folderPathLabel: 'Caminho da pasta extraída', importFolderAction: 'Importar pasta', folderPathHint: 'Digite o caminho completo de uma pasta de gravação extraída.', invalidFolderPath: 'Escolha uma pasta de gravação extraída.',
       cancelOperation: 'Cancelar', cancelling: 'Cancelando…', retryLarger: 'Tentar com limites maiores',
       confirmLargerLimits: 'Permitir até 128 GiB, 50.000 recursos e 48 horas somente para esta operação?\n\nCada arquivo de mídia pode chegar a 64 GiB e os outros recursos a 256 MiB. Pelo menos 512 MiB de espaço em disco devem permanecer livres. Continue somente se você confiar nesta gravação e tiver espaço suficiente.',
       operationCancelled: 'Operação cancelada. Os arquivos verificados e parciais foram preservados. Cole o mesmo link para continuar.',
@@ -178,7 +181,7 @@
       importHeading: 'Importar um pacote de gravação',
       importLabel: 'ZIP de gravação',
       importAction: 'Importar ZIP',
-      importHint: 'Escolha um ZIP somente de dados ou legado. A estrutura e a integridade são verificadas e os iniciadores/código do reprodutor incorporados são ignorados, mas o remetente e a autenticidade não são verificados. Pastas extraídas usam a CLI.',
+      importHint: 'Escolha um ZIP somente de dados ou legado. A estrutura e a integridade são verificadas e os iniciadores/código do reprodutor incorporados são ignorados, mas o remetente e a autenticidade não são verificados. Digite o caminho completo de uma pasta extraída.',
       uploadingPackage: 'Enviando o pacote de gravação...',
       importingPackage: 'Validando o pacote de gravação...',
       importComplete: 'O pacote de gravação está pronto na sua biblioteca.',

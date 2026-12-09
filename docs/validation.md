@@ -442,6 +442,21 @@ Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
 SH-07 remains Partial.
 
+## GUI extracted-folder path import
+
+Date: 2026-12-09. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **254 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- The authenticated `/api/import-folder` route imports an absolute extracted
+  folder through the validated importer, rejects relative/missing/symlinked/
+  inside-library paths, and preserves a same-named library entry. The GUI adds
+  a localized folder-path input; this is not a native picker.
+- Native folder picker, trusted/authenticated opener, Windows/macOS path
+  semantics and default data-only activation remain uncovered.
+
+SH-01 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

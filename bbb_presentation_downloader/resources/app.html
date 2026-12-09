@@ -34,10 +34,14 @@
     </section>
     <section class="import-panel" aria-labelledby="import-heading">
       <h2 id="import-heading" data-i18n="importHeading">Import a recording package</h2>
-      <p id="import-hint" class="hint" data-i18n="importHint">Choose a data-only or legacy ZIP. The package structure and integrity are checked, embedded launchers/player code are ignored, but the sender and authenticity are not verified. Extracted folders use the CLI.</p>
+      <p id="import-hint" class="hint" data-i18n="importHint">Choose a data-only or legacy ZIP. The package structure and integrity are checked, embedded launchers/player code are ignored, but the sender and authenticity are not verified. You can also import an extracted folder by entering its full path.</p>
       <form id="import-form">
         <label for="import-file" data-i18n="importLabel">Recording ZIP</label>
         <div class="input-row"><input id="import-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-describedby="import-hint"><button id="import-button" class="primary" type="submit" data-i18n="importAction">Import ZIP</button></div>
+      </form>
+      <form id="folder-form">
+        <label for="folder-path" data-i18n="folderPathLabel">Extracted folder path</label>
+        <div class="input-row"><input id="folder-path" type="text" autocomplete="off" spellcheck="false" aria-describedby="import-hint"><button id="folder-button" class="quiet" type="submit" data-i18n="importFolderAction">Import folder</button></div>
       </form>
     </section>
     <section class="library-panel" aria-labelledby="library-heading">
