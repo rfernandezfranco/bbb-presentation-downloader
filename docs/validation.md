@@ -457,6 +457,21 @@ Date: 2026-12-09. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
 SH-01 remains Partial.
 
+## Production release governance
+
+Date: 2026-12-09. Documentation-only SH-09f slice; no tag, release, deployment or
+workflow was created.
+
+- Defined approval roles, evidence-pack contents, SH-07 residual-risk acceptance,
+  retention periods, final independent review and tag/publication preconditions
+  in [release governance](release-governance.md).
+- Targeted workflow contract tests: **7 passed** (`python3.11 -B -m unittest
+  tests.test_workflows`).
+- Clarified that `SHA256SUMS` covers four payload files and that repository
+  settings are not enforced by the workflow.
+- SH-09 remains Partial; executing the governance and completing a production
+  release remain pending.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

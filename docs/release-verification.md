@@ -6,7 +6,9 @@ Releases are produced only by the tag workflow in
 artifacts with GitHub OIDC and Sigstore. No private signing key is stored in the
 repository.
 
-Release operations must configure a protected `release` environment with the
+Approval, residual-risk acceptance, retention and the final review gate are
+defined in [release governance](release-governance.md). Release operations must
+configure a protected `release` environment with the
 required reviewers, a tag ruleset that prevents moving or deleting `v*` tags,
 and immutable releases where available. The workflow does not verify those
 repository settings; operators must confirm them before tagging.
@@ -27,7 +29,7 @@ gh attestation verify release-dist/BBB-Presentation-Downloader.zip \
   --signer-workflow rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml \
   --source-ref refs/tags/vX.Y.Z --source-digest "$COMMIT_SHA"
 
-for asset in release-evidence/*; do
+for asset in release-dist/* release-evidence/*; do
   gh attestation verify "$asset" --repo rfernandezfranco/bbb-presentation-downloader \
     --signer-workflow rfernandezfranco/bbb-presentation-downloader/.github/workflows/release.yml \
     --source-ref refs/tags/vX.Y.Z --source-digest "$COMMIT_SHA"
@@ -38,13 +40,13 @@ Verify the attestation first. Only after it passes should you check the local
 checksums and release consistency:
 
 ```bash
-# Keep only the five files covered by SHA256SUMS in a separate directory.
+# Keep the five release files (four payloads plus SHA256SUMS) in a separate directory.
 (cd release-dist && sha256sum -c SHA256SUMS)
 python3 /path/to/repo/tools/package_app.py --verify release-dist
 ```
 
-The `SHA256SUMS` file covers the application, launcher ZIP, SBOM and build
-record. SCA reports and dependency evidence are separate attested release
+The `SHA256SUMS` file covers the four payload files: application, launcher ZIP,
+SBOM and build record. `SHA256SUMS` itself is not listed inside that file. SCA reports and dependency evidence are separate attested release
 assets. Do not use hashes or identities supplied only inside an artifact as the
 trust root; the expected repository, workflow path and tag are the external
 identity inputs.

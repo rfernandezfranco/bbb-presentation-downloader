@@ -322,7 +322,7 @@ Remaining risks include:
 - A tracked player lock, dependency inventory, fail-closed runtime/build SCA
   gates and independent CI rebuild evidence now exist, including Linux, macOS
   and Windows platform rebuilds (macOS/Windows use a Python patch-level
-  allowance). Production release governance remains.
+  allowance). Release governance is defined in [release governance](release-governance.md); executing it and completing final review remain.
 
 Builds should run in an isolated environment without secrets, package only an
 explicit tracked inventory, generate an SBOM, run periodic SCA, reproduce and

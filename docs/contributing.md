@@ -52,6 +52,9 @@ and license. The package writer itself uses only the standard library and does n
 network access, source extraction, player compilation, or an external build
 tool. Git is read for the local build record and required for `--require-clean`.
 
+Production release approval, evidence retention and the final review gate are
+defined in [release governance](release-governance.md).
+
 The packager preserves existing distributions. To rebuild, choose a new output
 directory with `--output-dir` or remove only your own previous build artifacts.
 The source/resource set must match `APPLICATION_FILES` in `tools/package_app.py`;

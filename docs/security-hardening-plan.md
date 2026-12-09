@@ -42,7 +42,7 @@ its data has been validated.
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
-| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
+| SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; release approval/retention/final-review governance defined in Delivery 34; execution of that governance and the production release remain pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
@@ -94,7 +94,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | native folder picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP/folder-path import shipped in Deliveries 7-9, 20 and 33. |
-| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
+| 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Execution of the defined release governance/final review remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
 
 Notes:
@@ -1048,6 +1048,22 @@ Implemented as SH-01e:
   data-only activation remain pending.
 
 SH-01 remains Partial.
+
+
+### Delivery 34: production release governance, 2026-12-09
+
+Implemented as SH-09f:
+
+- Add `docs/release-governance.md` defining roles, evidence pack, SH-07
+  residual-risk acceptance, retention, independent final review and tag
+  preconditions.
+- Explicitly separate governance from release authorization: no tag, release,
+  deployment, SH-01/SH-05 activation or workflow change is part of this slice.
+- Clarify that `SHA256SUMS` covers four payload files and that the workflow
+  cannot verify repository tag/immutable-release settings.
+- SH-09 remains Partial until a production release executes this governance and
+  the final review passes; `v0.0.0` remains non-production test evidence.
+
 
 ## Target architecture decisions
 

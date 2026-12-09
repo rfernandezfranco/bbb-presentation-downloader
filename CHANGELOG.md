@@ -85,6 +85,9 @@ Notable changes are recorded following Keep a Changelog.
 - Verify player-cache freshness through the held storage root and remove
   failed exclusive-create leaves with identity-checked cleanup. Full same-inode mutation and downstream player reads remain
   pending.
+- Define production release governance: approval roles, evidence pack, SH-07
+  residual acceptance, retention, final review and tag preconditions. This does
+  not authorize or create a release.
 - Add an authenticated GUI folder-path import that reuses the validated folder
   importer, rejects unsafe/overlapping paths and preserves same-named library
   entries. A native folder picker and trusted opener remain pending.
