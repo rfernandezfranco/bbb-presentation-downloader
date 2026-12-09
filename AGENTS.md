@@ -4,6 +4,28 @@ This file is mandatory for every task in this repository. It exists so the
 required workflow does not depend on chat memory. Follow it even when the task
 looks small, documentation-only, or mechanical.
 
+## Task Contract
+
+Before implementation, state the task contract in chat:
+
+- Goal.
+- In scope.
+- Out of scope.
+- Acceptance criteria.
+- Required tests and evidence.
+- Definition of done: every acceptance criterion is met and no residual remains.
+
+Do not start while scope is ambiguous. If new required work appears, stop and
+either expand the task with user approval or create a separate task. Never commit
+a partial result as if the task were complete.
+
+## Closure Gate
+
+A task is complete only when every acceptance criterion has executed evidence.
+A commit does not close a task by itself. Partial checkpoints require explicit
+user authorization and stay open. The final report must map criteria to evidence
+and list any residual work.
+
 ## Mandatory Hardening Workflow
 
 Every hardening task or slice must use this sequence:
