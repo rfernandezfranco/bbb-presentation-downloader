@@ -41,7 +41,7 @@ its data has been validated.
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
-| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup and hardlink-safe write opens; Windows ACL/junction, weak-filesystem detection, in-place writers and crash injection pending | None |
+| SH-07 Private storage and race-resistant filesystem access | P0 | Partial: private POSIX creation, verified read/serve/export/import, durable metadata, descriptor-rooted transfer/export/importer publication, rooted archive state/journal/generated/final-manifest publication, rooted exclusive download/import locks, rooted shared verify/pack/playback locks, rooted data-only cleanup and single-link read/write policy; Windows ACL/junction, weak-filesystem detection, in-place writers and crash injection pending | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; production release approval/retention pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
@@ -70,7 +70,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native cross-user and full browser recovery cases remain. |
-| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, hardlink/in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks and rooted data-only cleanup shipped in Deliveries 10 and 21-27. |
+| 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup and read-side single-link enforcement shipped in Deliveries 10 and 21-28. |
 | 9 | SH-01 Data-only archive format and trusted opener (remaining) | XL | GUI folder/native picker, trusted/authenticated opener, migration/UX, BBB matrix and independent review; V2 read path, app-player playback, CLI producer/importer and experimental GUI ZIP import shipped in Deliveries 7-9 and 20. |
 | 10 | SH-09 Reproducible and attestable supply chain | XL | Application packaging/SBOM/checksums, dependency evidence, SCA gates and CI shipped; keyless attestation validated with v0.0.0; local player rebuild reproducibility validated in Delivery 16; independent CI rebuild validated in Delivery 17 (run 47417909877); build-chain critical/high/low findings remediated and independent CI validated in Delivery 18 (run 47839266651); portable builder and Linux/macOS/Windows CI validated in Delivery 19 (run 47927811467). Production release approval/retention remains. |
 | 11 | SH-05 Supported and packaged runtime | XL+ | Signed bundles for Windows/macOS/Linux and x64/ARM64, notarization, secure updates, clean-machine tests, and patch cadence. |
@@ -903,6 +903,26 @@ Implemented as SH-07i:
 - Tests are green at 239 Python and 34 Node contracts. Windows ACL/junction,
   weak/removable/network filesystems, in-place writers and broader crash
   injection remain pending.
+
+SH-07 remains Partial.
+
+
+### Delivery 28: read-side single-link policy, 2026-12-08
+
+Implemented as SH-07j:
+
+- `open_regular`, `open_beneath` and `StorageRoot.open` now require regular
+  files with exactly one hard link, extending the writable-open policy to reads.
+  `file_identity` includes `st_nlink`, and path-based `file_lock` rejects
+  hardlinked lock leaves.
+- Library metadata loading uses `open_beneath` with a bounded read and identity
+  recheck. Recording verification, export, import sources, playback and hashes
+  inherit the single-link rejection.
+- Tests cover read/lock hardlink rejection with unchanged external inodes and
+  the existing write/publication policy. The suite is 240 Python tests and 34
+  Node contracts.
+- Same-inode in-place writers, Windows ACL/junction, weak filesystems, crash
+  injection and orphan cleanup remain pending.
 
 SH-07 remains Partial.
 

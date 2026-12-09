@@ -36,9 +36,9 @@ def file_lock(path, shared=False):
              | getattr(os, 'O_NONBLOCK', 0))
     descriptor = os.open(str(path), flags, 0o600)
     info = os.fstat(descriptor)
-    if not stat.S_ISREG(info.st_mode):
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         os.close(descriptor)
-        raise ArchiveError("A lock file must be a regular file.")
+        raise ArchiveError("A lock file must be a regular single-link file.")
     with os.fdopen(descriptor, "a+b") as stream:
         _lock_stream(stream, shared)
         current = path.stat()

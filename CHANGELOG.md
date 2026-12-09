@@ -69,6 +69,10 @@ Notable changes are recorded following Keep a Changelog.
   inventory and affected-directory fsync before the schema-2 manifest. Windows
   ACL/junction, weak filesystems, in-place writers and power-loss injection
   remain pending.
+- Extend the hardlink-safe writable policy to reads and locks: recording
+  verification, export, import sources, playback and hashes reject multiply
+  linked files; library metadata reads use rooted bounded reads. Same-inode
+  in-place writers, Windows and weak filesystems remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and

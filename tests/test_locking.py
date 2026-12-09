@@ -65,5 +65,22 @@ class LockingTests(unittest.TestCase):
                             self.fail("Rooted exclusive lock acquired twice")
 
 
+    def test_locks_reject_hardlinked_lock_files(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary) / "root"
+            root.mkdir()
+            target = Path(temporary) / "target"
+            target.write_bytes(b"keep")
+            os.link(target, root / "path.lock")
+            with self.assertRaises(ArchiveError):
+                with file_lock(root / "path.lock"):
+                    pass
+            with StorageRoot(root) as storage:
+                with self.assertRaises(ArchiveError):
+                    with file_lock_beneath(storage, "path.lock"):
+                        pass
+            self.assertEqual(target.read_bytes(), b"keep")
+
+
 if __name__ == "__main__":
     unittest.main()

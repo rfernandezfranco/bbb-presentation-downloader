@@ -51,7 +51,7 @@ def _open_directory(root, parts):
 
 
 def file_identity(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def open_regular(path):
@@ -62,8 +62,8 @@ def open_regular(path):
     descriptor = os.open(str(path), _read_flags())
     try:
         info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode):
-            raise ArchiveError('Only regular files can be read.')
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ArchiveError('Only regular single-link files can be read.')
         return os.fdopen(descriptor, 'rb'), info
     except BaseException:
         os.close(descriptor)
@@ -95,15 +95,16 @@ def open_beneath(root, relative):
                 raise ArchiveError('Data folders must not contain symbolic links.')
         try:
             with current.open('rb') as probe:
-                if not stat.S_ISREG(os.fstat(probe.fileno()).st_mode):
-                    raise ArchiveError('Only regular files can be read.')
+                probe_info = os.fstat(probe.fileno())
+                if not stat.S_ISREG(probe_info.st_mode) or probe_info.st_nlink != 1:
+                    raise ArchiveError('Only regular single-link files can be read.')
         except OSError:
             raise
         descriptor = os.open(str(current), _read_flags())
     try:
         info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode):
-            raise ArchiveError('Only regular files can be read.')
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ArchiveError('Only regular single-link files can be read.')
         return os.fdopen(descriptor, 'rb'), info
     except BaseException:
         os.close(descriptor)
@@ -251,8 +252,8 @@ class StorageRoot:
         try:
             descriptor = os.open(leaf, _read_flags(), dir_fd=parent)
             info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode):
-                raise ArchiveError('Only regular files can be read.')
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ArchiveError('Only regular single-link files can be read.')
             return os.fdopen(descriptor, 'rb')
         except BaseException:
             try:
@@ -313,6 +314,8 @@ class StorageRoot:
         digest = hashlib.sha256()
         with stream:
             before = os.fstat(stream.fileno())
+            if before.st_nlink != 1:
+                raise ArchiveError('Only regular single-link files can be read.')
             for block in iter(lambda: stream.read(1024 * 1024), b''):
                 if control:
                     control.check()

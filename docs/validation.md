@@ -355,6 +355,25 @@ weak/removable/network filesystems, in-place writer policy, hardlink policy for
 recording reads and power-loss injection at every boundary. SH-07 remains
 Partial.
 
+## Read-side single-link policy
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **241 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- `open_regular`, `open_beneath` and `StorageRoot.open` reject files with
+  `st_nlink != 1`; `file_identity` includes link count, and path-based
+  `file_lock` rejects hardlinked lock leaves. Library metadata reads use the
+  rooted bounded path with identity recheck.
+- Verification, pack, import sources, playback and file hashing inherit the
+  rejection. External hardlinked inodes remain unchanged in tests.
+- Same-inode in-place writers, Windows ACL/junction, weak filesystems, crash
+  injection and orphan cleanup remain uncovered.
+
+Not covered: Windows/macOS filesystem semantics, weak/removable/network
+filesystems, same-inode mutation after open, power-loss injection and orphan
+cleanup. SH-07 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

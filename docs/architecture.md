@@ -176,10 +176,12 @@ relative create/replace/link/unlink/stat/digest/JSON operations with `dir_fd`.
 Writable opens reject non-regular and multiply linked files before
 truncation/append; `pack` uses this root for its temporary ZIP and no-overwrite
 publication, and `Transfer` uses it for state/parts/receipts and final recording
-publication. Importer staging/publication, archive state/journal/initial manifest and
+publication. Importer staging/publication, archive state/journal/initial manifest,
 generated/final-manifest publication and data-only cleanup now use the rooted
-API on descriptor-capable POSIX; Windows fallback, weak filesystem detection,
-in-place writers and crash injection remain SH-07 work. Archive downloads use the exclusive `.download.lock`; verify, pack, GUI and CLI
+API on descriptor-capable POSIX. Recording-data reads through the storage primitives require regular single-link
+files; some legacy state/journal/receipt path reads remain outside this rule.
+Path/rooted locks reject hardlinked lock leaves. Windows fallback, weak
+filesystem detection, in-place writers and crash injection remain SH-07 work. Archive downloads use the exclusive `.download.lock`; verify, pack, GUI and CLI
 playback take the same lock shared on descriptor-capable POSIX. Imported
 snapshots are lockless immutable archives, and missing writer markers with
 download state fail closed. Windows/fallback shared-lock semantics, data-only

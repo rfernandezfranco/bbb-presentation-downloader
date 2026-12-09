@@ -33,7 +33,7 @@ from .paths import default_library, recording_folder
 from .player import ensure_player, player_hashes, player_inventory
 from .recording import parse_document
 from .server import PLAYBACK_IDLE_TIMEOUT, create_server, serve
-from .storage import mkdir_private, write_private
+from .storage import file_identity, mkdir_private, open_beneath, write_private
 from .transfer import confined
 
 
@@ -47,9 +47,13 @@ def _metadata_milliseconds(root, path):
 
 
 def _recording_details(folder):
-    metadata = confined(folder, "recording/metadata.xml")
-    with metadata.open("rb") as stream:
-        root = parse_document("metadata.xml", stream.read(16 * 1024 * 1024 + 1))
+    stream, info = open_beneath(folder, "recording/metadata.xml")
+    with stream:
+        body = stream.read(16 * 1024 * 1024 + 1)
+        after = os.fstat(stream.fileno())
+    if len(body) > 16 * 1024 * 1024 or file_identity(info) != file_identity(after):
+        raise ArchiveError("The recording metadata is unavailable or unsafe.")
+    root = parse_document("metadata.xml", body)
     title = root.findtext("meta/meetingName")
     start = _metadata_milliseconds(root, "start_time")
     started_at = None

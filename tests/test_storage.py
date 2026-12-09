@@ -131,3 +131,19 @@ class StorageTests(unittest.TestCase):
                 self.assertIn("link", entries)
                 self.assertNotIn("link/secret", entries)
                 self.assertFalse(entries["link"].st_mode & 0o170000 == 0o040000)
+
+
+    def test_read_primitives_reject_hardlinked_files(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "target"
+            target.write_bytes(b"external")
+            link = root / "link"
+            os.link(target, link)
+            with StorageRoot(root) as storage:
+                for opener in (open_regular, lambda path: open_beneath(root, "link")[0],
+                               lambda path: storage.open("link")):
+                    with self.subTest(opener=opener), self.assertRaises(ArchiveError):
+                        stream = opener(link)
+                        stream.close()
+            self.assertEqual(target.read_bytes(), b"external")
