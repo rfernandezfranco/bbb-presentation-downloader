@@ -332,6 +332,29 @@ Not covered: Windows ACL/junction and shared-lock semantics, macOS validation,
 data-only cleanup migration, weak/removable/network filesystems, in-place writer
 policy and power-loss injection. SH-07 remains Partial.
 
+## Rooted data-only cleanup
+
+Date: 2026-12-08. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **239 tests passed**, with no skips.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- `StorageRoot.listdir`/`walk` enumerate through the held directory descriptor
+  and report symlinks as leaves without descending them. `fsync_directory`
+  syncs affected parent directories best-effort.
+- Data-only cleanup removes symlinks, special files and out-of-contract files
+  through rooted unlink, inventories allowed files through rooted digest, and
+  validates output-root names/types. Affected directories are fsynced before the
+  schema-2 manifest is written.
+- Existing data-only cleanup, orphan inventory, resume and cancellation tests
+  pass; a rooted walk symlink regression test was added.
+- Windows/fallback traversal is not race-resistant; Windows ACL/junction, weak
+  filesystems, in-place writers and power-loss injection remain uncovered.
+
+Not covered: Windows ACL/junction/reparse-point behavior, macOS validation,
+weak/removable/network filesystems, in-place writer policy, hardlink policy for
+recording reads and power-loss injection at every boundary. SH-07 remains
+Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

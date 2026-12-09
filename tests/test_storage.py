@@ -114,3 +114,20 @@ class StorageTests(unittest.TestCase):
                 with self.assertRaises(ArchiveError):
                     storage.remove_tree("link/victim")
                 self.assertTrue((outside / "victim").is_file())
+
+
+    def test_rooted_walk_reports_symlinks_without_following(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "root"
+            outside = Path(temp) / "outside"
+            root.mkdir(); outside.mkdir()
+            (outside / "secret").write_bytes(b"outside")
+            (root / "real").mkdir()
+            (root / "real" / "file").write_bytes(b"inside")
+            (root / "link").symlink_to(outside)
+            with StorageRoot(root) as storage:
+                entries = dict(storage.walk(None))
+                self.assertIn("real/file", entries)
+                self.assertIn("link", entries)
+                self.assertNotIn("link/secret", entries)
+                self.assertFalse(entries["link"].st_mode & 0o170000 == 0o040000)

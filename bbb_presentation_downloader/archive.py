@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import stat
 import zipfile
 import zlib
 
@@ -351,43 +352,43 @@ def _download(source, output, player, player_files, state, progress, network_pol
 
     # Invalid downloaded files remain available for diagnosis, and are inventoried
     # without being mistaken for successfully parsed recording resources.
-    acquired = set(state["owned_files"])
-    files = [_entry(output, confined(recording, name), "recording", budget)
-             for name in sorted(scheduled) if "recording/" + name in acquired and confined(recording, name).is_file()]
     if data_only:
-        recording_root = confined(output, "recording")
-        listed = {entry["path"] for entry in files}
-        for path in recording_root.rglob("*"):
-            relative = path.relative_to(recording_root).as_posix()
-            if path.is_symlink():
-                try:
-                    path.unlink()
-                except OSError:
-                    raise ArchiveError("No se pudo eliminar un enlace simbólico fuera del contrato data-only.") from None
-                state["owned_files"].discard("recording/" + relative)
-                issues.add(relative + ": enlace simbólico fuera del contrato data-only")
+        files = []
+        affected = set()
+        for relative, info in storage.walk("recording", budget):
+            if not relative.startswith("recording/"):
                 continue
-            if not path.is_file():
-                continue
-            if not recording_data_name(relative):
-                try:
-                    path.unlink()
-                except OSError:
-                    raise ArchiveError("No se pudo eliminar un archivo fuera del contrato data-only.") from None
-                state["owned_files"].discard("recording/" + relative)
-                issues.add(relative + ": recurso fuera del contrato data-only")
-                continue
+            relative = relative[len("recording/"):]
             name = "recording/" + relative
-            if name not in listed:
-                entry = _entry(output, path, "recording", budget)
-                files.append(entry)
-                listed.add(entry["path"])
-        allowed_root = {".download-state.json", ".download.lock", ".download-ownership.jsonl",
-                        ".transfer", "manifest.json", "recording"}
-        for child in output.iterdir():
-            if child.name not in allowed_root:
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                    or not recording_data_name(relative)):
+                try:
+                    storage.unlink(name)
+                except (ArchiveError, OSError):
+                    raise ArchiveError("No se pudo eliminar un recurso fuera del contrato data-only.") from None
+                state["owned_files"].discard(name)
+                affected.add(name.rsplit("/", 1)[0])
+                issues.add(relative + (": enlace simbólico fuera del contrato data-only"
+                                       if stat.S_ISLNK(info.st_mode)
+                                       else ": recurso fuera del contrato data-only"))
+                continue
+            files.append(_rooted_entry(storage, name, "recording", budget))
+        allowed_root = {
+            ".download-state.json": stat.S_ISREG,
+            ".download.lock": stat.S_ISREG,
+            ".download-ownership.jsonl": stat.S_ISREG,
+            ".transfer": stat.S_ISDIR,
+            "manifest.json": stat.S_ISREG,
+            "recording": stat.S_ISDIR,
+        }
+        for name, info in storage.listdir(None, budget):
+            expected = allowed_root.get(name)
+            if expected is None or stat.S_ISLNK(info.st_mode) or not expected(info.st_mode):
                 raise ArchiveError("La salida data-only contiene una entrada raíz inesperada.")
-        files = [entry for entry in files if confined(output, entry["path"]).is_file()]
+        for parent in sorted(affected):
+            storage.fsync_directory(parent)
         if not files:
             raise ArchiveError("No data-only recording resources were saved.")
         manifest = {
@@ -406,6 +407,9 @@ def _download(source, output, player, player_files, state, progress, network_pol
             raise ArchiveError("The data-only manifest is invalid.") from None
         storage.write_json("manifest.json", manifest, budget, max_bytes=MAX_MANIFEST_BYTES)
         return manifest
+    acquired = set(state["owned_files"])
+    files = [_entry(output, confined(recording, name), "recording", budget)
+             for name in sorted(scheduled) if "recording/" + name in acquired and confined(recording, name).is_file()]
     for relative, original in player_files:
         budget.check()
         target_name = 'recording/' + relative

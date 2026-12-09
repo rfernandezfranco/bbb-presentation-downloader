@@ -70,7 +70,11 @@ exported payload, including player/runtime and manifest data. Members use
 ZIP_STORED, avoiding expensive recompression and highly compressed expansion
 bombs created by this exporter. ZIPs may be larger than older exports.
 Working files and recovery journals are excluded. Existing outputs are never
-overwritten; a failed or cancelled new ZIP is removed.
+overwritten; a failed or cancelled new ZIP is removed. Data-only cleanup walks
+the recording tree through the rooted no-follow API, removes symlinks/special
+files/out-of-contract files, inventories allowed files and fsyncs affected
+directories before writing the schema-2 manifest; fallback traversal is
+best-effort and does not claim weak-filesystem durability.
 Its total entry cap is the recording resource allowance plus 10,000 player
 entries, the current runtime module count, and five launcher/license entries.
 This check includes every entry regardless of its schema-1 kind label.

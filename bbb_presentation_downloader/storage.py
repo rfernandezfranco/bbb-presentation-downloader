@@ -163,6 +163,11 @@ def _descriptor_writes_supported():
             and os.link in os.supports_follow_symlinks)
 
 
+def _reparse(info):
+    flag = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+    return bool(flag and getattr(info, 'st_file_attributes', 0) & flag and not stat.S_ISLNK(info.st_mode))
+
+
 class StorageRoot:
     """Anchored, no-follow write access to an existing application-owned root."""
 
@@ -337,6 +342,99 @@ class StorageRoot:
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                     raise ArchiveError('Only regular single-link files can be chmodded.')
                 os.fchmod(descriptor, mode)
+            finally:
+                os.close(descriptor)
+        finally:
+            os.close(parent)
+
+    def listdir(self, relative=None, control=None):
+        if relative is None:
+            if self.descriptor is None:
+                path = self.path
+                info = path.lstat()
+                if stat.S_ISLNK(info.st_mode) or _reparse(info) or not stat.S_ISDIR(info.st_mode):
+                    raise ArchiveError('Unsafe storage path.')
+                names = sorted(os.listdir(path))
+                result = []
+                for name in names:
+                    if control:
+                        control.check()
+                    try:
+                        child = os.stat(path / name, follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if _reparse(child):
+                        raise ArchiveError('Unsafe storage path.')
+                    result.append((name, child))
+                return result
+            descriptor = os.open('.', _directory_flags(), dir_fd=self.descriptor)
+        else:
+            parent, leaf, fallback_parent = self._parent(relative)
+            if self.descriptor is None:
+                path = fallback_parent / leaf
+                info = path.lstat()
+                if stat.S_ISLNK(info.st_mode) or _reparse(info) or not stat.S_ISDIR(info.st_mode):
+                    raise ArchiveError('Unsafe storage path.')
+                names = sorted(os.listdir(path))
+                result = []
+                for name in names:
+                    if control:
+                        control.check()
+                    try:
+                        child = os.stat(path / name, follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if _reparse(child):
+                        raise ArchiveError('Unsafe storage path.')
+                    result.append((name, child))
+                return result
+            try:
+                descriptor = os.open(leaf, _directory_flags(), dir_fd=parent)
+            finally:
+                os.close(parent)
+        try:
+            result = []
+            for name in sorted(os.listdir(descriptor)):
+                if control:
+                    control.check()
+                try:
+                    info = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                result.append((name, info))
+            return result
+        finally:
+            os.close(descriptor)
+
+    def walk(self, relative=None, control=None):
+        pending = [relative] if relative is not None else [None]
+        while pending:
+            current = pending.pop()
+            for name, info in self.listdir(current, control):
+                if control:
+                    control.check()
+                child = name if current is None else current + '/' + name
+                yield child, info
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(child)
+
+    def fsync_directory(self, relative=None):
+        if self.descriptor is None:
+            fsync_directory(self.path if relative is None else self.path / relative)
+            return
+        if relative is None:
+            try:
+                os.fsync(self.descriptor)
+            except OSError:
+                pass
+            return
+        parent, leaf, _ = self._parent(relative)
+        try:
+            descriptor = os.open(leaf, _directory_flags(), dir_fd=parent)
+            try:
+                os.fsync(descriptor)
+            except OSError:
+                pass
             finally:
                 os.close(descriptor)
         finally:

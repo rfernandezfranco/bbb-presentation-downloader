@@ -65,6 +65,10 @@ Notable changes are recorded following Keep a Changelog.
   including read-only existing lock opens and lockless immutable imports.
   Windows shared-lock semantics, data-only cleanup and weak filesystems remain
   pending.
+- Migrate data-only cleanup to rooted no-follow enumeration, deletion,
+  inventory and affected-directory fsync before the schema-2 manifest. Windows
+  ACL/junction, weak filesystems, in-place writers and power-loss injection
+  remain pending.
 - Add localized in-app privacy and sharing guidance covering sensitive recording
   content, shared or synchronized folders, ZIP name metadata, local integrity
   versus signatures and authenticity, the executable legacy ZIP format, and
