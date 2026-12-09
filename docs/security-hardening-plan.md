@@ -37,7 +37,7 @@ its data has been validated.
 | Work item | Priority | Status | Depends on |
 | --- | --- | --- | --- |
 | SH-01 Data-only archive format and trusted opener | P0 | Partial: V2 read path, CLI data-only producer, CLI experimental importer, trusted app-player playback and experimental GUI ZIP/folder-path import using the validated importer; native folder picker, trusted/authenticated opener and default activation pending | Design/import: none; default activation: SH-05 and SH-09 |
-| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; native cross-user tests pending | None |
+| SH-02 Loopback capabilities and local-client isolation | P0 | Partial: GUI and playback capabilities; path-based lock helper now fails closed on denied opens; native cross-user harness, rooted lock ownership and access-file/library ownership checks pending | None |
 | SH-03 SSRF-safe origin, DNS, redirect, and proxy policy | P0 | Implemented; platform coverage pending | None |
 | SH-04 Aggregate budgets, cancellation, and free-space protection | P0 | Core implemented; broader coverage pending | Measurements from authorized samples |
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
@@ -1064,6 +1064,24 @@ Implemented as SH-09f:
 - SH-09 remains Partial until a production release executes this governance and
   the final review passes; `v0.0.0` remains non-production test evidence.
 
+
+
+### Delivery 35: path-based lock denial, 2026-12-09
+
+Implemented as SH-02a:
+
+- The path-based `file_lock` helper now maps permission/OS errors opening a lock
+  file to the existing fail-closed storage error instead of leaking a raw
+  `PermissionError`. Production lock paths already use `file_lock_beneath`,
+  which had this mapping.
+- Regression test covers denied lock opens. Owner-only access-file creation and
+  capability separation remain covered by existing tests.
+- The native two-user harness, cross-user API/playback probes, lock-leaf owner
+  checks, access-file ownership checks and private existing-root policy remain
+  pending. The current
+  environment has no passwordless privilege escalation for creating test users.
+
+SH-02 remains Partial.
 
 ## Target architecture decisions
 

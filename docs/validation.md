@@ -472,6 +472,19 @@ workflow was created.
 - SH-09 remains Partial; executing the governance and completing a production
   release remain pending.
 
+## Path-based lock denial
+
+Date: 2026-12-09. Linux, CPython 3.11.13.
+
+- Full Python suite: **255 tests passed**. Targeted locking suite: **5 tests
+  passed**.
+- A mocked denied open through the path-based `file_lock` helper raises the
+  application's fail-closed `ArchiveError` instead of leaking `PermissionError`.
+  Production lock paths already used the rooted helper's mapping.
+- Native two-user API/playback/access-file probes were not executed because the
+  environment has no passwordless privilege escalation for creating test users.
+  SH-02 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

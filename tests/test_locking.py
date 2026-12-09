@@ -4,6 +4,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+import errno
 
 from bbb_presentation_downloader.errors import ArchiveError
 from bbb_presentation_downloader.locking import file_lock, file_lock_beneath
@@ -64,6 +66,13 @@ class LockingTests(unittest.TestCase):
                         with file_lock_beneath(storage, "import.lock"):
                             self.fail("Rooted exclusive lock acquired twice")
 
+
+    def test_lock_denial_is_reported_as_a_storage_error(self):
+        with TemporaryDirectory() as temporary:
+            with patch("bbb_presentation_downloader.locking.os.open", side_effect=PermissionError(errno.EACCES, "denied")):
+                with self.assertRaises(ArchiveError):
+                    with file_lock(Path(temporary) / "denied.lock"):
+                        pass
 
     def test_locks_reject_hardlinked_lock_files(self):
         with TemporaryDirectory() as temporary:

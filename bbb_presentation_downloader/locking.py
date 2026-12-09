@@ -34,7 +34,10 @@ def file_lock(path, shared=False):
     flags = (os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
              | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_CLOEXEC', 0)
              | getattr(os, 'O_NONBLOCK', 0))
-    descriptor = os.open(str(path), flags, 0o600)
+    try:
+        descriptor = os.open(str(path), flags, 0o600)
+    except OSError:
+        raise ArchiveError("A lock file is unavailable or unsafe.") from None
     info = os.fstat(descriptor)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         os.close(descriptor)

@@ -85,6 +85,9 @@ Notable changes are recorded following Keep a Changelog.
 - Verify player-cache freshness through the held storage root and remove
   failed exclusive-create leaves with identity-checked cleanup. Full same-inode mutation and downstream player reads remain
   pending.
+- Fail closed in the path-based lock helper when a lock file cannot be opened,
+  instead of leaking a raw permission error; production lock paths already used
+  the rooted helper.
 - Define production release governance: approval roles, evidence pack, SH-07
   residual acceptance, retention, final review and tag preconditions. This does
   not authorize or create a release.
