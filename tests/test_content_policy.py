@@ -17,12 +17,15 @@ const accepted = [
   'audio/audio.webm', 'deskshare/deskshare.mp4', 'caption_es.vtt',
   'presentation/deskshare.png', 'presentation/a/slide-1.svg',
   'presentation/a/thumbnails/thumb-1.png', 'thumbnails/thumb-1.svg',
+  'polls.json', 'captions.json', 'caption_' + 'a'.repeat(64) + '.vtt',
 ];
 const rejected = [
   'https://example.invalid/x', '//example.invalid/x', '/metadata.xml', '\\evil',
   'presentation/../metadata.xml', 'presentation/%2e%2e/x', 'data:text/html,x',
   'blob:https://example.invalid/x', 'presentation/x.png?x=1', 'presentation/x.png#x',
   'presentation/x.exe', 'caption_../../x.vtt', '', null, 3,
+  'video/webcams.webm.html', 'video/evil.html', 'caption_../x.vtt',
+  'caption_' + 'a'.repeat(65) + '.vtt', 'polls.json?x', 'polls.json/..',
 ];
 const style = safeStyle('stroke:red;fill:none;stroke-width:4;fill:url(https://x);position:fixed;__proto__:x');
 const shape = safeTldrawShape({

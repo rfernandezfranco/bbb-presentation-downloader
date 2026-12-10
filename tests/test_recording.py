@@ -1,6 +1,8 @@
+import json
 import unittest
 
-from bbb_presentation_downloader.recording import RecordingSource, dependencies, parse_document
+from bbb_presentation_downloader.recording import (RecordingSource, dependencies, parse_document,
+                                                   recording_data_name)
 from bbb_presentation_downloader.errors import ArchiveError
 from tests.support import MEETING
 
@@ -73,6 +75,35 @@ class RecordingTests(unittest.TestCase):
             self.assertEqual(result.tag, "svg")
             with self.assertRaises(ArchiveError):
                 parse_document("shapes.svg", (prefix + declaration + ' [<!ENTITY x "boom">]><svg>&x;</svg>').encode(encoding))
+
+    def test_caption_poll_and_media_fixtures_reject_unsafe_references(self):
+        for locale in ("../es", "es/../x", "%2e%2e", "a" * 65, 3):
+            with self.subTest(locale=locale), self.assertRaises(ArchiveError):
+                dependencies("captions.json", json.dumps([{"locale": locale}]).encode())
+        local, external = dependencies(
+            "captions.json",
+            b'[{"locale":"es","url":"https://video.example.org/x.vtt?token=secret"}]')
+        self.assertEqual(local, {"caption_es.vtt"})
+        self.assertEqual(external, ["captions.json: recurso externo"])
+        local, external = dependencies(
+            "polls.json", b'[{"answers":[{"url":"presentation/demo/slide-1.png"}]}]')
+        self.assertEqual(local, {"presentation/demo/slide-1.png"})
+        self.assertEqual(external, [])
+        local, external = dependencies(
+            "polls.json", b'[{"answers":[{"url":"https://bad.example/x?token=secret"}]}]')
+        self.assertEqual(local, set())
+        self.assertEqual(external, ["polls.json: recurso externo"])
+        with self.assertRaises(ArchiveError):
+            dependencies("polls.json", b'{}')
+        with self.assertRaises(ArchiveError):
+            parse_document("caption_es.vtt", b"not a caption track")
+        self.assertEqual(parse_document("caption_es.vtt", b"WEBVTT\n\n<script>x</script>\n"),
+                         "WEBVTT\n\n<script>x</script>\n")
+        for name in ("video/webcams.webm", "audio/audio.webm", "deskshare/deskshare.mp4",
+                     "caption_es.vtt", "polls.json"):
+            self.assertTrue(recording_data_name(name))
+        for name in ("video/evil.exe", "caption_../x.vtt"):
+            self.assertFalse(recording_data_name(name))
 
     def test_caption_filenames_are_derived_without_urls(self):
         local, _ = dependencies("captions.json", b'[{"locale":"es-UY","localeName":"Espa\\u00f1ol"}]')

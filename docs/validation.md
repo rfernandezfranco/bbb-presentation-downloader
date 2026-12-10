@@ -502,6 +502,21 @@ Date: 2026-12-09. Linux, CPython 3.11.13, dedicated `bbb-iso-owner`/`bbb-iso-out
 
 SH-02 remains Partial.
 
+## Caption, poll and media fixtures
+
+Date: 2026-12-09. Linux, CPython 3.11.13 and Node.js 22.23.2.
+
+- Full Python suite: **258 run: 256 passed, 2 skipped**. The two native
+  cross-user tests skipped because the temporary test accounts were removed.
+- Direct frontend and i18n runs: **34 contracts passed**.
+- Added caption/poll/media parser and path-policy fixtures, including unsafe
+  locales, redacted external references, VTT header handling and filename
+  lookalikes.
+- Browser rendering assertions, malicious media fixtures, Trusted Types,
+  Firefox/Safari and real BBB remain uncovered.
+
+SH-06 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

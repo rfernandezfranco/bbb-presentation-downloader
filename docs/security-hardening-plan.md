@@ -43,7 +43,7 @@ its data has been validated.
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; release approval/retention/final-review governance defined in Delivery 34; execution of that governance and the production release remain pending | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; captions/polls/media fixtures, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media fixture and path-policy coverage added; browser assertions, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -89,7 +89,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer and SVG/TLdraw URL/style policy shipped in Deliveries 12-13; captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, SVG/TLdraw URL/style policy and caption/poll/media parser/path fixtures shipped in Deliveries 12-13 and 37; browser-rendered caption/poll assertions, malicious-media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native Linux cross-user probes shipped in Delivery 36; Windows/macOS native checks and full browser recovery remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
@@ -280,7 +280,7 @@ native local-attacker tests were not executed.
 
 ### Delivery 6: playback lifecycle and content, 2026-12-02
 
-Implemented as SH-06a:
+Implemented as SH-06c:
 
 - Playback servers use per-tab leases. The bootstrap sends a heartbeat every 20
   seconds and a release beacon on `pagehide`; a 5-second release grace absorbs
@@ -1099,6 +1099,23 @@ Implemented as SH-02b:
   Windows/macOS native checks and full browser recovery remain pending.
 
 SH-02 remains Partial.
+
+
+### Delivery 37: caption, poll and media fixture coverage, 2026-12-09
+
+Implemented as SH-06c:
+
+- Add parser/path regression coverage for caption locales and external URLs,
+  poll local/external references, VTT header handling, and media/caption/poll
+  filename policy.
+- Extend content-policy fixtures to accept exact media and 64-character caption
+  names while rejecting lookalikes, query/fragment/backslash paths and oversized
+  caption names.
+- This is fixture/unit coverage only. Poll/caption rendered-DOM assertions,
+  malicious media browser fixtures, Trusted Types, Firefox/Safari and real BBB
+  remain pending.
+
+SH-06 remains Partial.
 
 ## Target architecture decisions
 
