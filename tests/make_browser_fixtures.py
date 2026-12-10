@@ -52,6 +52,17 @@ def make(output, player):
                 b'<img src="data:image/png;base64,iVBORw0KGgo=" onerror="window.__sh06_xss=1">'
                 b'\n</body></html>'
             )
+            files["caption_es.vtt"] = (
+                b'WEBVTT\n\n00:00.000 --> 00:10.000\n'
+                b'Synthetic captions <img src=x onerror="window.__sh06_xss=1">\n'
+            )
+            files["polls.json"] = json.dumps([{
+                "id": "poll:1", "timestamp": 1, "type": "poll",
+                "question": "Synthetic poll <img src=x onerror=\"window.__sh06_xss=1\">",
+                "answers": [{"id": 0, "key": "Yes", "numVotes": 1},
+                            {"id": 1, "key": "No", "numVotes": 0}],
+                "responders": 1, "isQuiz": False, "showCorrectAnswer": False,
+            }]).encode()
             files["slides_new.xml"] = (
                 b'<popcorn><chattimeline in="1" name="Example" '
                 b'message="&lt;img src=&quot;data:image/png;base64,iVBORw0KGgo=&quot; '

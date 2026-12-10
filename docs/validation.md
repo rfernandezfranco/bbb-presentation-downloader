@@ -517,6 +517,22 @@ Date: 2026-12-09. Linux, CPython 3.11.13 and Node.js 22.23.2.
 
 SH-06 remains Partial.
 
+## Poll and caption browser fixture
+
+Date: 2026-12-10. Linux, Chrome headless, CPython 3.11.13.
+
+- Generated the sanitized fixture and ran:
+  `node tools/browser_smoke.mjs --archive ... --profile ... --output ... --python python3.11 --expect-content-policy --expect-sanitized`.
+- Browser smoke passed: poll question rendered as escaped text (React text node),
+  no injected elements/event attributes/sentinel, no external requests;
+  existing notes/chat/presentation checks passed.
+- A malicious-looking caption cue is present in the fixture, but caption track
+  activation/rendering is not asserted because the smoke exposed no loaded text
+  track. Browser-rendered caption assertions, Trusted Types, Firefox/Safari and
+  real BBB remain uncovered.
+
+SH-06 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

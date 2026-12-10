@@ -88,6 +88,8 @@ Notable changes are recorded following Keep a Changelog.
 - Fail closed in the path-based lock helper when a lock file cannot be opened,
   instead of leaking a raw permission error; production lock paths already used
   the rooted helper.
+- Add a poll text-escaping browser-smoke assertion and a malicious-looking
+  caption fixture for future caption track activation coverage.
 - Add caption, poll and media parser/path fixtures covering unsafe locales,
   redacted external references and filename lookalikes; browser rendering and
   malicious-media fixtures remain pending.

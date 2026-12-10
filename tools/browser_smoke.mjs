@@ -314,9 +314,21 @@ try {
         || chat.javascriptLinks || chat.injected !== undefined) {
       throw new Error('Chat sanitizer check failed: ' + JSON.stringify(chat));
     }
+    const poll = await evaluate(`(() => {
+      const questions = [...document.querySelectorAll('#chat .poll-question')];
+      const text = questions.map(node => node.textContent).join(' ');
+      const unsafe = questions.reduce((n, node) => n + node.querySelectorAll('img,script,style,iframe,object,embed').length
+        + [...node.querySelectorAll('*')].reduce((m, child) => m + [...child.attributes]
+          .filter(attribute => attribute.name.startsWith('on')).length, 0), 0);
+      return {text, count: questions.length, unsafe, injected: window.__sh06_xss};
+    })()`);
+    if (poll.count === 0 || !poll.text.includes('Synthetic poll <img')
+        || poll.unsafe || poll.injected !== undefined) {
+      throw new Error('Poll escaping check failed: ' + JSON.stringify(poll));
+    }
     const presentation = await evaluate("document.querySelector('#presentation') ? getComputedStyle(document.querySelector('#presentation')).display : 'missing'");
     if (presentation === 'none') throw new Error('Recording style escaped the sanitizer');
-    report.checks.push('malicious notes/chat sanitized, safe links scoped, UI remains visible');
+    report.checks.push('malicious notes/chat sanitized, poll text escaped, safe links scoped, UI remains visible');
   }
   if (options['expected-text']) {
     const text = JSON.stringify(options['expected-text']);
