@@ -559,6 +559,20 @@ Date: 2026-12-10. Linux, Chrome headless, CPython 3.11.13.
 
 SH-06 remains Partial.
 
+## Firefox browser smoke
+
+Date: 2026-12-10. Linux, Firefox 136.0, geckodriver, CPython 3.11.13.
+
+- Ran `node tools/browser_smoke_firefox.mjs --archive ... --profile ... --output ... --python python3.11`.
+- Firefox smoke passed: standalone player loaded, poll text escaped, caption cue
+  rendered inert, presentation visible, no sentinel and no external resource
+  requests reported by `performance` timing (not a network trace; an
+  auto-fetching external payload is still not exercised).
+- Headless Firefox reported `mediaReady=0`; media decode was not used as a pass
+  condition. Safari and real BBB remain uncovered.
+
+SH-06 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

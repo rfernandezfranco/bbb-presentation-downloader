@@ -11,7 +11,7 @@ Notable changes are recorded following Keep a Changelog.
   SVG/TLdraw URL/style validation and malicious browser fixtures. Record
   adaptation/override hashes in the player metadata and application pin.
   SVG/TLdraw URL/style policy and unsafe SVG/TLdraw fixtures are covered;
-  captions/polls/media fixtures, Trusted Types, Firefox/Safari, real BBB and
+  captions/polls/media fixtures, Trusted Types, Safari/full browser matrix, real BBB and
   independent/cross-platform player rebuild evidence remain pending.
 - Add deterministic application packaging with a byte-reproducible zipapp and
   launcher ZIP, SHA-256 release checksums, an SPDX SBOM for the application and
@@ -88,6 +88,8 @@ Notable changes are recorded following Keep a Changelog.
 - Fail closed in the path-based lock helper when a lock file cannot be opened,
   instead of leaking a raw permission error; production lock paths already used
   the rooted helper.
+- Add a Firefox WebDriver smoke for the sanitized fixture, covering poll
+  escaping, caption inertness and external-request detection.
 - Activate and assert the caption track in the Chrome browser smoke, including
   inert rendering of a malicious-looking cue.
 - Remove invalid media files after WebM/MP4 header validation rejects disguised

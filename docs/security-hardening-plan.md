@@ -43,7 +43,7 @@ its data has been validated.
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; release approval/retention/final-review governance defined in Delivery 34; execution of that governance and the production release remain pending | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media parser/path fixtures and poll text-escaping browser coverage added; caption UI activation, Trusted Types, Firefox/Safari and real BBB pending | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media parser/path fixtures and poll text-escaping browser coverage added; caption-track browser coverage and a Firefox smoke added; Trusted Types, Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -89,7 +89,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, SVG/TLdraw URL/style policy, caption/poll/media parser/path fixtures, poll text-escaping and caption-track browser coverage, and malformed-media rejection shipped in Deliveries 12-13 and 37-41; Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, SVG/TLdraw URL/style policy, caption/poll/media parser/path fixtures, poll text-escaping and caption-track browser coverage, malformed-media rejection and a Firefox smoke shipped in Deliveries 12-13 and 37-42; Trusted Types, Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native Linux cross-user probes shipped in Delivery 36; Windows/macOS native checks and full browser recovery remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
@@ -1162,6 +1162,20 @@ Implemented as SH-06f:
   elements, event attributes or sentinel, with zero external requests.
 - Browser smoke passed on headless Chrome. Trusted Types, Firefox/Safari and real
   BBB remain pending.
+
+SH-06 remains Partial.
+
+
+### Delivery 42: Firefox browser smoke, 2026-12-09
+
+Implemented as SH-06g:
+
+- Add `tools/browser_smoke_firefox.mjs`, a raw W3C WebDriver smoke using
+  Firefox/geckodriver against the sanitized fixture.
+- It verifies poll text escaping, caption cue inertness, presentation visibility,
+  sentinel absence and no resource-timing external requests. Media decode is
+  reported separately (`mediaReady`) because headless Firefox returned 0.
+- Chrome smoke remains unchanged. Safari and real BBB remain pending.
 
 SH-06 remains Partial.
 
