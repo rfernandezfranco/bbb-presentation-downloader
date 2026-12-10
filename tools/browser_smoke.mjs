@@ -58,7 +58,7 @@ try {
   const expectedAbsent = new Set(manifest.absent.map(name => dataPrefix + name));
   redact = value => String(value).split(capability).join('[redacted]');
   chrome = spawn(options.chrome || 'google-chrome', [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-component-update',
     '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
   ]);
@@ -119,7 +119,7 @@ try {
   });
   const evaluate = async expression => {
     const response = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
-    if (response.exceptionDetails) throw new Error('Page evaluation failed');
+    if (response.exceptionDetails) throw new Error('Page evaluation failed: ' + (response.exceptionDetails.exception?.description || response.exceptionDetails.text));
     return response.result.value;
   };
   const until = async (expression, timeout = 20000) => {
@@ -326,9 +326,46 @@ try {
         || poll.unsafe || poll.injected !== undefined) {
       throw new Error('Poll escaping check failed: ' + JSON.stringify(poll));
     }
+    await until(`(() => {
+      const video = document.querySelector('#webcams video');
+      const wrapper = video?.closest('.video-js') || document.querySelector('.video-js');
+      const player = [video?.player, wrapper?.player, wrapper?.player_]
+        .find(candidate => candidate && typeof candidate.textTracks === 'function');
+      if (!player) return false;
+      const track = Array.from(player.textTracks()).find(item => item.kind === 'captions' && item.language === 'es');
+      if (!track) return false;
+      track.mode = 'showing';
+      if (video.readyState >= 2 && video.currentTime < 1) video.currentTime = 1;
+      return track.mode === 'showing' && !!(track.cues && track.cues.length)
+        && !!(track.activeCues && track.activeCues.length);
+    })()`);
+    const captions = await evaluate(`(() => {
+      const video = document.querySelector('#webcams video');
+      const wrapper = video?.closest('.video-js') || document.querySelector('.video-js');
+      const player = [video?.player, wrapper?.player, wrapper?.player_]
+        .find(candidate => candidate && typeof candidate.textTracks === 'function');
+      const track = player ? Array.from(player.textTracks()).find(item => item.kind === 'captions' && item.language === 'es') : null;
+      const display = document.querySelector('.vjs-text-track-display');
+      const cueNode = display?.querySelector('.vjs-text-track-cue');
+      return {
+        text: Array.from(track?.cues || []).map(cue => cue.text).join(' '),
+        rendered: cueNode?.textContent || '',
+        active: !!(track?.activeCues && track.activeCues.length),
+        display: !!display,
+        injected: window.__sh06_xss,
+        images: display ? display.querySelectorAll('img,script,iframe,object,embed,svg,video,audio').length : -1,
+        handlers: display ? [...display.querySelectorAll('*')].reduce((count, node) => count
+          + [...node.attributes].filter(attribute => attribute.name.startsWith('on')).length, 0) : -1,
+      };
+    })()`);
+    if (captions.injected !== undefined || captions.images !== 0 || captions.handlers !== 0
+        || !captions.display || !captions.active || !captions.rendered.includes('Synthetic captions')
+        || !captions.text.includes('Synthetic captions') || !captions.text.includes('<img')) {
+      throw new Error('Caption safety check failed: ' + JSON.stringify(captions));
+    }
     const presentation = await evaluate("document.querySelector('#presentation') ? getComputedStyle(document.querySelector('#presentation')).display : 'missing'");
     if (presentation === 'none') throw new Error('Recording style escaped the sanitizer');
-    report.checks.push('malicious notes/chat sanitized, poll text escaped, safe links scoped, UI remains visible');
+    report.checks.push('malicious notes/chat sanitized, poll text escaped, caption cue inert, UI remains visible');
   }
   if (options['expected-text']) {
     const text = JSON.stringify(options['expected-text']);

@@ -526,9 +526,9 @@ Date: 2026-12-10. Linux, Chrome headless, CPython 3.11.13.
 - Browser smoke passed: poll question rendered as escaped text (React text node),
   no injected elements/event attributes/sentinel, no external requests;
   existing notes/chat/presentation checks passed.
-- A malicious-looking caption cue is present in the fixture, but caption track
-  activation/rendering is not asserted because the smoke exposed no loaded text
-  track. Browser-rendered caption assertions, Trusted Types, Firefox/Safari and
+- A malicious-looking caption cue is present in the fixture; caption track
+  activation and rendered-cue assertions were added later in Delivery 41. This
+  section records the poll-only milestone. Trusted Types, Firefox/Safari and
   real BBB remain uncovered.
 
 SH-06 remains Partial.
@@ -542,8 +542,20 @@ Date: 2026-12-09. Linux, CPython 3.11.13.
   WebM/MP4, an HTML body containing `ftyp`, empty WebM, a valid MP4 and an MP4
   with a leading free box. Invalid media leaves an incomplete download with no
   retained file; valid MP4 is accepted.
-- Browser caption activation, Trusted Types, Firefox/Safari and real BBB remain
-  uncovered.
+- Trusted Types, Firefox/Safari and real BBB remain uncovered.
+
+SH-06 remains Partial.
+
+## Caption track browser assertion
+
+Date: 2026-12-10. Linux, Chrome headless, CPython 3.11.13.
+
+- Generated the sanitized fixture and ran the browser smoke with
+  `--expect-content-policy --expect-sanitized`.
+- Browser smoke passed: the video.js `es` caption track was activated, its cue
+  was parsed, and the rendered cue remained inert with no active elements,
+  event attributes, sentinel or external requests.
+- Trusted Types, Firefox/Safari and real BBB remain uncovered.
 
 SH-06 remains Partial.
 

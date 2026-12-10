@@ -89,7 +89,7 @@ SH-12 is excluded because it requires a separate architecture and authorization.
 | 2 | SH-10 Bounded local HTTP service (remaining) | M | Per-client rate and failure policy remains deferred because loopback peers share one address; service hygiene, shutdown, fingerprinting, and bounded playback verification shipped in Delivery 4. |
 | 3 | SH-03 Platform coverage | M | The network policy is implemented; validate real Windows/macOS behavior and proxy-required environments. |
 | 4 | SH-04 Broader coverage | M | Budgets and cancellation exist; add legitimate large samples, real low-space filesystems, abrupt termination, and native platform checks. |
-| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, SVG/TLdraw URL/style policy, caption/poll/media parser/path fixtures and poll text-escaping browser coverage shipped in Deliveries 12-13, 37-38; browser-rendered caption assertions, malicious-media fixtures, Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
+| 5 | SH-06 Playback content and lifecycle hardening (remaining) | L | Notes/chat sanitizer, SVG/TLdraw URL/style policy, caption/poll/media parser/path fixtures, poll text-escaping and caption-track browser coverage, and malformed-media rejection shipped in Deliveries 12-13 and 37-41; Trusted Types, Firefox/Safari, real BBB and reproducible player rebuild remain. |
 | 6 | SH-08 Strict schemas, canonical paths, and parser limits | M/L | Complete schemas, canonical Unicode/case/bidi identity, XML/JSON/TLdraw bounds, and fuzzing. |
 | 7 | SH-02 Playback capability (remaining) | M | Capability, handoff, data isolation, private CLI access file, idle/release lifecycle and a four-player limit shipped in Deliveries 5-6; native Linux cross-user probes shipped in Delivery 36; Windows/macOS native checks and full browser recovery remain. |
 | 8 | SH-07 Private storage and race-resistant filesystem access | L/XL | Windows ACLs/junctions, in-place writer semantics, weak-filesystem detection and broader crash injection; POSIX verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication, rooted shared/exclusive locks, rooted data-only cleanup, read-side single-link enforcement, archive crash-temporary recovery and rooted player/upload/launch writes, crash work cleanup and rooted player-cache freshness verification shipped in Deliveries 10 and 21-32. |
@@ -1147,6 +1147,21 @@ Implemented as SH-06e:
   downloads remain incomplete with no retained file.
 - Browser caption activation, Trusted Types, Firefox/Safari and real BBB remain
   pending.
+
+SH-06 remains Partial.
+
+
+### Delivery 41: caption track browser assertion, 2026-12-09
+
+Implemented as SH-06f:
+
+- Browser smoke now resolves the video.js player, activates the `es` caption
+  track and waits for parsed cues instead of inspecting the native `<video>`
+  text-track list.
+- The sanitized fixture's caption cue renders as inert text: no `<img>`/active
+  elements, event attributes or sentinel, with zero external requests.
+- Browser smoke passed on headless Chrome. Trusted Types, Firefox/Safari and real
+  BBB remain pending.
 
 SH-06 remains Partial.
 

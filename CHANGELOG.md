@@ -88,10 +88,13 @@ Notable changes are recorded following Keep a Changelog.
 - Fail closed in the path-based lock helper when a lock file cannot be opened,
   instead of leaking a raw permission error; production lock paths already used
   the rooted helper.
+- Activate and assert the caption track in the Chrome browser smoke, including
+  inert rendering of a malicious-looking cue.
 - Remove invalid media files after WebM/MP4 header validation rejects disguised
   or empty content, and keep valid MP4 signatures accepted.
 - Add a poll text-escaping browser-smoke assertion and a malicious-looking
-  caption fixture for future caption track activation coverage.
+  caption fixture; caption track activation is covered by the later smoke
+  assertion.
 - Add caption, poll and media parser/path fixtures covering unsafe locales,
   redacted external references and filename lookalikes; browser rendering and
   malicious-media fixtures remain pending.
