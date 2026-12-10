@@ -13,7 +13,7 @@ const options = Object.fromEntries(process.argv.slice(2).reduce((pairs, item, in
   return pairs;
 }, []));
 if (!options.archive || !options.profile || !options.output) {
-  throw new Error('Usage: node tools/browser_smoke.mjs --archive DIR --profile NEW_DIR --output REPORT.json [--python python3.11] [--chrome google-chrome]');
+  throw new Error('Usage: node tools/browser_smoke.mjs --archive DIR --profile NEW_DIR --output REPORT.json [--python python3.11] [--chrome google-chrome] [--probe-trusted-types]');
 }
 const root = path.resolve(options.archive);
 const profile = path.resolve(options.profile);
@@ -25,6 +25,7 @@ await mkdir(profile, { recursive: false });
 const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
 let server, chrome, socket;
 let redact = value => String(value);
+let trustedTypesInjected = false;
 const report = { playerRevision: manifest.player.revision, serverVersion: manifest.server_version,
   checks: [], exceptions: [], externalRequests: 0, failedResources: [], loadingFailures: [],
   securityErrors: 0, securityMessages: [], passed: false };
@@ -106,6 +107,23 @@ try {
       if (!event.canceled && event.errorText !== 'net::ERR_ABORTED') {
         report.loadingFailures.push({ type: event.type, reason: redact(event.blockedReason || event.errorText) });
       }
+    } else if (message.method === 'Fetch.requestPaused') {
+      const paused = message.params;
+      void (async () => {
+        try {
+          const headers = paused.responseHeaders || [];
+          const filtered = headers.filter(header => !['content-length', 'content-encoding']
+            .includes(header.name.toLowerCase()));
+          filtered.push({ name: 'Content-Security-Policy', value: "require-trusted-types-for 'script'" });
+          const responseBody = await call('Fetch.getResponseBody', { requestId: paused.requestId });
+          await call('Fetch.fulfillRequest', { requestId: paused.requestId,
+            responseCode: paused.responseStatusCode, responseHeaders: filtered,
+            body: responseBody.base64Encoded ? responseBody.body : Buffer.from(responseBody.body).toString('base64') });
+          trustedTypesInjected = true;
+        } catch (_) {
+          await call('Fetch.continueRequest', { requestId: paused.requestId }).catch(() => {});
+        }
+      })();
     } else if (message.method === 'Page.loadEventFired') {
       loadEvents++;
       for (const resolve of loadWaiters.splice(0)) resolve();
@@ -130,10 +148,23 @@ try {
     }
     throw new Error('Page did not reach the expected playback state');
   };
+  if (options['probe-trusted-types']) {
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+      globalThis.__ttViolations = [];
+      document.addEventListener('securitypolicyviolation', event => {
+        globalThis.__ttViolations.push({directive: event.effectiveDirective,
+          disposition: event.disposition, blocked: event.blockedURI,
+          source: event.sourceFile, line: event.lineNumber});
+      });
+    })()` });
+  }
   await call('Runtime.enable');
   await call('Page.enable');
   await call('Network.enable');
   await call('Log.enable');
+  if (options['probe-trusted-types']) {
+    await call('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] });
+  }
   await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   for (let attempt = 0; ; attempt++) {
     try {
@@ -381,9 +412,26 @@ try {
   if (failedFonts) throw new Error('One or more fonts failed to load');
   const screenshot = await call('Page.captureScreenshot', { format: 'png' });
   await writeFile(reportPath.replace(/\.json$/, '') + '.png', Buffer.from(screenshot.data, 'base64'));
+  if (options['probe-trusted-types']) {
+    report.trustedTypes = await evaluate(`(() => {
+      const violations = (globalThis.__ttViolations || []).map(item => ({...item,
+        source: item.source ? String(item.source).split('access=')[0] : item.source}));
+      return {supported: !!window.trustedTypes, injected: ${trustedTypesInjected},
+        enforced: violations.some(item => /Trusted/i.test(item.directive)), violations};
+    })()`);
+  }
   report.passed = report.exceptions.length === 0 && report.externalRequests === 0 && report.failedResources.length === 0
     && report.loadingFailures.length === 0 && report.securityErrors === 0;
 } catch (error) {
+  if (options['probe-trusted-types']) {
+    const violations = report.securityMessages.filter(message => message.includes('Trusted')).map(redact);
+    report.trustedTypes = {
+      supported: null,
+      injected: trustedTypesInjected,
+      enforced: violations.length > 0,
+      violations,
+    };
+  }
   report.failure = redact(error.message);
 } finally {
   socket?.close();

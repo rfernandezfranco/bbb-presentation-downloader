@@ -573,6 +573,24 @@ Date: 2026-12-10. Linux, Firefox 136.0, geckodriver, CPython 3.11.13.
 
 SH-06 remains Partial.
 
+## Trusted Types feasibility probe
+
+Date: 2026-12-10. Linux, Chrome 151 headless, CPython 3.11.13.
+
+- Ran the Chrome smoke with `--probe-trusted-types`. The probe injects
+  `require-trusted-types-for 'script'` into the document response without
+  changing production CSP.
+- Enforcement reached the page: the smoke recorded **6 TrustedHTML assignment
+  violations** on the synthetic fixture and playback did not reach the expected
+  state. This is not a passing player result; it is evidence that strict Trusted
+  Types needs player changes. A default-policy/allowlist route was not tested.
+- Baseline without the probe passed. Full Python suite: **261 run: 259 passed,
+  2 skipped**; frontend/i18n: **34 passed**.
+- Decision: defer strict Trusted Types enforcement. Safari and real BBB remain
+  uncovered.
+
+SH-06 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

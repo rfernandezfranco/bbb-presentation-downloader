@@ -88,6 +88,9 @@ Notable changes are recorded following Keep a Changelog.
 - Fail closed in the path-based lock helper when a lock file cannot be opened,
   instead of leaking a raw permission error; production lock paths already used
   the rooted helper.
+- Add a Trusted Types feasibility probe; strict enforcement on the synthetic
+  fixture emits six TrustedHTML violations, so enforcement is deferred pending
+  player changes.
 - Add a Firefox WebDriver smoke for the sanitized fixture, covering poll
   escaping, caption inertness and external-request detection.
 - Activate and assert the caption track in the Chrome browser smoke, including

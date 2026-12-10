@@ -43,7 +43,7 @@ its data has been validated.
 | SH-05 Supported and packaged runtime policy | P0 | Partial: runtime branch gate | SH-01 format contract, not default activation |
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; release approval/retention/final-review governance defined in Delivery 34; execution of that governance and the production release remain pending | SH-01 format contract and SH-05 package definition, not their activation |
-| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media parser/path fixtures and poll text-escaping browser coverage added; caption-track browser coverage and a Firefox smoke added; Trusted Types, Safari and real BBB pending | SH-02 |
+| SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media parser/path fixtures and poll text-escaping browser coverage added; caption-track browser coverage and a Firefox smoke added; Trusted Types feasibility probed (blocked by pinned-player TrustedHTML violations), Safari and real BBB pending | SH-02 |
 | SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
@@ -1176,6 +1176,23 @@ Implemented as SH-06g:
   sentinel absence and no resource-timing external requests. Media decode is
   reported separately (`mediaReady`) because headless Firefox returned 0.
 - Chrome smoke remains unchanged. Safari and real BBB remain pending.
+
+SH-06 remains Partial.
+
+
+### Delivery 43: Trusted Types feasibility, 2026-12-09
+
+Implemented as SH-06h as a non-production probe:
+
+- Chrome smoke gained `--probe-trusted-types`, injecting
+  `require-trusted-types-for 'script'` on the document response via CDP Fetch
+  interception without changing production CSP.
+- With strict enforcement, the pinned player stopped before playback and
+  emitted six `TrustedHTML` assignment violations on the synthetic fixture.
+  Strict Trusted Types is not viable for the current player bundle without
+  player overrides/rebuild; a default-policy/allowlist route was not evaluated.
+- Decision: defer production Trusted Types enforcement; keep the probe as
+  evidence. Safari and real BBB remain pending.
 
 SH-06 remains Partial.
 
