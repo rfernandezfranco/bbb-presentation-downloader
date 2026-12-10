@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from html.parser import HTMLParser
 import json
+import math
 from pathlib import Path
 import posixpath
 import re
@@ -115,6 +116,84 @@ def safe_relative(path):
     return path
 
 
+_JSON_CONSTANT = object()
+
+
+def _reject_json_constant(value):
+    raise ValueError("JSON constants are not allowed.")
+
+
+def _bounded_json(value, depth=0, state=None):
+    if state is None:
+        state = {"nodes": 0}
+    state["nodes"] += 1
+    if state["nodes"] > 50000 or depth > 32:
+        raise ArchiveError("La estructura JSON es demasiado compleja.")
+    if isinstance(value, str):
+        if len(value.encode("utf-8")) > 8192:
+            raise ArchiveError("Un valor JSON es demasiado largo.")
+    elif isinstance(value, list):
+        for item in value:
+            _bounded_json(item, depth + 1, state)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or len(key.encode("utf-8")) > 256:
+                raise ArchiveError("Una clave JSON no es válida.")
+            _bounded_json(item, depth + 1, state)
+
+
+def _validate_caption_document(value):
+    if not isinstance(value, list) or len(value) > 256:
+        raise ArchiveError("La lista de subtítulos no es válida.")
+    locales = set()
+    for track in value:
+        if not isinstance(track, dict):
+            raise ArchiveError("Una pista de subtítulos no es válida.")
+        locale = track.get("locale")
+        if not isinstance(locale, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", locale):
+            raise ArchiveError("Idioma de subtítulos inválido.")
+        folded = locale.casefold()
+        if folded in locales:
+            raise ArchiveError("Hay pistas de subtítulos duplicadas.")
+        locales.add(folded)
+        for key in ("localeName", "url"):
+            if key in track and not isinstance(track[key], str):
+                raise ArchiveError("Una pista de subtítulos no es válida.")
+
+
+def _validate_poll_document(value):
+    if not isinstance(value, list) or len(value) > 5000:
+        raise ArchiveError("La lista de encuestas no es válida.")
+    for poll in value:
+        if not isinstance(poll, dict):
+            raise ArchiveError("Una encuesta no es válida.")
+        answers = poll.get("answers")
+        if answers is not None:
+            if not isinstance(answers, list) or len(answers) > 256:
+                raise ArchiveError("Las respuestas de una encuesta no son válidas.")
+            for answer in answers:
+                if not isinstance(answer, dict):
+                    raise ArchiveError("Una respuesta de encuesta no es válida.")
+                if "key" in answer and not isinstance(answer["key"], str):
+                    raise ArchiveError("Una respuesta de encuesta no es válida.")
+                if "numVotes" in answer:
+                    votes = answer["numVotes"]
+                    if isinstance(votes, bool) or not isinstance(votes, int) or votes < 0:
+                        raise ArchiveError("Los votos de una encuesta no son válidos.")
+        for key in ("id", "type", "question"):
+            if key in poll and not isinstance(poll[key], str):
+                raise ArchiveError("Una encuesta no es válida.")
+        for key in ("timestamp", "responders"):
+            if key in poll:
+                number = poll[key]
+                if (isinstance(number, bool) or not isinstance(number, (int, float))
+                        or not math.isfinite(number) or number < 0):
+                    raise ArchiveError("Un valor numérico de encuesta no es válido.")
+        for key in ("isQuiz", "showCorrectAnswer"):
+            if key in poll and not isinstance(poll[key], bool):
+                raise ArchiveError("Una encuesta no es válida.")
+
+
 def parse_document(name, body):
     if len(body) > MAX_DOCUMENT_BYTES:
         raise ArchiveError("Documento demasiado grande.")
@@ -129,10 +208,16 @@ def parse_document(name, body):
                 raise ArchiveError("El servidor devolvió un documento diferente al esperado.")
             return root
         if suffix == "json":
-            result = json.loads(body)
+            result = json.loads(body, parse_constant=_reject_json_constant)
             expected = dict if name in ("tldraw.json", "presentation_text.json") else list
             if name in DOCUMENTS and not isinstance(result, expected):
                 raise ArchiveError("Estructura JSON de grabación no reconocida.")
+            if name in ("captions.json", "polls.json"):
+                _bounded_json(result)
+                if name == "captions.json":
+                    _validate_caption_document(result)
+                else:
+                    _validate_poll_document(result)
             return result
         text = body.decode("utf-8-sig")
         if suffix == "vtt" and not text.startswith("WEBVTT"):

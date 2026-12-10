@@ -44,7 +44,7 @@ its data has been validated.
 | SH-07 Private storage and race-resistant filesystem access | P0 | Partial: POSIX/Linux scope hardened (private creation, verified reads/serve/export/import, durable metadata, rooted transfer/export/importer/archive publication and locks, single-link policy, crash work cleanup, rooted player-cache freshness verification). Residual scope explicitly deferred: weak/removable/network filesystem detection, full same-inode mutation, downstream path-based player reads, user-destination pack partials, power-loss injection, lock-scoped upload cleanup and legacy player staging. Windows ACL/junction and macOS are outside the current platform scope. SH-11 shared-storage detection remains blocked by the weak-filesystem item. | None |
 | SH-09 Reproducible, signed, auditable supply chain | P0 | Partial: inventory, reproducible application packaging, app/player/assets SBOM, checksums, tracked player lock/dependencies, SCA gates, CI, keyless release attestation validated with test tag v0.0.0, local player rebuild reproducibility, independent CI rebuild validated for the pre-SH-09d and SH-09d pins, plus build-chain critical/high/low cleanup; a portable Linux/macOS/Windows workflow validated in run 47927811467; release approval/retention/final-review governance defined in Delivery 34; execution of that governance and the production release remain pending | SH-01 format contract and SH-05 package definition, not their activation |
 | SH-06 Playback content and lifecycle hardening | P1 | Partial: lifecycle, headers, inert content, notes/chat sanitizer, SVG/TLdraw URL/style policy and override provenance; caption/poll/media parser/path fixtures and poll text-escaping browser coverage added; caption-track browser coverage and a Firefox smoke added; Trusted Types feasibility probed (blocked by pinned-player TrustedHTML violations), Safari and real BBB pending | SH-02 |
-| SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation | SH-04 shared budget primitives |
+| SH-08 Strict schemas, canonical paths, and complexity limits | P1 | Partial: manifest validation; bounded caption/poll JSON shape validation added; broader schemas, canonical Unicode/case/bidi identity, parser fuzzing and XML/TLdraw bounds pending | SH-04 shared budget primitives |
 | SH-10 Bounded local HTTP service | P2 | Partial: service hygiene and bounded playback verification; per-client rate/failure limits deferred | SH-02, SH-06 |
 | SH-11 Privacy UX and operational guidance | P2 | Partial: localized guidance and ZIP warning; detection and retention pending | SH-01, SH-07 |
 | SH-12 Hosted-edition architecture | Deferred | Not started | All local P0 items; separate authorization |
@@ -1195,6 +1195,24 @@ Implemented as SH-06h as a non-production probe:
   evidence. Safari and real BBB remain pending.
 
 SH-06 remains Partial.
+
+
+### Delivery 44: bounded caption and poll JSON validation, 2026-12-09
+
+Implemented as SH-08a:
+
+- Add shared JSON depth/node/string bounds and reject NaN/Infinity
+  (including positive overflow such as `1e309`).
+- Validate `captions.json` as a bounded list of objects with unique safe locales
+  and string `localeName`/`url`; validate `polls.json` as a bounded list with
+  optional answer/type/timestamp/vote fields checked when present.
+- Keep unknown fields for BBB compatibility; no exact-key schema yet.
+- Tests cover valid full caption/poll fixtures, duplicate/invalid locales,
+  malformed poll answers and non-finite values. These checks are download-time
+  only; importer/play revalidation, exact-key schemas, canonical identity and
+  fuzzing remain pending.
+
+SH-08 remains Partial.
 
 ## Target architecture decisions
 

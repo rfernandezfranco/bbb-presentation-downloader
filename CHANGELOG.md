@@ -91,6 +91,8 @@ Notable changes are recorded following Keep a Changelog.
 - Add a Trusted Types feasibility probe; strict enforcement on the synthetic
   fixture emits six TrustedHTML violations, so enforcement is deferred pending
   player changes.
+- Add bounded caption/poll JSON validation with duplicate-locale and finite-number
+  checks.
 - Add a Firefox WebDriver smoke for the sanitized fixture, covering poll
   escaping, caption inertness and external-request detection.
 - Activate and assert the caption track in the Chrome browser smoke, including

@@ -591,6 +591,20 @@ Date: 2026-12-10. Linux, Chrome 151 headless, CPython 3.11.13.
 
 SH-06 remains Partial.
 
+## Bounded caption and poll JSON validation
+
+Date: 2026-12-10. Linux, CPython 3.11.13.
+
+- Full Python suite: **264 run: 262 passed, 2 skipped**.
+- Added bounded JSON validation for caption and poll documents, including
+  duplicate locale rejection, finite-number checks (including `1e309`) and
+  answer shape checks. Full synthetic caption/poll fixtures are accepted.
+- Validation is download-time only; importer/play revalidation, broader schemas,
+  canonical Unicode/case/bidi identity, XML/TLdraw bounds and fuzzing remain
+  uncovered.
+
+SH-08 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

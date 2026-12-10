@@ -105,6 +105,52 @@ class RecordingTests(unittest.TestCase):
         for name in ("video/evil.exe", "caption_../x.vtt"):
             self.assertFalse(recording_data_name(name))
 
+    def test_caption_and_poll_json_schemas_are_bounded(self):
+        parse_document("captions.json", b'[]')
+        parse_document("captions.json", b'[{"locale":"es-UY","localeName":"Espa\u00f1ol"}]')
+        parse_document("polls.json", b'[]')
+        parse_document("polls.json", b'[{"question":"Q","answers":[]}]')
+        for body in (b'{}', b'[null]', b'[{"locale":"../x"}]', b'[{"locale":"es"},{"locale":"ES"}]',
+                     b'[{"locale":"es","localeName":3}]'):
+            with self.subTest(body=body), self.assertRaises(ArchiveError):
+                parse_document("captions.json", body)
+        for body in (b'{}', b'[null]', b'[{"answers":{}}]', b'[{"answers":[null]}]',
+                     b'[{"answers":[{"numVotes":-1}]}]', b'[{"isQuiz":1}]',
+                     b'[{"timestamp":NaN}]', b'[{"timestamp":1e309}]',
+                     b'[{"responders":1e9999}]'):
+            with self.subTest(body=body), self.assertRaises(ArchiveError):
+                parse_document("polls.json", body)
+
+    def test_json_depth_cardinality_and_string_bounds(self):
+        deep = b'[{"locale":"es","x":' + b'[' * 34 + b'0' + b']' * 34 + b'}]'
+        with self.assertRaises(ArchiveError):
+            parse_document("captions.json", deep)
+        with self.assertRaises(ArchiveError):
+            parse_document("captions.json", json.dumps(
+                [{"locale": "es"}] * 257).encode())
+        with self.assertRaises(ArchiveError):
+            parse_document("polls.json", json.dumps(
+                [{"answers": [{}] * 257}]).encode())
+        with self.assertRaises(ArchiveError):
+            parse_document("polls.json", json.dumps(
+                [{"question": "x" * 8193}]).encode())
+
+    def test_full_caption_and_poll_fixtures_are_accepted(self):
+        captions = json.dumps([
+            {"locale": "es", "localeName": "Espa\u00f1ol", "url": "captions/es.vtt"},
+            {"locale": "es-UY", "localeName": "Espa\u00f1ol (UY)"},
+        ]).encode()
+        parse_document("captions.json", captions)
+        polls = json.dumps([{
+            "id": "poll:1", "timestamp": 1, "type": "poll", "question": "Synthetic poll",
+            "answers": [{"id": 0, "key": "Yes", "numVotes": 1},
+                        {"id": 1, "key": "No", "numVotes": 0}],
+            "responders": 1, "isQuiz": False, "showCorrectAnswer": False,
+        }]).encode()
+        parse_document("polls.json", polls)
+        dependencies("captions.json", captions)
+        dependencies("polls.json", polls)
+
     def test_caption_filenames_are_derived_without_urls(self):
         local, _ = dependencies("captions.json", b'[{"locale":"es-UY","localeName":"Espa\\u00f1ol"}]')
         self.assertEqual(local, {"caption_es-UY.vtt"})
