@@ -17,7 +17,7 @@ from .limits import Budget, CHUNK, STANDARD
 from .locking import file_lock_beneath
 from .manifest import DATA_CONTRACT, MAX_ENTRIES, MAX_MANIFEST_BYTES, SUPPORTED_DATA_CONTRACTS, unique_object, validate_manifest
 from .paths import default_library
-from .recording import recording_data_name, safe_relative
+from .recording import DOCUMENTS, MAX_DOCUMENT_BYTES, parse_document, recording_data_name, safe_relative
 from .storage import StorageRoot, file_identity, mkdir_private, open_beneath, open_regular
 
 
@@ -103,6 +103,21 @@ def _copy(root, relative, storage, destination, entry, budget):
         raise ArchiveError("The recording data does not match its manifest.")
 
 
+def _validate_documents(storage, staging, entries, budget):
+    for entry in entries:
+        relative = entry["path"][len("recording/"):]
+        if relative not in DOCUMENTS:
+            continue
+        if entry["size"] > MAX_DOCUMENT_BYTES:
+            raise ArchiveError("The recording package contains an oversized document.")
+        budget.check()
+        with storage.open(staging + "/" + entry["path"]) as stream:
+            body = stream.read(MAX_DOCUMENT_BYTES + 1)
+        if len(body) > MAX_DOCUMENT_BYTES:
+            raise ArchiveError("The recording package contains an oversized document.")
+        parse_document(relative, body)
+
+
 def _folder(source, storage, staging, budget):
     for path in source.rglob("*"):
         budget.check()
@@ -114,6 +129,7 @@ def _folder(source, storage, staging, budget):
     for entry in entries:
         budget.check()
         _copy(source, entry["path"], storage, staging + "/" + entry["path"], entry, budget)
+    _validate_documents(storage, staging, entries, budget)
     normalized = _normalized(manifest, entries)
     storage.write_json(staging + "/manifest.json", normalized, budget,
                        max_bytes=MAX_MANIFEST_BYTES)
@@ -228,6 +244,7 @@ def _zip(stream, size, storage, staging, budget):
                     except (ArchiveError, OSError):
                         pass
                     raise ArchiveError("The recording data does not match its manifest.")
+            _validate_documents(storage, staging, entries, budget)
             normalized = _normalized(manifest, entries)
             storage.write_json(staging + "/manifest.json", normalized, budget,
                                max_bytes=MAX_MANIFEST_BYTES)

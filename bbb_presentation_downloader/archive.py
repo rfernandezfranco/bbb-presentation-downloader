@@ -23,7 +23,8 @@ from .manifest import DATA_CONTRACT, MAX_MANIFEST_BYTES, unique_object, validate
 from .network import NetworkPolicy
 from .storage import (StorageRoot, file_identity, mkdir_private,
                       open_beneath, open_regular)
-from .recording import DOCUMENTS, MEDIA, RecordingSource, dependencies, parse_document, recording_data_name
+from .recording import (DOCUMENTS, MAX_DOCUMENT_BYTES, MEDIA, RecordingSource, dependencies,
+                        parse_document, recording_data_name)
 from .transfer import Transfer, confined, file_hash
 
 
@@ -587,7 +588,23 @@ def verify_playback_data(root, manifest, snapshots=None):
             info, digest = _hash_beneath(root, entry["path"])
             if info.st_size != entry["size"] or digest != entry["sha256"]:
                 errors.append(name + ": contenido ausente o modificado")
-            elif snapshots is not None:
+                continue
+            if name in DOCUMENTS:
+                if entry["size"] > MAX_DOCUMENT_BYTES:
+                    errors.append(name + ": documento demasiado grande")
+                    continue
+                stream, current = open_beneath(root, entry["path"])
+                with stream:
+                    body = stream.read(MAX_DOCUMENT_BYTES + 1)
+                    after = os.fstat(stream.fileno())
+                if (len(body) > MAX_DOCUMENT_BYTES
+                        or file_identity(info) != file_identity(current)
+                        or file_identity(current) != file_identity(after)):
+                    errors.append(name + ": documento modificado")
+                    continue
+                parse_document(name, body)
+                info = after
+            if snapshots is not None:
                 snapshots[name] = file_identity(info)
         except (ArchiveError, OSError):
             errors.append(name + ": contenido ausente o modificado")

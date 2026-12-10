@@ -13,7 +13,7 @@ from bbb_presentation_downloader.archive import download, load_manifest, pack, p
 from bbb_presentation_downloader.errors import ArchiveError, OperationCancelled
 from bbb_presentation_downloader.limits import Budget, Limits
 from bbb_presentation_downloader.importer import import_recording
-from bbb_presentation_downloader.app import AppState
+from bbb_presentation_downloader.app import AppError, AppState
 from tests.support import MEETING, recording_server
 
 
@@ -112,6 +112,46 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(ArchiveError):
             import_recording(source, self.library)
         self.assertEqual(list(self.library.glob("Recording-*")), [])
+
+    def test_import_revalidates_declared_documents(self):
+        source, _ = self.fixture(data_only=True)
+        body = b'[{"locale":"es","x":' + b'[' * 34 + b'0' + b']' * 34 + b'}]'
+        (source / "recording/captions.json").write_bytes(body)
+        manifest_path = source / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["files"] = [entry for entry in manifest["files"] if entry["path"] != "recording/captions.json"]
+        manifest["files"].append({"path": "recording/captions.json", "size": len(body),
+                                  "sha256": hashlib.sha256(body).hexdigest(), "kind": "recording"})
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaises(ArchiveError):
+            import_recording(source, self.library)
+        self.assertEqual(list(self.library.glob("Recording-*")), [])
+
+    def test_playback_rejects_tampered_declared_document(self):
+        source, _ = self.fixture(data_only=True)
+        body = b'[{"locale":"es"}]'
+        (source / "recording/captions.json").write_bytes(body)
+        manifest_path = source / "manifest.json"
+        source_manifest = json.loads(manifest_path.read_text())
+        source_manifest["files"] = [entry for entry in source_manifest["files"] if entry["path"] != "recording/captions.json"]
+        source_manifest["files"].append({"path": "recording/captions.json", "size": len(body),
+                                         "sha256": hashlib.sha256(body).hexdigest(), "kind": "recording"})
+        manifest_path.write_text(json.dumps(source_manifest))
+        identifier = import_recording(source, self.library)
+        folder, manifest = self.assert_imported_data_only(identifier)
+        body = b'[{"locale":"es","x":' + b'[' * 34 + b'0' + b']' * 34 + b'}]'
+        path = folder / "recording/captions.json"
+        path.write_bytes(body)
+        entry = next(item for item in manifest["files"] if item["path"] == "recording/captions.json")
+        entry["size"] = len(body)
+        entry["sha256"] = hashlib.sha256(body).hexdigest()
+        (folder / "manifest.json").write_text(json.dumps(manifest))
+        state = AppState(self.library)
+        try:
+            with self.assertRaises(AppError):
+                state.playback(identifier)
+        finally:
+            state.close()
 
     def test_maps_zip_metadata_errors(self):
         _, source = self.fixture(data_only=True)

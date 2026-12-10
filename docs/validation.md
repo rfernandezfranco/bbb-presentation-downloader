@@ -599,8 +599,20 @@ Date: 2026-12-10. Linux, CPython 3.11.13.
 - Added bounded JSON validation for caption and poll documents, including
   duplicate locale rejection, finite-number checks (including `1e309`) and
   answer shape checks. Full synthetic caption/poll fixtures are accepted.
-- Validation is download-time only; importer/play revalidation, broader schemas,
-  canonical Unicode/case/bidi identity, XML/TLdraw bounds and fuzzing remain
+- Delivery 45 adds importer/play revalidation; broader schemas, canonical
+  Unicode/case/bidi identity, XML/TLdraw bounds and fuzzing remain uncovered.
+
+SH-08 remains Partial.
+
+## Import and playback document revalidation
+
+Date: 2026-12-10. Linux, CPython 3.11.13.
+
+- Full Python suite: **266 run: 264 passed, 2 skipped**.
+- Import rejects a hash-consistent but structurally invalid declared document
+  before publication. Playback rejects a tampered declared document after
+  manifest hashes are updated to match.
+- Broader schemas, canonical identity, fuzzing and XML/TLdraw bounds remain
   uncovered.
 
 SH-08 remains Partial.
