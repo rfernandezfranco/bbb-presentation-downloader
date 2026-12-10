@@ -533,6 +533,20 @@ Date: 2026-12-10. Linux, Chrome headless, CPython 3.11.13.
 
 SH-06 remains Partial.
 
+## Malformed media rejection and cleanup
+
+Date: 2026-12-09. Linux, CPython 3.11.13.
+
+- Full Python suite: **261 run: 259 passed, 2 skipped** (native cross-user
+  accounts removed). Targeted archive tests passed for HTML/SVG disguised as
+  WebM/MP4, an HTML body containing `ftyp`, empty WebM, a valid MP4 and an MP4
+  with a leading free box. Invalid media leaves an incomplete download with no
+  retained file; valid MP4 is accepted.
+- Browser caption activation, Trusted Types, Firefox/Safari and real BBB remain
+  uncovered.
+
+SH-06 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

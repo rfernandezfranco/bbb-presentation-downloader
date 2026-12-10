@@ -167,6 +167,35 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn("tldraw", result["capabilities"])
         self.assertIn("layout", result["capabilities"])
 
+    def test_media_disguised_as_html_or_empty_is_removed(self):
+        for name, body in (("video/webcams.webm", b"<html><script>alert(1)</script></html>"),
+                           ("video/webcams.webm", b""),
+                           ("deskshare/deskshare.mp4", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+                           ("deskshare/deskshare.mp4", b"<html><body>ftyp</body></html>")):
+            with self.subTest(name=name, body=body):
+                if self.output.exists():
+                    shutil.rmtree(self.output)
+                files = dict(FILES, **{name: body})
+                with recording_server(files) as (origin, _):
+                    result = self.fetch(origin)
+                self.assertEqual(result["status"], "incomplete")
+                self.assertFalse((self.output / "recording" / name).exists())
+
+    def test_valid_mp4_signature_is_accepted(self):
+        files = dict(FILES, **{"deskshare/deskshare.mp4": b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00\x00\x00\x00\x08"})
+        with recording_server(files) as (origin, _):
+            result = self.fetch(origin)
+        self.assertEqual(result["status"], "complete", result["issues"])
+        self.assertTrue((self.output / "recording/deskshare/deskshare.mp4").is_file())
+
+    def test_mp4_with_leading_free_box_is_accepted(self):
+        free = b"\x00\x00\x00\x54free" + b"\x00" * 76
+        files = dict(FILES, **{"deskshare/deskshare.mp4": free + b"\x00\x00\x00\x10ftypmp42\x00\x00\x00\x00"})
+        with recording_server(files) as (origin, _):
+            result = self.fetch(origin)
+        self.assertEqual(result["status"], "complete", result["issues"])
+        self.assertTrue((self.output / "recording/deskshare/deskshare.mp4").is_file())
+
     def test_active_screenshare_requires_matching_media(self):
         files = dict(FILES, **{"deskshare.xml": b'<recording><event start_timestamp="1" stop_timestamp="5" /></recording>'})
         with recording_server(files) as (origin, _):

@@ -1134,6 +1134,22 @@ Implemented as SH-06d:
 
 SH-06 remains Partial.
 
+
+### Delivery 40: malformed media rejection, 2026-12-09
+
+Implemented as SH-06e:
+
+- Archive validation now parses the MP4 top-level box chain (allowing leading
+  free/skip boxes), checks WebM EBML magic, removes invalid media, discards its
+  ownership entry and reports the issue.
+- Regression tests cover HTML/SVG disguised as WebM/MP4, an HTML body containing
+  `ftyp`, empty WebM, a valid MP4 and an MP4 with a leading free box. Invalid
+  downloads remain incomplete with no retained file.
+- Browser caption activation, Trusted Types, Firefox/Safari and real BBB remain
+  pending.
+
+SH-06 remains Partial.
+
 ## Target architecture decisions
 
 ### Recording package version 2

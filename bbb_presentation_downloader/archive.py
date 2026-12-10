@@ -355,10 +355,32 @@ def _download(source, output, player, player_files, state, progress, network_pol
                         depth = depths[name] + 1
                         pending.extend((ref, depth) for ref in budget.discover(sorted(local), depth))
                         issues.update(external)
-                    elif name.endswith((".mp4", ".webm")):
-                        with path.open("rb") as stream:
-                            signature = stream.read(64)
-                        if not (signature.startswith(b"\x1aE\xdf\xa3") or b"ftyp" in signature):
+                    elif name.lower().endswith((".mp4", ".webm")):
+                        with storage.open("recording/" + name) as stream:
+                            prefix = stream.read(MiB)
+                        if name.lower().endswith(".webm"):
+                            valid_media = prefix.startswith(b"\x1aE\xdf\xa3") and len(prefix) >= 4
+                        else:
+                            valid_media = False
+                            offset = 0
+                            while offset + 8 <= len(prefix):
+                                size = int.from_bytes(prefix[offset:offset + 4], "big")
+                                kind = prefix[offset + 4:offset + 8]
+                                if kind == b"ftyp":
+                                    valid_media = True
+                                    break
+                                if size < 8:
+                                    break
+                                offset += size
+                        if not valid_media:
+                            try:
+                                storage.unlink("recording/" + name)
+                                parent = name.rsplit("/", 1)[0] if "/" in name else ""
+                                if parent:
+                                    storage.fsync_directory("recording/" + parent)
+                            except (ArchiveError, OSError):
+                                raise ArchiveError("No se pudo eliminar un medio no válido.") from None
+                            state["owned_files"].discard("recording/" + name)
                             raise ArchiveError("La respuesta no tiene una cabecera de medio reconocida.")
                     found[name] = path
                 except OperationStopped as error:
@@ -395,8 +417,8 @@ def _download(source, output, player, player_files, state, progress, network_pol
         if isinstance(value, str) and re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:-[a-zA-Z0-9.]+)?", value):
             version = value
 
-    # Invalid downloaded files remain available for diagnosis, and are inventoried
-    # without being mistaken for successfully parsed recording resources.
+    # Invalid downloaded files are removed during validation; the manifest records
+    # the issue without inventorying rejected bytes.
     if data_only:
         files = []
         affected = set()
