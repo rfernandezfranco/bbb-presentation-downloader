@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-from .recording import recording_data_name, safe_relative
+from .recording import path_identity, recording_data_name, safe_relative
 
 
 MAX_ENTRIES = 100000
@@ -73,7 +73,7 @@ def _validate_v1(value):
         safe_relative(name)
         if any(unicodedata.category(char).startswith('C') for char in name):
             raise ValueError('Control character in path')
-        identity = unicodedata.normalize('NFC', name).casefold()
+        identity = path_identity(name)
         parents = {identity[:index] for index, char in enumerate(identity) if char == '/'}
         if identity in seen or identity in directories or parents & seen:
             raise ValueError('Aliased or conflicting path')
@@ -142,7 +142,7 @@ def _validate_v2(value):
             raise ValueError('Unexpected data path')
         if Path(relative).suffix.lower() in EXECUTABLE_SUFFIXES:
             raise ValueError('Executable file in data inventory')
-        identity = unicodedata.normalize('NFC', name).casefold()
+        identity = path_identity(name)
         parents = {identity[:index] for index, char in enumerate(identity) if char == '/'}
         if identity in seen or identity in directories or parents & seen:
             raise ValueError('Aliased or conflicting path')

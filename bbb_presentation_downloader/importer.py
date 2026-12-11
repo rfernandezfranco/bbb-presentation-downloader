@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 import secrets
 import stat
-import unicodedata
 import zipfile
 import zlib
 
@@ -17,12 +16,12 @@ from .limits import Budget, CHUNK, STANDARD
 from .locking import file_lock_beneath
 from .manifest import DATA_CONTRACT, MAX_ENTRIES, MAX_MANIFEST_BYTES, SUPPORTED_DATA_CONTRACTS, unique_object, validate_manifest
 from .paths import default_library
-from .recording import DOCUMENTS, MAX_DOCUMENT_BYTES, parse_document, recording_data_name, safe_relative
+from .recording import DOCUMENTS, MAX_DOCUMENT_BYTES, parse_document, path_identity, recording_data_name, safe_relative
 from .storage import StorageRoot, file_identity, mkdir_private, open_beneath, open_regular
 
 
 def _identity(name):
-    return unicodedata.normalize("NFC", name).casefold()
+    return path_identity(name)
 
 
 def _selected(manifest):

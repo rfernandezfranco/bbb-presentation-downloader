@@ -129,13 +129,13 @@ class Budget:
                     self.sockets.pop(key)[1].close()
 
     def discover(self, names, depth):
-        from .recording import safe_relative
+        from .recording import path_identity, safe_relative
         result = []
         with self.lock:
             for name in names:
                 self.check()
                 safe_relative(name)
-                identity = unicodedata.normalize('NFC', name).casefold()
+                identity = path_identity(name)
                 if identity in self.names:
                     if self.names[identity] != name:
                         self.fail('paths')

@@ -153,6 +153,23 @@ class ImportTests(unittest.TestCase):
         finally:
             state.close()
 
+    def test_zip_import_revalidates_declared_documents(self):
+        source, _ = self.fixture(data_only=True)
+        body = b'[{"locale":"es","x":' + b'[' * 34 + b'0' + b']' * 34 + b'}]'
+        (source / "recording/captions.json").write_bytes(body)
+        manifest_path = source / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["files"] = [entry for entry in manifest["files"] if entry["path"] != "recording/captions.json"]
+        manifest["files"].append({"path": "recording/captions.json", "size": len(body),
+                                  "sha256": hashlib.sha256(body).hexdigest(), "kind": "recording"})
+        manifest_path.write_text(json.dumps(manifest))
+        archive = self.root / "revalidate.zip"
+        pack(source, archive)
+        with self.assertRaises(ArchiveError):
+            import_recording(archive, self.library)
+        self.assertEqual(list(self.library.glob("Recording-*")), [])
+        self.assertEqual(list(self.library.glob(".import-*")), [])
+
     def test_maps_zip_metadata_errors(self):
         _, source = self.fixture(data_only=True)
         for error in (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid"), NotImplementedError()):

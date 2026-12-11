@@ -91,6 +91,8 @@ Notable changes are recorded following Keep a Changelog.
 - Add a Trusted Types feasibility probe; strict enforcement on the synthetic
   fixture emits six TrustedHTML violations, so enforcement is deferred pending
   player changes.
+- Centralize canonical Unicode path identity and reject bidi/C1 controls in
+  recording paths.
 - Revalidate declared recording documents during import and playback.
 - Add bounded caption/poll JSON validation with duplicate-locale and finite-number
   checks.

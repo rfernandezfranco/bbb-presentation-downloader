@@ -2,7 +2,7 @@ import json
 import unittest
 
 from bbb_presentation_downloader.recording import (RecordingSource, dependencies, parse_document,
-                                                   recording_data_name)
+                                                   path_identity, recording_data_name, safe_relative)
 from bbb_presentation_downloader.errors import ArchiveError
 from tests.support import MEETING
 
@@ -51,6 +51,18 @@ class RecordingTests(unittest.TestCase):
         local, external = dependencies("external_videos.json", b'[{"external_video_url":"https://video.example.org/watch?v=example&token=secret"}]')
         self.assertEqual(local, set())
         self.assertEqual(external, ["external_videos.json: recurso externo"])
+
+    def test_paths_share_a_canonical_identity_and_reject_bidi(self):
+        self.assertEqual(path_identity("presentation/caf\u00e9.png"),
+                         path_identity("presentation/cafe\u0301.png"))
+        self.assertEqual(path_identity("Presentation/A.PNG"), path_identity("presentation/a.png"))
+        for name in ("presentation/\u202eevil.png", "presentation/\u2066x.png",
+                     "presentation/\x7f.png", "presentation/\x9f.png"):
+            with self.subTest(name=name), self.assertRaises(ArchiveError):
+                safe_relative(name)
+        for name in ("presentation/caf\u00e9.png", "presentation/cafe\u0301.png",
+                     "presentation/emoji-\U0001f600.png"):
+            self.assertEqual(safe_relative(name), name)
 
     def test_rejects_traversal_and_xml_entities(self):
         for ref in ("../../escape", "%2e%2e/escape", "%252e%252e/escape", "..\\escape", "/etc/passwd"):

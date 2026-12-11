@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import posixpath
 import re
+import unicodedata
 from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 from xml.parsers import expat
@@ -97,6 +98,13 @@ class RecordingSource:
             raise ArchiveError("Se requiere un enlace HTTP(S) válido de una grabación BBB; no incluir usuario y contraseña en la URL.") from None
 
 
+_BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def path_identity(path):
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", path).casefold())
+
+
 def safe_relative(path):
     """Reject aliases, encoded separators and platform-specific traversal."""
     if not isinstance(path, str) or not path or path.startswith("/"):
@@ -107,7 +115,9 @@ def safe_relative(path):
         if new == decoded:
             break
         decoded = new
-    if decoded != path or any(ord(c) < 32 or c in '\\:<>"|?*' for c in path):
+    if decoded != path or any(
+            ord(c) < 32 or 0x7f <= ord(c) <= 0x9f or 0xd800 <= ord(c) <= 0xdfff
+            or c in _BIDI_CONTROLS or c in '\\:<>"|?*' for c in path):
         raise ArchiveError("Ruta de recurso codificada o insegura.")
     parts = path.split("/")
     reserved = {"CON", "PRN", "AUX", "NUL"} | {"COM" + str(i) for i in range(1, 10)} | {"LPT" + str(i) for i in range(1, 10)}
