@@ -170,6 +170,19 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(list(self.library.glob("Recording-*")), [])
         self.assertEqual(list(self.library.glob(".import-*")), [])
 
+    def test_zip_rejects_nfc_nfd_and_case_alias_entries(self):
+        for index, (first, second) in enumerate(
+                (("recording/presentation/caf\u00e9.png", "recording/presentation/cafe\u0301.png"),
+                 ("recording/Presentation/SAME.PNG", "recording/presentation/same.png"))):
+            _, archive = self.fixture(data_only=True, suffix="-alias" + str(index))
+            with zipfile.ZipFile(archive, "a") as zipped:
+                zipped.writestr(first, b"alias")
+                zipped.writestr(second, b"alias")
+            with self.assertRaisesRegex(ArchiveError, "duplicate paths"):
+                import_recording(archive, self.library)
+            self.assertEqual(list(self.library.glob("Recording-*")), [])
+            self.assertEqual(list(self.library.glob(".import-*")), [])
+
     def test_maps_zip_metadata_errors(self):
         _, source = self.fixture(data_only=True)
         for error in (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid"), NotImplementedError()):

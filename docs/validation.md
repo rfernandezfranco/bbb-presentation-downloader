@@ -629,6 +629,17 @@ Date: 2026-12-10. Linux, CPython 3.11.13.
 
 SH-08 remains Partial.
 
+## Canonical fuzzing and ZIP aliases
+
+Date: 2026-12-10. Linux, CPython 3.11.13.
+
+- Full Python suite: **272 run: 270 passed, 2 skipped**.
+- Seeded path/document fuzz cases and NFC/NFD/case ZIP aliases reject with
+  `ArchiveError`, no published recording and no staging residue.
+- Broader exact schemas and XML/TLdraw bounds remain uncovered.
+
+SH-08 remains Partial.
+
 ## Release attestation workflow
 
 Date: 2026-12-04. Linux, CPython 3.11.13, Node.js 22.23.2, and GitHub CLI.

@@ -91,6 +91,7 @@ Notable changes are recorded following Keep a Changelog.
 - Add a Trusted Types feasibility probe; strict enforcement on the synthetic
   fixture emits six TrustedHTML violations, so enforcement is deferred pending
   player changes.
+- Add deterministic path/document fuzzing and NFC/NFD/case ZIP alias rejection.
 - Centralize canonical Unicode path identity and reject bidi/C1 controls in
   recording paths.
 - Revalidate declared recording documents during import and playback.

@@ -64,6 +64,58 @@ class RecordingTests(unittest.TestCase):
                      "presentation/emoji-\U0001f600.png"):
             self.assertEqual(safe_relative(name), name)
 
+    def test_deterministic_path_and_document_fuzz(self):
+        import random
+        seed = 0x08C
+        rng = random.Random(seed)
+        valid = ["presentation/caf\u00e9.png", "presentation/cafe\u0301.png",
+                 "presentation/emoji-\U0001f600.png", "presentation/a/b c.png"]
+        for name in valid:
+            self.assertEqual(safe_relative(name), name)
+        pairs = [("presentation/caf\u00e9.png", "presentation/cafe\u0301.png"),
+                 ("Presentation/A.PNG", "presentation/a.png"),
+                 ("Stra\u00dfe", "STRASSE")]
+        for left, right in pairs:
+            self.assertEqual(path_identity(left), path_identity(right))
+            self.assertEqual(path_identity(left), path_identity(path_identity(left)))
+        invalid = ["/absolute", "//double", "a/../b", "a/./b", "a\\b",
+                   "a\x85b", "a\u202eb", "a.b ", "CON", "%2e%2e/x"]
+        for name in invalid:
+            with self.subTest(seed=seed, name=name), self.assertRaises(ArchiveError):
+                safe_relative(name)
+        for index in range(100):
+            name = "presentation/" + "".join(rng.choice("ab/.-_\u00e9e\u0301\\\x85\u202e") for _ in range(10))
+            with self.subTest(seed=seed, case=index):
+                try:
+                    safe_relative(name)
+                except ArchiveError:
+                    pass
+                else:
+                    accepted = safe_relative(name)
+                    self.assertEqual(accepted, name)
+                    self.assertNotIn("..", accepted.split("/"))
+                    self.assertNotIn("\\", accepted)
+        documents = {
+            "metadata.xml": b'<recording><meeting id="x"/></recording>',
+            "shapes.svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
+            "captions.json": b'[]',
+            "polls.json": b'[]',
+            "caption_es.vtt": b'WEBVTT\n\n00:00.000 --> 00:10.000\nHello\n',
+        }
+        for name, body in documents.items():
+            for index in range(5):
+                mutated = body[:max(0, len(body) - index - 1)]
+                try:
+                    parse_document(name, mutated)
+                except ArchiveError:
+                    pass
+        for name, body in (("metadata.xml", b'<html/>'),
+                           ("captions.json", b'[{"locale":"../x"}]'),
+                           ("polls.json", b'[{"timestamp":NaN}]'),
+                           ("shapes.svg", b'<!DOCTYPE svg [<!ENTITY x "boom">]><svg>&x;</svg>')):
+            with self.subTest(seed=seed, name=name), self.assertRaises(ArchiveError):
+                parse_document(name, body)
+
     def test_rejects_traversal_and_xml_entities(self):
         for ref in ("../../escape", "%2e%2e/escape", "%252e%252e/escape", "..\\escape", "/etc/passwd"):
             with self.subTest(ref=ref), self.assertRaises(ArchiveError):
