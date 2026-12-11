@@ -26,6 +26,23 @@ A commit does not close a task by itself. Partial checkpoints require explicit
 user authorization and stay open. The final report must map criteria to evidence
 and list any residual work.
 
+## Hard Stop Gates
+
+Before the first modifying tool call, output the task contract and exactly three
+independent analysis IDs, all in chat. Do not edit files until that is visible.
+Do not reuse earlier analyses unless the reopened task explicitly authorizes it.
+
+Maintain `.agent-work/current-task.json` (local, excluded) with the contract,
+three analyses, review result, executed tests, residuals and `commit_allowed`.
+Before committing, set `commit_allowed: true` only after the review gate and
+corrections are complete.
+
+The `.githooks/pre-commit` gate is mandatory. Do not bypass it with
+`--no-verify`, rewrite history, or weaken the gate to fit a task. If the gate or
+required tooling is unavailable, stop and report the blocked task.
+
+A user request to continue, finish, or commit never waives these gates.
+
 ## Mandatory Hardening Workflow
 
 Every hardening task or slice must use this sequence:
